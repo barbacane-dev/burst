@@ -1,4 +1,4 @@
-.PHONY: help all dev stop restart require-engine require-procfile-runner services-up server ui gateway gateway-compile services db seed lint-spec check smoke smoke-s3 e2e install
+.PHONY: help all dev stop restart require-engine require-procfile-runner services-up server ui gateway gateway-compile services db seed barbacane-functions lint-spec check smoke smoke-s3 e2e install
 
 # ── Config ─────────────────────────────────────────────────────────────────────
 DB_URL    := postgres://burst:burst@localhost:5432/burst
@@ -180,18 +180,19 @@ seed: ## Seed the database with sample users
 
 BARBACANE_RULESET_URL := https://docs.barbacane.dev/rulesets
 
-# Downloads the Barbacane ruleset and every custom function it references.
-specs/functions/.barbacane-fetched:
+# Downloads the Barbacane ruleset and every custom function it references,
+# replacing the functions from any earlier run.
+barbacane-functions:
 	@mkdir -p .barbacane/rulesets
 	@curl -fsSL "$(BARBACANE_RULESET_URL)/barbacane.yaml" -o .barbacane/rulesets/barbacane.yaml
+	@rm -f specs/functions/barbacane-*.js
 	@for f in $$(grep -E '^[[:space:]]*function:[[:space:]]*barbacane-' .barbacane/rulesets/barbacane.yaml \
 			| sed -E 's/.*function:[[:space:]]*//' | sort -u); do \
 		curl -fsSL "$(BARBACANE_RULESET_URL)/functions/$${f}.js" \
 			-o "specs/functions/$${f}.js"; \
 	done
-	@touch $@
 
-lint-spec: specs/functions/.barbacane-fetched ## Lint OpenAPI spec with vacuum
+lint-spec: barbacane-functions ## Lint OpenAPI spec with vacuum
 	vacuum lint -f specs/functions specs/burst-api.yaml -r specs/.vacuum.yaml
 
 # ── Quality ────────────────────────────────────────────────────────────────────
