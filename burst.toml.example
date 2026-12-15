@@ -7,8 +7,9 @@ url = "postgres://burst:burst@localhost:5432/burst"
 max_connections = 20
 
 [auth]
-# How the caller's identity is established. "trusted-headers" takes it from the
-# X-Auth-* headers the gateway sets.
+# How the caller's identity is established (BURST_AUTH_MODE):
+#   "oidc" (the default): Burst verifies bearer tokens itself, see [auth.oidc].
+#   "trusted-headers": the gateway authenticates and sets the X-Auth-* headers.
 mode = "trusted-headers"
 # Peers whose X-Auth-* headers are believed, as addresses or CIDR ranges.
 # Required in trusted-headers mode and refused if empty: those headers name the
@@ -16,3 +17,14 @@ mode = "trusted-headers"
 # otherwise claim any identity. List the gateway, and nothing else.
 # Override with BURST_AUTH_TRUSTED_PROXIES as a comma-separated list.
 trusted_proxies = ["127.0.0.1/32"]
+
+# Required in oidc mode; each key also has a BURST_AUTH_OIDC_* variable.
+# [auth.oidc]
+# issuer_url = "https://idp.example/realms/burst"   # https, or http to loopback
+# audience = "burst"                                # unset: any audience
+# groups_claim = "roles"                            # or a JSON Pointer; unset: scope
+# groups_claim_separator = ","                      # for a string-valued claim
+# issuer_override = ""                              # expected iss, if not the discovered one
+# clock_skew_secs = 60
+# jwks_refresh_secs = 300
+# http_timeout_secs = 5

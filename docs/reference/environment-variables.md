@@ -19,6 +19,16 @@ key in `burst.toml` (see [Configuration Reference](./configuration.md)).
 | `BURST_SERVER_LISTEN` | `server.listen` | `127.0.0.1:3000` | Main server listen address |
 | `BURST_SERVER_ADMIN_LISTEN` | `server.admin_listen` | `127.0.0.1:3001` | Admin server listen address |
 | `BURST_SERVER_SHUTDOWN_TIMEOUT_SECS` | `server.shutdown_timeout_secs` | `30` | Graceful shutdown timeout |
+| `BURST_AUTH_MODE` | `auth.mode` | `oidc` | `oidc` or `trusted-headers` |
+| `BURST_AUTH_TRUSTED_PROXIES` | `auth.trusted_proxies` | *none* | Comma-separated addresses or CIDR ranges; required in `trusted-headers` mode |
+| `BURST_AUTH_OIDC_ISSUER_URL` | `auth.oidc.issuer_url` | *none* | OIDC issuer; required in `oidc` mode |
+| `BURST_AUTH_OIDC_AUDIENCE` | `auth.oidc.audience` | *none* | Required `aud` claim |
+| `BURST_AUTH_OIDC_GROUPS_CLAIM` | `auth.oidc.groups_claim` | *none* | Groups claim name or JSON Pointer |
+| `BURST_AUTH_OIDC_GROUPS_CLAIM_SEPARATOR` | `auth.oidc.groups_claim_separator` | *none* | Separator for a string groups claim |
+| `BURST_AUTH_OIDC_ISSUER_OVERRIDE` | `auth.oidc.issuer_override` | *none* | Expected `iss`, if not the discovered issuer |
+| `BURST_AUTH_OIDC_CLOCK_SKEW_SECS` | `auth.oidc.clock_skew_secs` | `60` | Tolerance for `exp` and `nbf` |
+| `BURST_AUTH_OIDC_JWKS_REFRESH_SECS` | `auth.oidc.jwks_refresh_secs` | `300` | Key set lifetime before a refetch |
+| `BURST_AUTH_OIDC_HTTP_TIMEOUT_SECS` | `auth.oidc.http_timeout_secs` | `5` | Discovery and key set request timeout |
 | `BURST_STORAGE_BACKEND` | `storage.backend` | `local` | Storage backend: `local` or `gateway` |
 | `BURST_STORAGE_LOCAL_PATH` | `storage.local_path` | `./uploads` | Local storage directory |
 | `BURST_STORAGE_GATEWAY_URL` | `storage.gateway_url` | *none* | S3 sidecar URL |

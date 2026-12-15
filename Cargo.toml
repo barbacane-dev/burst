@@ -55,8 +55,11 @@ mime_guess = "2"
 bytes = "1"
 multer = "3"
 
-# HTTP client (S3 gateway storage)
+# HTTP client (S3 gateway storage, OIDC discovery and JWKS)
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "stream"] }
+
+# JWT verification in the standalone tier's OIDC mode
+jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs"] }
 
 # Cryptography
 rand = "0.10"

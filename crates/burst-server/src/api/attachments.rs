@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::AppState;
-use crate::api::extractors::AuthUser;
+use crate::api::extractors::QueryTokenAuthUser;
 use crate::db;
 use crate::error::ApiError;
 use crate::services;
@@ -43,7 +43,7 @@ fn parse_attachment_id(s: &str) -> Result<Uuid, ApiError> {
 }
 
 async fn download_attachment(
-    auth: AuthUser,
+    QueryTokenAuthUser(auth): QueryTokenAuthUser,
     State(state): State<AppState>,
     Path(attachment_id): Path<String>,
 ) -> Result<Response, ApiError> {

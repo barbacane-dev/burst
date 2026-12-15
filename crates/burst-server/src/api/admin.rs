@@ -8,7 +8,9 @@ use serde::{Deserialize, Serialize};
 use crate::AppState;
 use crate::api::PaginatedResponse;
 use crate::api::channels::{ChannelResponse, channel_to_response};
-use crate::api::extractors::{AdminUser, AuthUser, IntegrationUser, PaginationParams};
+use crate::api::extractors::{
+    AdminUser, AuthUser, IntegrationUser, PaginationParams, QueryTokenAuthUser,
+};
 use crate::db;
 use crate::error::ApiError;
 
@@ -463,7 +465,7 @@ fn parse_emoji_id(s: &str) -> Result<uuid::Uuid, ApiError> {
 /// wide, so there is no membership check. The CSP and `nosniff` keep an SVG
 /// from running script when opened directly.
 async fn emoji_image(
-    _auth: AuthUser,
+    _auth: QueryTokenAuthUser,
     State(state): State<AppState>,
     Path(emoji_id): Path<String>,
 ) -> Result<axum::response::Response, ApiError> {

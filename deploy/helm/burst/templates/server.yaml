@@ -81,6 +81,8 @@ spec:
             {{- end }}
             - name: BURST_DATABASE_MAX_CONNECTIONS
               value: {{ int64 .Values.server.database.maxConnections | quote }}
+            - name: BURST_AUTH_MODE
+              value: trusted-headers
             - name: BURST_AUTH_TRUSTED_PROXIES
               value: {{ join "," .Values.server.trustedProxies | quote }}
             {{- if gt (int .Values.server.replicas) 1 }}

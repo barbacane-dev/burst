@@ -54,6 +54,8 @@ services:
       # compose network assigns the gateway a dynamic address, so the private
       # ranges are listed here; narrow this to the gateway's address in a
       # deployment where it is fixed.
+      # Barbacane authenticates every request and forwards the identity.
+      BURST_AUTH_MODE: trusted-headers
       BURST_AUTH_TRUSTED_PROXIES: ${BURST_AUTH_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.1/32}
       # OIDC provider (gateway auth)
       BURST_OIDC_ISSUER_URL: ${BURST_OIDC_ISSUER_URL:?Set BURST_OIDC_ISSUER_URL in .env}
