@@ -540,8 +540,11 @@ jobs:
               -o "specs/functions/${f}.js"
           done
       - name: Lint OpenAPI spec with vacuum
+        # The image has no CA bundle; the runner's lets vacuum fetch the
+        # Barbacane ruleset that specs/.vacuum.yaml extends over HTTPS.
         run: |
           docker run --rm -v "$GITHUB_WORKSPACE":/work:ro \
+            -v /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro \
             dshanley/vacuum:latest lint \
             --functions /work/specs/functions \
             --ruleset /work/specs/.vacuum.yaml \

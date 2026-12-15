@@ -3,15 +3,16 @@
 # Extends Vacuum's recommended OAS rules, OWASP rules, and Barbacane's
 # gateway-specific rules, with Burst-specific conventions layered on top.
 #
-# Custom functions must be loaded with:
-#   vacuum lint -f .barbacane/rulesets/functions specs/burst-api.yaml -r specs/.vacuum.yaml
+# `make lint-spec` downloads the Barbacane functions into specs/functions, then runs:
+#   vacuum lint -f specs/functions specs/burst-api.yaml -r specs/.vacuum.yaml
 
 extends:
   - - "vacuum:oas"
     - "recommended"
   - - "vacuum:owasp"
     - "all"
-  - - ".barbacane/rulesets/barbacane.yaml"
+  # A URL, not a path: vacuum resolves a relative path from this file's directory.
+  - - "https://docs.barbacane.dev/rulesets/barbacane.yaml"
     - "recommended"
 
 rules:
