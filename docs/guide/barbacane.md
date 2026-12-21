@@ -102,10 +102,11 @@ that key; Burst presents it when calling the sidecar, as
 must hold the same value, which is why the compose files feed both from one
 `S3_API_KEY`.
 
-Burst itself needs `BURST_AUTH_TRUSTED_PROXIES`, listing the peers whose
-`X-Auth-*` headers it believes. It refuses to start without one, since those
-headers name the caller and carry the role. List the gateway, and nothing
-else.
+Burst itself needs `BURST_AUTH_MODE=trusted-headers`, since its default mode
+verifies tokens itself, and `BURST_AUTH_TRUSTED_PROXIES`, listing the peers
+whose `X-Auth-*` headers it believes. It refuses to start without the list,
+since those headers name the caller and carry the role. List the gateway, and
+nothing else.
 
 ## Compiling Gateway Artifacts
 
@@ -233,7 +234,8 @@ If the gateway rejects requests unexpectedly, check:
   the security scheme carrying it. `barbacane dev` logs each dropped header by name,
   which is the quickest way to see what is missing.
 - **Burst refuses to start** — `auth.trusted_proxies` is empty. It is required, since
-  the `X-Auth-*` headers name the caller and carry the role.
+  the `X-Auth-*` headers name the caller and carry the role. If the error asks for
+  `auth.oidc.issuer_url` instead, `BURST_AUTH_MODE=trusted-headers` is missing.
 - **Every request is 401 with a valid token** — Burst is reachable from a peer outside
   `trusted_proxies`, so it treats the gateway's identity headers as untrusted. Check the
   address the gateway connects from, remembering that a container network assigns it

@@ -20,6 +20,8 @@ use burst_server::{
     storage::{Storage, local::LocalStorage},
 };
 
+pub mod oidc;
+
 // ── TestApp ───────────────────────────────────────────────────────────────────
 
 pub struct TestApp {
@@ -47,7 +49,40 @@ pub fn with_peer(
 }
 
 impl TestApp {
+    /// The gateway tier: identity from `X-Auth-*` headers sent by
+    /// `TRUSTED_TEST_PEER`.
     pub fn new(pool: PgPool) -> Self {
+        let auth = burst_server::config::AuthConfig {
+            mode: burst_server::config::AuthMode::TrustedHeaders,
+            trusted_proxies: vec![TRUSTED_TEST_PEER.to_string()],
+            oidc: None,
+        };
+        Self::with_auth(pool, auth, None)
+    }
+
+    /// The standalone tier: identity from bearer tokens `issuer` signs.
+    pub fn new_oidc(
+        pool: PgPool,
+        issuer: &oidc::TestIssuer,
+        configure: impl FnOnce(&mut burst_server::config::OidcConfig),
+    ) -> Self {
+        let mut oidc = burst_server::config::OidcConfig::new(issuer.url.clone());
+        oidc.audience = Some(oidc::AUDIENCE.into());
+        configure(&mut oidc);
+        let verifier = burst_server::auth::oidc::OidcVerifier::new(oidc.clone()).expect("verifier");
+        let auth = burst_server::config::AuthConfig {
+            mode: burst_server::config::AuthMode::Oidc,
+            trusted_proxies: vec![TRUSTED_TEST_PEER.to_string()],
+            oidc: Some(oidc),
+        };
+        Self::with_auth(pool, auth, Some(verifier))
+    }
+
+    fn with_auth(
+        pool: PgPool,
+        auth: burst_server::config::AuthConfig,
+        verifier: Option<burst_server::auth::oidc::OidcVerifier>,
+    ) -> Self {
         let storage_dir = tempfile::tempdir().expect("failed to create temp storage dir");
         let config = AppConfig {
             storage: StorageConfig {
@@ -55,19 +90,19 @@ impl TestApp {
                 ..StorageConfig::default()
             },
             websocket: WebSocketConfig::default(),
-            auth: burst_server::config::AuthConfig {
-                mode: burst_server::config::AuthMode::TrustedHeaders,
-                trusted_proxies: vec![TRUSTED_TEST_PEER.to_string()],
-            },
+            auth,
         };
         let storage = Storage::Local(LocalStorage::new(storage_dir.path().to_path_buf()).unwrap());
-        let state = AppState::new(
+        let mut state = AppState::new(
             pool,
             config,
             storage,
             metrics::noop(),
             tokio_util::sync::CancellationToken::new(),
         );
+        if let Some(verifier) = verifier {
+            state = state.with_oidc(verifier);
+        }
         let router = app_router(state.clone());
         let admin = admin_router(state.clone());
         Self {

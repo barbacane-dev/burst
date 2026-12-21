@@ -136,6 +136,33 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             shutdown_token.clone(),
         )
     };
+    let state = match (&config.auth.mode, &config.auth.oidc) {
+        (burst_server::config::AuthMode::Oidc, Some(oidc)) => {
+            if oidc.audience.is_none() {
+                tracing::warn!(
+                    "auth.oidc.audience is not set: any token the issuer signs is accepted, \
+                     whichever application it was issued to"
+                );
+            }
+            tracing::info!(issuer = %oidc.issuer_url, "authenticating bearer tokens (oidc mode)");
+            let verifier = burst_server::auth::oidc::OidcVerifier::new(oidc.clone())?;
+            let state = state.with_oidc(verifier);
+            // Fetch the keys before the first request needs them; a failure here
+            // is retried on demand.
+            if let Some(verifier) = state.oidc.clone() {
+                tokio::spawn(async move {
+                    if let Err(e) = verifier.prefetch().await {
+                        tracing::warn!(error = %e, "could not fetch the OIDC signing keys at startup");
+                    }
+                });
+            }
+            state
+        }
+        _ => {
+            tracing::info!("trusting identity headers from the gateway (trusted-headers mode)");
+            state
+        }
+    };
 
     // Background cleanup task for soft-deleted attachment files (ADR-011)
     let _cleanup_handle = burst_server::services::cleanup::spawn(

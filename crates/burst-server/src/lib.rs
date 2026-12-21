@@ -1,4 +1,5 @@
 pub mod api;
+pub mod auth;
 pub mod config;
 pub mod db;
 pub mod error;
@@ -28,9 +29,17 @@ pub struct AppState {
     pub metrics_handle: metrics::MetricsHandle,
     /// Triggered during graceful shutdown so WS handlers can send Close frames.
     pub shutdown: CancellationToken,
+    /// Verifies bearer tokens; set when the authentication mode is `oidc`.
+    pub oidc: Option<Arc<auth::oidc::OidcVerifier>>,
 }
 
 impl AppState {
+    /// Sets the verifier `oidc` mode authenticates requests with.
+    pub fn with_oidc(mut self, verifier: auth::oidc::OidcVerifier) -> Self {
+        self.oidc = Some(Arc::new(verifier));
+        self
+    }
+
     pub fn new(
         db: PgPool,
         config: config::AppConfig,
@@ -48,6 +57,7 @@ impl AppState {
             metrics_handle,
             shutdown,
             config,
+            oidc: None,
         }
     }
 
@@ -70,6 +80,7 @@ impl AppState {
             metrics_handle,
             shutdown,
             config,
+            oidc: None,
         }
     }
 }
