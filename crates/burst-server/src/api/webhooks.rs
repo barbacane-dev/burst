@@ -72,6 +72,23 @@ fn webhook_to_response(row: &db::webhooks::WebhookRow) -> WebhookResponse {
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
+/// An integrator manages the webhooks of channels they belong to; an admin, of
+/// any channel, so a declarative client need not join the channels it manages
+/// (ADR-017).
+async fn require_channel_access(
+    state: &AppState,
+    channel: uuid::Uuid,
+    integration: &IntegrationUser,
+) -> Result<(), ApiError> {
+    if integration.is_admin {
+        return db::channels::find_by_id(&state.db, channel)
+            .await?
+            .map(|_| ())
+            .ok_or_else(|| ApiError::NotFound("Channel".into()));
+    }
+    services::require_membership(&state.db, channel, integration.user_id).await
+}
+
 fn generate_token() -> String {
     let bytes: [u8; 32] = rand::rng().random();
     hex::encode(bytes)
@@ -107,7 +124,7 @@ async fn create_webhook(
     Json(body): Json<CreateWebhookRequest>,
 ) -> Result<(axum::http::StatusCode, Json<CreateWebhookResponse>), ApiError> {
     let ch_id = parse_channel_id(&channel_id)?;
-    services::require_membership(&state.db, ch_id, integration.user_id).await?;
+    require_channel_access(&state, ch_id, &integration).await?;
 
     if !matches!(body.kind.as_str(), "incoming" | "outgoing") {
         return Err(ApiError::BadRequest(
@@ -175,7 +192,7 @@ async fn list_webhooks(
     Query(params): Query<PaginationParams>,
 ) -> Result<Json<PaginatedResponse<WebhookResponse>>, ApiError> {
     let ch_id = parse_channel_id(&channel_id)?;
-    services::require_membership(&state.db, ch_id, integration.user_id).await?;
+    require_channel_access(&state, ch_id, &integration).await?;
 
     let limit = params.clamped_limit();
     let rows =
@@ -202,7 +219,7 @@ async fn get_webhook(
     Path((channel_id, webhook_id)): Path<(String, String)>,
 ) -> Result<Json<WebhookResponse>, ApiError> {
     let ch_id = parse_channel_id(&channel_id)?;
-    services::require_membership(&state.db, ch_id, integration.user_id).await?;
+    require_channel_access(&state, ch_id, &integration).await?;
 
     let wh_id = parse_webhook_id(&webhook_id)?;
     let row = db::webhooks::find_by_id(&state.db, wh_id)
@@ -231,7 +248,7 @@ async fn update_webhook(
     Json(body): Json<UpdateWebhookRequest>,
 ) -> Result<Json<WebhookResponse>, ApiError> {
     let ch_id = parse_channel_id(&channel_id)?;
-    services::require_membership(&state.db, ch_id, integration.user_id).await?;
+    require_channel_access(&state, ch_id, &integration).await?;
 
     let wh_id = parse_webhook_id(&webhook_id)?;
 
@@ -275,7 +292,7 @@ async fn delete_webhook(
     Path((channel_id, webhook_id)): Path<(String, String)>,
 ) -> Result<axum::http::StatusCode, ApiError> {
     let ch_id = parse_channel_id(&channel_id)?;
-    services::require_membership(&state.db, ch_id, integration.user_id).await?;
+    require_channel_access(&state, ch_id, &integration).await?;
 
     let wh_id = parse_webhook_id(&webhook_id)?;
 
@@ -316,7 +333,7 @@ async fn regenerate_token(
     Path((channel_id, webhook_id)): Path<(String, String)>,
 ) -> Result<Json<RegenerateTokenResponse>, ApiError> {
     let ch_id = parse_channel_id(&channel_id)?;
-    services::require_membership(&state.db, ch_id, integration.user_id).await?;
+    require_channel_access(&state, ch_id, &integration).await?;
 
     let wh_id = parse_webhook_id(&webhook_id)?;
 

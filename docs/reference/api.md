@@ -151,7 +151,7 @@ The API is organized into the following groups. For full details on each endpoin
 | `GET` | `/admin/channels` | List all channels (including private). |
 | `POST` | `/admin/channels` | Create a public or private channel without becoming a member. |
 | `GET` | `/admin/channels/{channelId}` | Get any public or private channel, member or not. |
-| `PATCH` | `/admin/channels/{channelId}` | Archive or unarchive a channel; repeating either succeeds. |
+| `PATCH` | `/admin/channels/{channelId}` | Rename a channel, change its topic or description, archive or unarchive it; repeating an archive succeeds. |
 | `DELETE` | `/admin/channels/{channelId}` | Delete a channel. |
 | `GET` | `/admin/channels/{channelId}/members` | List a channel's members and their roles. |
 | `POST` | `/admin/channels/{channelId}/members` | Add a member or moderator; an existing member is a conflict. |

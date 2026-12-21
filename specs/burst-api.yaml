@@ -2312,7 +2312,12 @@ paths:
     patch:
       operationId: updateAdminChannel
       summary: Update a channel (admin)
-      description: Archive or unarchive a channel. Changes are audit-logged.
+      description: >-
+        Rename a channel, change its topic or description, or archive or
+        unarchive it, whether or not the caller is a member. Archiving an
+        archived channel, or unarchiving an active one, succeeds without change.
+        Name, topic and description apply to public and private channels only.
+        Changes are audit-logged.
       tags:
         - Admin
       security:
@@ -2337,6 +2342,18 @@ paths:
               properties:
                 isArchived:
                   type: boolean
+                name:
+                  type: string
+                  pattern: "^.+$"
+                  maxLength: 128
+                topic:
+                  type: string
+                  pattern: "^[\\s\\S]*$"
+                  maxLength: 512
+                description:
+                  type: string
+                  pattern: "^[\\s\\S]*$"
+                  maxLength: 2048
       responses:
         "200":
           description: Updated channel

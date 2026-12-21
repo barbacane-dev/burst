@@ -7,7 +7,7 @@ Burst has five roles that control what a user can do across the application.
 | Role | Permissions |
 |------|-------------|
 | **admin** | Full access. Manage users, channels, settings. Access the admin panel. |
-| **integrator** | Everything a member can do, plus managing webhooks and bots. |
+| **integrator** | Everything a member can do, plus managing bots, and webhooks on the channels they belong to. Admins manage webhooks on any channel. |
 | **moderator** | Everything a member can do, plus moderating every channel they are a member of: deleting anyone's message, removing members, archiving. No reach into channels they are not in. |
 | **member** | Send messages, create channels, browse and join public channels, add people to channels they are in. Default role for new users. |
 | **guest** | Read and send only in channels someone added them to. Cannot browse, join, create channels or start a direct message, and cannot add people, pin, edit a channel's settings or moderate. |

@@ -324,3 +324,89 @@ async fn the_version_endpoint_reports_the_release_and_the_api(pool: sqlx::PgPool
     let (status, _) = app.request_no_auth("GET", "/api/version", None).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_admin_renames_a_channel_without_joining_it(pool: sqlx::PgPool) {
+    let app = TestApp::new(pool.clone());
+    common::seed_user_with_role(&pool, "root", "admin").await;
+    common::seed_user(&pool, "alice").await;
+    let bob = common::seed_user(&pool, "bob").await;
+    let channel = private_channel(&app, "alice", "ops").await;
+    let admin_channel = format!("/api/admin/channels/{channel}");
+
+    let (status, body) = app
+        .patch(
+            &admin_channel,
+            &id("root"),
+            json!({ "name": "Operations", "topic": "Pager rotation" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["name"], "Operations");
+    assert_eq!(body["topic"], "Pager rotation");
+    // Still not a member: the regular path keeps hiding the channel.
+    let (status, _) = app
+        .get(&format!("/api/channels/{channel}"), &id("root"))
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (status, _) = app
+        .patch(&admin_channel, &id("root"), json!({ "name": "  " }))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let (_, dm) = app
+        .post(
+            "/api/dms",
+            &id("alice"),
+            json!({ "userId": burst_core::id::format_user_id(bob.id) }),
+        )
+        .await;
+    let dm_id = dm["id"].as_str().expect("dm id");
+    let (status, _) = app
+        .patch(
+            &format!("/api/admin/channels/{dm_id}"),
+            &id("root"),
+            json!({ "name": "Renamed DM" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_admin_manages_webhooks_on_channels_it_does_not_belong_to(pool: sqlx::PgPool) {
+    let app = TestApp::new(pool.clone());
+    common::seed_user_with_role(&pool, "root", "admin").await;
+    common::seed_user_with_role(&pool, "ingrid", "integrator").await;
+    let (_, created) = app
+        .post(
+            "/api/admin/channels",
+            &id("root"),
+            json!({ "name": "Alerts", "kind": "private" }),
+        )
+        .await;
+    let channel = created["id"].as_str().expect("channel id").to_string();
+    let webhooks = format!("/api/channels/{channel}/webhooks");
+
+    let (status, body) = app
+        .post(
+            &webhooks,
+            &id("root"),
+            json!({ "name": "alertmanager", "kind": "incoming" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let (status, body) = app.get(&webhooks, &id("root")).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+
+    // An integrator still needs to belong to the channel.
+    let (status, _) = app.get(&webhooks, &id("ingrid")).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    let missing = format!(
+        "/api/channels/{}/webhooks",
+        burst_core::id::format_channel_id(burst_core::id::new_id())
+    );
+    let (status, _) = app.get(&missing, &id("root")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

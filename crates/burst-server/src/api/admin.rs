@@ -238,6 +238,9 @@ async fn list_channels(
 #[serde(rename_all = "camelCase")]
 struct AdminUpdateChannelRequest {
     is_archived: Option<bool>,
+    name: Option<String>,
+    topic: Option<String>,
+    description: Option<String>,
 }
 
 async fn update_channel(
@@ -247,6 +250,43 @@ async fn update_channel(
     Json(body): Json<AdminUpdateChannelRequest>,
 ) -> Result<Json<ChannelResponse>, ApiError> {
     let ch_id = parse_channel_id(&channel_id)?;
+
+    // Name, topic and description belong to public and private channels;
+    // direct messages have none.
+    if body.name.is_some() || body.topic.is_some() || body.description.is_some() {
+        configurable_channel(&state, ch_id).await?;
+        if body.name.as_deref().is_some_and(|n| n.trim().is_empty()) {
+            return Err(ApiError::BadRequest("name cannot be empty".into()));
+        }
+        let changed: Vec<&str> = [
+            ("name", body.name.is_some()),
+            ("topic", body.topic.is_some()),
+            ("description", body.description.is_some()),
+        ]
+        .into_iter()
+        .filter_map(|(field, set)| set.then_some(field))
+        .collect();
+        db::channels::update(
+            &state.db,
+            ch_id,
+            &db::channels::UpdateChannel {
+                name: body.name,
+                topic: body.topic,
+                description: body.description,
+            },
+        )
+        .await?
+        .ok_or_else(|| ApiError::NotFound("Channel".into()))?;
+        audit(
+            &state,
+            admin.user_id,
+            "channel.updated",
+            "channel",
+            ch_id,
+            serde_json::json!({ "fields": changed }),
+        )
+        .await?;
+    }
 
     let channel = if let Some(archived) = body.is_archived {
         let ch = if archived {
