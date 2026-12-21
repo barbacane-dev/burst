@@ -279,3 +279,17 @@ fn search_result_response_matches_spec() {
         &example_search_result_response(),
     );
 }
+
+/// `GET /api/version` reports the API this build implements; it must be the
+/// spec's own version, or a client checking compatibility is told wrong.
+#[test]
+fn the_reported_api_version_is_the_specs() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../specs/burst-api.yaml");
+    let yaml = std::fs::read_to_string(&path).expect("failed to read spec");
+    let doc: Value = serde_yaml::from_str(&yaml).expect("failed to parse spec");
+    assert_eq!(
+        doc["info"]["version"].as_str(),
+        Some(burst_server::api::version::API_VERSION),
+        "change API_VERSION with info.version"
+    );
+}

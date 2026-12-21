@@ -127,7 +127,7 @@ pub struct ChannelMemberResponse {
     pub joined_at: String,
 }
 
-fn member_to_response(m: &db::channels::ChannelMemberRow) -> ChannelMemberResponse {
+pub(crate) fn member_to_response(m: &db::channels::ChannelMemberRow) -> ChannelMemberResponse {
     ChannelMemberResponse {
         user_id: burst_core::id::format_user_id(m.user_id),
         role: m.role.clone(),
@@ -251,6 +251,22 @@ async fn create_channel(
     Json(body): Json<CreateChannelRequest>,
 ) -> Result<(axum::http::StatusCode, Json<ChannelResponse>), ApiError> {
     require(&instance_actor(&auth), Action::CreateChannel)?;
+    let channel = create_named_channel(&state, auth.user_id, body).await?;
+    db::channels::add_member(&state.db, channel.id, auth.user_id, "owner").await?;
+
+    Ok((
+        axum::http::StatusCode::CREATED,
+        Json(channel_to_response(&channel)),
+    ))
+}
+
+/// Creates a public or private channel, with no members. The slug defaults to
+/// one derived from the name and must not be taken.
+pub(crate) async fn create_named_channel(
+    state: &AppState,
+    created_by: Uuid,
+    body: CreateChannelRequest,
+) -> Result<db::channels::ChannelRow, ApiError> {
     let kind = body.kind.as_deref().unwrap_or("public");
     if !matches!(kind, "public" | "private") {
         return Err(ApiError::BadRequest(
@@ -259,7 +275,6 @@ async fn create_channel(
     }
 
     let slug = body.slug.unwrap_or_else(|| slugify(&body.name));
-
     if db::channels::find_by_slug(&state.db, &slug)
         .await?
         .is_some()
@@ -267,27 +282,19 @@ async fn create_channel(
         return Err(ApiError::Conflict("Channel slug already exists".into()));
     }
 
-    let id = burst_core::id::new_id();
-    let channel = db::channels::create(
+    Ok(db::channels::create(
         &state.db,
         &db::channels::CreateChannel {
-            id,
+            id: burst_core::id::new_id(),
             kind: kind.to_string(),
             name: Some(body.name),
             slug: Some(slug),
             topic: body.topic,
             description: body.description,
-            created_by: auth.user_id,
+            created_by,
         },
     )
-    .await?;
-
-    db::channels::add_member(&state.db, id, auth.user_id, "owner").await?;
-
-    Ok((
-        axum::http::StatusCode::CREATED,
-        Json(channel_to_response(&channel)),
-    ))
+    .await?)
 }
 
 // ?joined=true  → channels the caller is a member of (sidebar)
@@ -477,7 +484,7 @@ async fn join_channel(
 }
 
 /// Announces that `user` is no longer a member of `channel`.
-async fn announce_left(state: &AppState, channel: Uuid, user: Uuid) {
+pub(crate) async fn announce_left(state: &AppState, channel: Uuid, user: Uuid) {
     services::broadcast(
         state,
         crate::ws::ServerEvent::ChannelLeft {

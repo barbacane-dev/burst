@@ -127,6 +127,7 @@ The API is organized into the following groups. For full details on each endpoin
 | `GET` | `/users/me/do-not-disturb` | Get your snooze and quiet hours. |
 | `PUT` | `/users/me/do-not-disturb` | Replace your snooze and quiet hours. |
 | `GET` | `/users/{userId}` | Get another user's profile. |
+| `GET` | `/version` | The Burst release answering, and the version of this API it implements. |
 
 ### Search
 
@@ -148,12 +149,24 @@ The API is organized into the following groups. For full details on each endpoin
 | `GET` | `/admin/users` | List all users. |
 | `PATCH` | `/admin/users/{userId}` | Update a user's role or status. |
 | `GET` | `/admin/channels` | List all channels (including private). |
+| `POST` | `/admin/channels` | Create a public or private channel without becoming a member. |
+| `GET` | `/admin/channels/{channelId}` | Get any public or private channel, member or not. |
+| `PATCH` | `/admin/channels/{channelId}` | Rename a channel, change its topic or description, archive or unarchive it; repeating an archive succeeds. |
 | `DELETE` | `/admin/channels/{channelId}` | Delete a channel. |
+| `GET` | `/admin/channels/{channelId}/members` | List a channel's members and their roles. |
+| `POST` | `/admin/channels/{channelId}/members` | Add a member or moderator; an existing member is a conflict. |
+| `GET` | `/admin/channels/{channelId}/members/{userId}` | Get one member. |
+| `PATCH` | `/admin/channels/{channelId}/members/{userId}` | Make a member a moderator, or a member again. |
+| `DELETE` | `/admin/channels/{channelId}/members/{userId}` | Remove a member; the owner cannot be removed. |
+| `GET` | `/admin/bots/{botId}` | Get one bot. |
+| `GET` | `/admin/emojis/{emojiId}` | Get one custom emoji. |
 | `GET` | `/admin/audit-log` | List audit log entries. |
+
+The admin channel operations manage configuration (metadata, members, roles) and never return messages. Direct messages are not reachable through them.
 
 ## OpenAPI Spec
 
-The full specification is available at `specs/burst-api.yaml` in the repository. You can use tools like [Swagger UI](https://swagger.io/tools/swagger-ui/) or [Redoc](https://redocly.com/redoc) to render an interactive version.
+The full specification is available at `specs/burst-api.yaml` in the repository, and attached to each GitHub release as `burst-api-<version>.yaml`. You can use tools like [Swagger UI](https://swagger.io/tools/swagger-ui/) or [Redoc](https://redocly.com/redoc) to render an interactive version.
 
 ## See Also
 

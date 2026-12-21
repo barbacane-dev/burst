@@ -95,6 +95,9 @@ impl FromRequestParts<AppState> for AdminUser {
 /// Accepts users with `admin` or `integrator` roles. Rejects others with 403.
 pub struct IntegrationUser {
     pub user_id: Uuid,
+    /// An admin manages integrations on any channel; an integrator only on
+    /// channels they belong to.
+    pub is_admin: bool,
 }
 
 impl FromRequestParts<AppState> for IntegrationUser {
@@ -110,6 +113,7 @@ impl FromRequestParts<AppState> for IntegrationUser {
         }
         Ok(IntegrationUser {
             user_id: auth.user_id,
+            is_admin: auth.user_role == "admin",
         })
     }
 }
