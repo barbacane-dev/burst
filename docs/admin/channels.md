@@ -54,6 +54,26 @@ Channel deletions are recorded in the [audit log](audit-log.md).
 
 Only admins can delete channels. Channel owners who are not admins can archive but not delete.
 
+## Group Bindings
+
+A group binding admits the members of an identity provider group to a channel, with a role: `member` or `moderator`. It is how a channel follows your directory, the way group-synced channels do elsewhere ([ADR-017](../../adr/017-infrastructure-as-code.md)).
+
+```bash
+curl -X POST https://chat.example/api/admin/channels/ch_.../group-bindings \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" \
+  -d '{"group": "sre", "role": "moderator"}'
+```
+
+The group is matched against the groups claim Burst reads for roles (`auth.oidc.groups_claim` standalone, the gateway's `groups_claim` behind Barbacane), exactly as the identity provider names it.
+
+- **When it applies.** At each sign-in whose groups differ from the last, and at once when a binding is created or its role changed, for every user Burst has already seen with the group. A user Burst has not seen yet joins at their first sign-in.
+- **Losing the group** at a later sign-in, or deleting the binding, removes the membership. If another binding grants the same channel, the membership moves to it instead.
+- **Several bindings** on one channel give the strongest role among them. A guest is only ever a member.
+- **Memberships added by hand are never touched**, whether or not a binding would grant them.
+- **The binding owns its memberships.** Removing a bound member, changing their role, or leaving a bound channel is refused with a 409: the next sign-in would undo it. Change the binding or the user's groups instead. Member responses carry `bindingId` for a bound membership.
+
+Bindings are managed under `/api/admin/channels/{channelId}/group-bindings`.
+
 ## API
 
 You can manage channels programmatically through the admin API. All admin endpoints require a valid JWT with the **admin** role.

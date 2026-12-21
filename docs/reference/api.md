@@ -153,6 +153,11 @@ The API is organized into the following groups. For full details on each endpoin
 | `GET` | `/admin/channels/{channelId}` | Get any public or private channel, member or not. |
 | `PATCH` | `/admin/channels/{channelId}` | Rename a channel, change its topic or description, archive or unarchive it; repeating an archive succeeds. |
 | `DELETE` | `/admin/channels/{channelId}` | Delete a channel. |
+| `GET` | `/admin/channels/{channelId}/group-bindings` | List the groups whose members the channel admits. |
+| `POST` | `/admin/channels/{channelId}/group-bindings` | Bind a group to the channel, with a role; applied at once. |
+| `GET` | `/admin/channels/{channelId}/group-bindings/{bindingId}` | Get one binding. |
+| `PATCH` | `/admin/channels/{channelId}/group-bindings/{bindingId}` | Change the role a binding gives. |
+| `DELETE` | `/admin/channels/{channelId}/group-bindings/{bindingId}` | Delete a binding and the memberships it alone granted. |
 | `GET` | `/admin/channels/{channelId}/members` | List a channel's members and their roles. |
 | `POST` | `/admin/channels/{channelId}/members` | Add a member or moderator; an existing member is a conflict. |
 | `GET` | `/admin/channels/{channelId}/members/{userId}` | Get one member. |

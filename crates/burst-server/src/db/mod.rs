@@ -4,6 +4,7 @@ pub mod audit_log;
 pub mod channels;
 pub mod custom_emojis;
 pub mod exports;
+pub mod group_bindings;
 pub mod mentions;
 pub mod messages;
 pub mod pinned_messages;

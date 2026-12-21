@@ -138,6 +138,7 @@ fn example_channel_member_response() -> ChannelMemberResponse {
         user_id: "usr_00000000-0000-0000-0000-000000000001".into(),
         role: "member".into(),
         joined_at: "2026-01-01T00:00:00Z".into(),
+        binding_id: Some("gb_00000000-0000-0000-0000-000000000020".into()),
     }
 }
 

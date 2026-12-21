@@ -19,6 +19,9 @@ The audit log captures actions that change the security posture or structure of 
 | `channel.member_added` | An admin added a member or moderator to a channel. |
 | `channel.member_role_changed` | An admin changed a member's role in a channel. |
 | `channel.member_removed` | An admin removed a member from a channel. |
+| `channel.group_binding_created` | An admin bound a group to a channel. |
+| `channel.group_binding_changed` | An admin changed the role a group binding gives. |
+| `channel.group_binding_deleted` | An admin deleted a group binding. |
 | `api_key.created` | An admin issued an API key to a bot. |
 | `api_key.revoked` | An admin revoked a bot's API key. |
 | `export.requested` | A [data export](data-export.md) was started. The metadata holds its scope and channel. |
