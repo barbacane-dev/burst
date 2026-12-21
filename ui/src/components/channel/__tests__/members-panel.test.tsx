@@ -173,3 +173,37 @@ describe("do-not-disturb indicators", () => {
   });
 });
 
+
+describe("memberships a group binding granted", () => {
+  const bound: ChannelMember[] = [
+    { userId: "usr_alice", role: "owner", joinedAt: "" },
+    { userId: "usr_mo", role: "moderator", joinedAt: "" },
+    { userId: "usr_bob", role: "member", joinedAt: "", bindingId: "gb_ops" },
+    { userId: "usr_quiet", role: "member", joinedAt: "" },
+    { userId: "usr_gus", role: "member", joinedAt: "" },
+  ];
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(api.listMembers).mockResolvedValue(bound);
+  });
+
+  it("are marked and offer no removal or role change", async () => {
+    await open(alice);
+
+    const bobRow = screen.getByText("Bob", { exact: true }).closest("li");
+    expect(bobRow).not.toBeNull();
+    expect(within(bobRow!).getByText("via group")).toBeTruthy();
+    expect(q("Remove Bob")).toBeNull();
+    expect(q("Make Bob a moderator")).toBeNull();
+    // A membership added by hand keeps its actions.
+    expect(q("Remove Quiet Bob")).not.toBeNull();
+  });
+
+  it("cannot be left by the member", async () => {
+    await open(bob);
+
+    expect(q("Leave channel")).toBeNull();
+    expect(screen.getByText("You are a member through one of your groups.")).toBeTruthy();
+  });
+});

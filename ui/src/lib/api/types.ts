@@ -46,6 +46,8 @@ export interface ChannelMember {
   userId: string;
   role: "owner" | "moderator" | "member";
   joinedAt: string;
+  /** The group binding that granted the membership; absent or null when it was added by hand. */
+  bindingId?: string | null;
 }
 
 export interface ReactionCount {
