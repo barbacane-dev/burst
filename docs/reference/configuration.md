@@ -53,6 +53,62 @@ max_connections = 20
 Burst runs migrations automatically on startup. You do not need to run a
 separate migration step.
 
+## [auth]
+
+How Burst establishes the caller's identity ([ADR-014](../../adr/014-gateway-optional-deployment.md)).
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `mode` | string | `"oidc"` | `"oidc"`: Burst verifies bearer tokens itself. `"trusted-headers"`: a gateway authenticates and forwards the identity in `X-Auth-*` headers |
+| `trusted_proxies` | array | `[]` | Addresses or CIDR ranges whose `X-Auth-*` headers are believed. Required in `trusted-headers` mode; Burst refuses to start without it |
+
+In `oidc` mode the `X-Auth-*` headers are ignored. Requests carry the token in
+`Authorization: Bearer`. Three routes a browser opens without headers also
+take it as `?access_token=`: the WebSocket upgrade, custom emoji images and
+attachment downloads, the same operations that allow it at the gateway.
+
+### [auth.oidc]
+
+Required in `oidc` mode. Each key means what the same setting of Barbacane's
+`oidc-auth` plugin means, so the standalone and gateway tiers accept the same
+tokens and derive the same user and groups from them.
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `issuer_url` | string | *required* | Where `.well-known/openid-configuration` is served. `https`, or `http` to a loopback address |
+| `audience` | string | *none* | Required in the token's `aud` claim. Unset, any audience is accepted, and Burst warns at startup |
+| `groups_claim` | string | *none* | Claim holding the caller's groups: a name (`roles`) or a JSON Pointer (`/realm_access/roles`). Unset, the groups are the words of the `scope` claim |
+| `groups_claim_separator` | string | *none* | Splits a string-valued groups claim. Unset, such a claim is one group |
+| `issuer_override` | string | *none* | The `iss` expected when it differs from the issuer the discovery document names |
+| `clock_skew_secs` | integer | `60` | Tolerance for `exp` and `nbf` |
+| `jwks_refresh_secs` | integer | `300` | How long a fetched key set is used before it is fetched again. A token naming an unknown key also triggers a fetch, at most once every 10 seconds |
+| `http_timeout_secs` | integer | `5` | Timeout for the discovery and key set requests |
+
+Tokens are accepted when signed with RS256, RS384, RS512, ES256 or ES384 by a
+key from the issuer's key set, unexpired, and carrying the expected `iss`, `sub`
+and (when set) `aud`. The user is `sub`; groups map to the `admin` and
+`integrator` roles as described in [OIDC & SSO](../admin/oidc.md#role-mapping).
+
+Example, standalone:
+
+```toml
+[auth]
+mode = "oidc"
+
+[auth.oidc]
+issuer_url = "https://idp.example/realms/burst"
+audience = "burst"
+groups_claim = "roles"
+```
+
+Example, behind Barbacane:
+
+```toml
+[auth]
+mode = "trusted-headers"
+trusted_proxies = ["10.0.0.0/8"]
+```
+
 ## [storage]
 
 Controls file storage for attachments.

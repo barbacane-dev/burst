@@ -1,18 +1,35 @@
 ## OIDC & SSO
 
-Burst delegates authentication entirely to the Barbacane gateway. The `oidc-auth` plugin validates JWTs issued by your identity provider, and Burst receives pre-authenticated requests with user identity in headers.
+Burst authenticates users with tokens from your OpenID Connect identity provider. Which process validates the token depends on the deployment tier ([ADR-014](../../adr/014-gateway-optional-deployment.md)):
+
+- **Standalone** (`auth.mode = "oidc"`, the default): Burst validates the token itself.
+- **Gateway** (`auth.mode = "trusted-headers"`): Barbacane's `oidc-auth` plugin validates it and forwards the identity in `X-Auth-*` headers.
+
+Both apply the same rules: the same algorithms, issuer, audience and clock skew checks, the user taken from `sub`, and groups read from the same claim. A deployment can move between the tiers and keep every user.
 
 ## How It Works
 
 1. Your identity provider (Keycloak, Auth0, Okta, etc.) issues a JWT after the user logs in.
-2. The client sends the JWT as a `Bearer` token in the `Authorization` header.
-3. Barbacane's `oidc-auth` plugin validates the token signature, expiry, audience, and issuer.
-4. If valid, Barbacane forwards the request to Burst with an `X-Auth-Consumer` header containing the `sub` claim.
-5. Burst uses the subject identifier to look up or create the local user record (JIT provisioning).
+2. The client sends the JWT as a `Bearer` token in the `Authorization` header, or as `?access_token=` on the three routes a browser opens without headers (the WebSocket, emoji images, attachment downloads).
+3. Burst (standalone) or Barbacane (gateway) validates the token's signature against the issuer's published keys, and its expiry, audience and issuer.
+4. Burst uses the `sub` claim to look up or create the local user record (JIT provisioning), and syncs the profile and role from the token's claims.
 
-## Configuration
+## Standalone Configuration
 
-Set the following environment variables in your Burst deployment:
+Set `[auth.oidc]` in `burst.toml`, or the matching variables:
+
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `BURST_AUTH_OIDC_ISSUER_URL` | Yes | Your identity provider's issuer (e.g., `https://keycloak.example.com/realms/burst`). Burst reads `.well-known/openid-configuration` from it. |
+| `BURST_AUTH_OIDC_AUDIENCE` | Recommended | The `aud` value tokens must carry. Unset, a token issued to any of the provider's applications is accepted. |
+| `BURST_AUTH_OIDC_GROUPS_CLAIM` | No | The claim holding groups or roles: a name such as `roles`, or a JSON Pointer such as `/realm_access/roles`. |
+| `BURST_AUTH_OIDC_ISSUER_OVERRIDE` | No | The `iss` value expected, when Burst reaches the provider at a different URL from the one in its tokens. |
+
+See the [configuration reference](../reference/configuration.md#authoidc) for every setting.
+
+## Gateway Configuration
+
+Set `BURST_AUTH_MODE=trusted-headers` and `BURST_AUTH_TRUSTED_PROXIES` on Burst, and the following variables in your Barbacane deployment:
 
 | Variable | Required | Description |
 |----------|----------|-------------|
@@ -71,11 +88,11 @@ x-barbacane-middlewares:
 
 ## Role Mapping
 
-The `groups_claim` configuration (set via `BURST_OIDC_GROUPS_CLAIM`) tells Barbacane which JWT claim contains user groups. Barbacane extracts that claim and maps it to the `x-auth-consumer-groups` header. Burst reads this header to determine the user's role.
+The groups claim (`BURST_AUTH_OIDC_GROUPS_CLAIM` standalone, `BURST_OIDC_GROUPS_CLAIM` behind the gateway) names the JWT claim that contains user groups. A group named `admin` gives the `admin` role, `integrator` the `integrator` role, and anything else `member`. A token without the claim leaves the stored role as it is, so a role set in the admin panel stands.
 
 The claim name varies by identity provider:
 
-| Provider | Claim | `BURST_OIDC_GROUPS_CLAIM` |
+| Provider | Claim | Groups claim setting |
 |----------|-------|---------------------------|
 | Keycloak | `roles` | `roles` |
 | Auth0 | `roles` (or custom) | `roles` |
@@ -96,7 +113,7 @@ If the claim contains multiple values, the highest-privilege role is used.
 
 ## JIT User Provisioning
 
-When Burst receives a request with an `X-Auth-Consumer` header for a subject it has not seen before, it automatically creates a user record with the **member** role. The username and display name are populated from available JWT claims (`preferred_username`, `name`, `email`).
+When Burst authenticates a subject it has not seen before, it creates a user record with the role the groups claim gives, or **member** without one. The username, display name, email and avatar come from the token's claims (`preferred_username`, `name`, `email`, `picture`), and are synced again when they change.
 
 You can then promote the user to a different role from the [admin panel](users.md).
 
@@ -115,10 +132,12 @@ Start the mock server as part of the standard `docker compose up` development se
 
 | Symptom | Likely cause |
 |---------|-------------|
-| `401 Unauthorized` on all requests | `BURST_OIDC_ISSUER_URL` is wrong or the identity provider is unreachable. |
+| Burst refuses to start: `auth.oidc.issuer_url ... is required in oidc mode` | Standalone: set `BURST_AUTH_OIDC_ISSUER_URL`. Behind the gateway: set `BURST_AUTH_MODE=trusted-headers`. |
+| `401 Unauthorized` on all requests | The issuer URL is wrong, or the token's `aud` or `iss` does not match. Run with `RUST_LOG=burst_server=debug` to log why each token is refused. |
+| `500` with "cannot verify tokens" in the log | Standalone: Burst cannot reach the identity provider and holds no keys yet. |
 | User created with wrong role | The groups claim is missing or `BURST_OIDC_GROUPS_CLAIM` does not match the claim name in your JWT. |
 | `403 Forbidden` on admin endpoints | The user's JWT does not include the `admin` role. |
-| Issuer mismatch error | The token's `iss` claim does not match the expected issuer. Use `BURST_OIDC_ISSUER_OVERRIDE` if the internal and external URLs differ. |
+| Issuer mismatch error | The token's `iss` claim does not match the expected issuer. Use `BURST_AUTH_OIDC_ISSUER_OVERRIDE` (standalone) or `BURST_OIDC_ISSUER_OVERRIDE` (gateway) if the internal and external URLs differ. |
 
 ## See Also
 

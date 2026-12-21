@@ -18,6 +18,10 @@ use burst_core::id::{format_channel_id, format_user_id, parse_prefixed_id};
 #[serde(rename_all = "camelCase")]
 pub struct WsQuery {
     pub last_event_id: Option<String>,
+    /// The bearer token in `oidc` mode (RFC 6750 §2.3): a browser cannot set
+    /// headers on a WebSocket upgrade.
+    #[serde(rename = "access_token")]
+    pub access_token: Option<String>,
 }
 
 pub async fn ws_handler(
@@ -27,42 +31,14 @@ pub async fn ws_handler(
     Query(query): Query<WsQuery>,
     State(state): State<AppState>,
 ) -> Result<impl IntoResponse, ApiError> {
-    // A second entry point for the same identity headers, so it takes the same
-    // peer check as the HTTP extractor.
-    if !crate::api::trusted_peer::is_trusted(peer.ip(), &state.config.auth.trusted_proxies) {
-        return Err(ApiError::Unauthorized);
-    }
-
-    let external_id = headers
-        .get("x-auth-consumer")
-        .and_then(|v| v.to_str().ok())
-        .ok_or(ApiError::Unauthorized)?;
-
-    let user = match db::users::find_by_external_id(&state.db, external_id).await? {
-        Some(user) => user,
-        None => {
-            // JIT provisioning for WebSocket connections.
-            let display_name = {
-                let mut chars = external_id.chars();
-                match chars.next() {
-                    None => String::new(),
-                    Some(c) => c.to_uppercase().to_string() + chars.as_str(),
-                }
-            };
-            crate::api::users::jit_provision(
-                &state.db,
-                external_id,
-                external_id,
-                &display_name,
-                None,
-                "member",
-            )
-            .await?;
-            db::users::find_by_external_id(&state.db, external_id)
-                .await?
-                .ok_or(ApiError::Unauthorized)?
-        }
-    };
+    let identity = crate::auth::identify(
+        &state,
+        &headers,
+        Some(peer.ip()),
+        query.access_token.as_deref(),
+    )
+    .await?;
+    let user = crate::auth::provision(&state, &identity).await?;
 
     let last_event_id = query
         .last_event_id

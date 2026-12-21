@@ -18,14 +18,29 @@ pub struct Config {
     pub auth: AuthConfig,
 }
 
-/// How Burst establishes the caller's identity.
+/// How Burst establishes the caller's identity (ADR-014).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum AuthMode {
+    /// Burst verifies the caller's bearer token against an OIDC issuer itself.
+    /// `X-Auth-*` headers are ignored.
+    #[default]
+    Oidc,
     /// Identity comes from the `X-Auth-*` headers a gateway sets, and is
     /// accepted only from a peer in `trusted_proxies`.
-    #[default]
     TrustedHeaders,
+}
+
+impl std::str::FromStr for AuthMode {
+    type Err = String;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "oidc" => Ok(Self::Oidc),
+            "trusted-headers" => Ok(Self::TrustedHeaders),
+            other => Err(format!("'{other}' is not oidc or trusted-headers")),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -38,6 +53,87 @@ pub struct AuthConfig {
     /// identity, and any role.
     #[serde(default)]
     pub trusted_proxies: Vec<String>,
+    /// The issuer whose tokens Burst accepts. Required in `oidc` mode.
+    #[serde(default)]
+    pub oidc: Option<OidcConfig>,
+}
+
+/// Token validation settings for `oidc` mode. Each one means what the same
+/// setting of Barbacane's `oidc-auth` plugin means, so both tiers accept the
+/// same tokens and derive the same consumer and groups from them.
+#[derive(Debug, Clone, Deserialize)]
+pub struct OidcConfig {
+    /// Where `.well-known/openid-configuration` is served. `https`, or `http`
+    /// to a loopback address.
+    pub issuer_url: String,
+    /// Required in the token's `aud` claim. Unset, any audience is accepted.
+    #[serde(default)]
+    pub audience: Option<String>,
+    /// The `iss` claim expected, when it differs from the issuer the discovery
+    /// document names (an identity provider reached by an internal address).
+    #[serde(default)]
+    pub issuer_override: Option<String>,
+    /// The claim holding the caller's groups: a name or a JSON Pointer such as
+    /// `/realm_access/roles`. Unset, the groups are the `scope` claim's words.
+    #[serde(default)]
+    pub groups_claim: Option<String>,
+    /// Splits a string-valued groups claim. Unset, such a claim is one group.
+    #[serde(default)]
+    pub groups_claim_separator: Option<String>,
+    #[serde(default = "default_clock_skew_secs")]
+    pub clock_skew_secs: u64,
+    /// How long a fetched key set is used before it is fetched again.
+    #[serde(default = "default_jwks_refresh_secs")]
+    pub jwks_refresh_secs: u64,
+    #[serde(default = "default_oidc_http_timeout_secs")]
+    pub http_timeout_secs: u64,
+}
+
+impl OidcConfig {
+    pub fn new(issuer_url: impl Into<String>) -> Self {
+        Self {
+            issuer_url: issuer_url.into(),
+            audience: None,
+            issuer_override: None,
+            groups_claim: None,
+            groups_claim_separator: None,
+            clock_skew_secs: default_clock_skew_secs(),
+            jwks_refresh_secs: default_jwks_refresh_secs(),
+            http_timeout_secs: default_oidc_http_timeout_secs(),
+        }
+    }
+}
+
+fn default_clock_skew_secs() -> u64 {
+    60
+}
+
+fn default_jwks_refresh_secs() -> u64 {
+    300
+}
+
+fn default_oidc_http_timeout_secs() -> u64 {
+    5
+}
+
+/// Whether Burst may fetch from `url`: `https`, or `http` to a loopback host,
+/// so a discovery document or key set never travels unauthenticated over a
+/// network.
+pub fn is_permitted_idp_url(url: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(url) else {
+        return false;
+    };
+    match url.scheme() {
+        "https" => url.host_str().is_some(),
+        "http" => url.host_str().is_some_and(|host| {
+            let host = host.trim_start_matches('[').trim_end_matches(']');
+            host == "localhost"
+                || host
+                    .parse::<std::net::IpAddr>()
+                    .is_ok_and(|ip| ip.is_loopback())
+        }),
+        _ => false,
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -279,6 +375,27 @@ impl Config {
                  trusted-headers mode, as a comma-separated list of addresses or CIDR ranges",
             ));
         }
+        if self.auth.mode == AuthMode::Oidc {
+            let issuer = self
+                .auth
+                .oidc
+                .as_ref()
+                .map(|o| o.issuer_url.as_str())
+                .unwrap_or_default();
+            if issuer.is_empty() {
+                return Err(ConfigError::Missing(
+                    "auth.oidc.issuer_url (or BURST_AUTH_OIDC_ISSUER_URL) is required in oidc \
+                     mode, the default; behind a gateway, set auth.mode (or BURST_AUTH_MODE) to \
+                     trusted-headers",
+                ));
+            }
+            if !is_permitted_idp_url(issuer) {
+                return Err(ConfigError::Invalid(format!(
+                    "auth.oidc.issuer_url '{issuer}' must be an https URL, or http to a loopback \
+                     address"
+                )));
+            }
+        }
         if !matches!(self.broker.backend.as_str(), "in_process" | "pg_notify") {
             return Err(ConfigError::Invalid(format!(
                 "broker.backend '{}' is not in_process or pg_notify",
@@ -357,6 +474,12 @@ fn apply_overrides(
             .map(str::to_string)
             .collect();
     }
+    if let Some(v) = var("BURST_AUTH_MODE") {
+        config.auth.mode = v
+            .parse()
+            .map_err(|e| ConfigError::Invalid(format!("BURST_AUTH_MODE: {e}")))?;
+    }
+    apply_oidc_overrides(config, &var)?;
     if let Some(v) = var("BURST_BROKER_BACKEND") {
         config.broker.backend = v;
     }
@@ -420,6 +543,52 @@ fn apply_overrides(
     Ok(())
 }
 
+/// The `BURST_AUTH_OIDC_*` overrides. Any of them creates the `[auth.oidc]`
+/// section when the file has none; validation then requires its issuer.
+fn apply_oidc_overrides(
+    config: &mut Config,
+    var: &impl Fn(&str) -> Option<String>,
+) -> Result<(), ConfigError> {
+    fn number(name: &str, value: String) -> Result<u64, ConfigError> {
+        value
+            .parse()
+            .map_err(|_| ConfigError::Invalid(format!("{name}: '{value}' is not a number")))
+    }
+    fn oidc(config: &mut Config) -> &mut OidcConfig {
+        config
+            .auth
+            .oidc
+            .get_or_insert_with(|| OidcConfig::new(String::new()))
+    }
+    let text = |name: &str| var(name).map(|v| Some(v).filter(|v| !v.is_empty()));
+
+    if let Some(v) = var("BURST_AUTH_OIDC_ISSUER_URL") {
+        oidc(config).issuer_url = v;
+    }
+    if let Some(v) = text("BURST_AUTH_OIDC_AUDIENCE") {
+        oidc(config).audience = v;
+    }
+    if let Some(v) = text("BURST_AUTH_OIDC_ISSUER_OVERRIDE") {
+        oidc(config).issuer_override = v;
+    }
+    if let Some(v) = text("BURST_AUTH_OIDC_GROUPS_CLAIM") {
+        oidc(config).groups_claim = v;
+    }
+    if let Some(v) = text("BURST_AUTH_OIDC_GROUPS_CLAIM_SEPARATOR") {
+        oidc(config).groups_claim_separator = v;
+    }
+    if let Some(v) = var("BURST_AUTH_OIDC_CLOCK_SKEW_SECS") {
+        oidc(config).clock_skew_secs = number("BURST_AUTH_OIDC_CLOCK_SKEW_SECS", v)?;
+    }
+    if let Some(v) = var("BURST_AUTH_OIDC_JWKS_REFRESH_SECS") {
+        oidc(config).jwks_refresh_secs = number("BURST_AUTH_OIDC_JWKS_REFRESH_SECS", v)?;
+    }
+    if let Some(v) = var("BURST_AUTH_OIDC_HTTP_TIMEOUT_SECS") {
+        oidc(config).http_timeout_secs = number("BURST_AUTH_OIDC_HTTP_TIMEOUT_SECS", v)?;
+    }
+    Ok(())
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum ConfigError {
     #[error("failed to read config file {0}: {1}")]
@@ -449,10 +618,98 @@ mod tests {
             telemetry: TelemetryConfig::default(),
             broker: BrokerConfig::default(),
             auth: AuthConfig {
+                mode: AuthMode::TrustedHeaders,
                 trusted_proxies: vec!["127.0.0.1/32".into()],
-                ..AuthConfig::default()
+                oidc: None,
             },
         }
+    }
+
+    #[test]
+    fn oidc_is_the_default_mode_and_cannot_start_without_an_issuer() {
+        let mut config = base();
+        config.auth = AuthConfig::default();
+        assert_eq!(config.auth.mode, AuthMode::Oidc);
+        let err = config.validate().expect_err("no issuer configured");
+        assert!(
+            err.to_string().contains("BURST_AUTH_OIDC_ISSUER_URL"),
+            "{err}"
+        );
+        assert!(err.to_string().contains("trusted-headers"), "{err}");
+    }
+
+    #[test]
+    fn the_oidc_settings_can_come_from_the_environment() {
+        let config = with(&[
+            ("BURST_AUTH_MODE", "oidc"),
+            (
+                "BURST_AUTH_OIDC_ISSUER_URL",
+                "https://idp.example/realms/burst",
+            ),
+            ("BURST_AUTH_OIDC_AUDIENCE", "burst"),
+            (
+                "BURST_AUTH_OIDC_ISSUER_OVERRIDE",
+                "https://login.example/realms/burst",
+            ),
+            ("BURST_AUTH_OIDC_GROUPS_CLAIM", "/realm_access/roles"),
+            ("BURST_AUTH_OIDC_GROUPS_CLAIM_SEPARATOR", ","),
+            ("BURST_AUTH_OIDC_CLOCK_SKEW_SECS", "30"),
+            ("BURST_AUTH_OIDC_JWKS_REFRESH_SECS", "600"),
+            ("BURST_AUTH_OIDC_HTTP_TIMEOUT_SECS", "3"),
+        ]);
+        assert_eq!(config.auth.mode, AuthMode::Oidc);
+        let oidc = config.auth.oidc.as_ref().expect("an oidc section");
+        assert_eq!(oidc.issuer_url, "https://idp.example/realms/burst");
+        assert_eq!(oidc.audience.as_deref(), Some("burst"));
+        assert_eq!(
+            oidc.issuer_override.as_deref(),
+            Some("https://login.example/realms/burst")
+        );
+        assert_eq!(oidc.groups_claim.as_deref(), Some("/realm_access/roles"));
+        assert_eq!(oidc.groups_claim_separator.as_deref(), Some(","));
+        assert_eq!(oidc.clock_skew_secs, 30);
+        assert_eq!(oidc.jwks_refresh_secs, 600);
+        assert_eq!(oidc.http_timeout_secs, 3);
+        assert!(config.validate().is_ok());
+    }
+
+    #[test]
+    fn an_empty_optional_oidc_variable_leaves_the_setting_unset() {
+        let config = with(&[
+            ("BURST_AUTH_OIDC_ISSUER_URL", "https://idp.example"),
+            ("BURST_AUTH_OIDC_AUDIENCE", ""),
+        ]);
+        assert_eq!(config.auth.oidc.expect("an oidc section").audience, None);
+    }
+
+    #[test]
+    fn an_unknown_auth_mode_is_an_error_naming_the_variable() {
+        let mut config = base();
+        let err = apply_overrides(&mut config, |name| {
+            (name == "BURST_AUTH_MODE").then(|| "gateway".to_string())
+        })
+        .expect_err("gateway is not a mode");
+        assert!(err.to_string().contains("BURST_AUTH_MODE"), "{err}");
+    }
+
+    #[test]
+    fn an_issuer_reached_over_plain_http_is_refused_unless_it_is_local() {
+        let config = with(&[
+            ("BURST_AUTH_MODE", "oidc"),
+            (
+                "BURST_AUTH_OIDC_ISSUER_URL",
+                "http://idp.example/realms/burst",
+            ),
+        ]);
+        assert!(matches!(config.validate(), Err(ConfigError::Invalid(_))));
+
+        assert!(is_permitted_idp_url("https://idp.example/realms/burst"));
+        assert!(is_permitted_idp_url("http://localhost:9099"));
+        assert!(is_permitted_idp_url("http://127.0.0.1:9099/issuer"));
+        assert!(is_permitted_idp_url("http://[::1]:9099"));
+        assert!(!is_permitted_idp_url("http://10.0.0.5:8080"));
+        assert!(!is_permitted_idp_url("ftp://idp.example"));
+        assert!(!is_permitted_idp_url("not a url"));
     }
 
     fn with(vars: &[(&str, &str)]) -> Config {
