@@ -125,6 +125,8 @@ pub struct ChannelMemberResponse {
     pub user_id: String,
     pub role: String,
     pub joined_at: String,
+    /// The group binding that granted the membership, if one did.
+    pub binding_id: Option<String>,
 }
 
 pub(crate) fn member_to_response(m: &db::channels::ChannelMemberRow) -> ChannelMemberResponse {
@@ -132,6 +134,7 @@ pub(crate) fn member_to_response(m: &db::channels::ChannelMemberRow) -> ChannelM
         user_id: burst_core::id::format_user_id(m.user_id),
         role: m.role.clone(),
         joined_at: m.joined_at.to_rfc3339(),
+        binding_id: m.binding_id.map(crate::services::group_bindings::format_id),
     }
 }
 
@@ -513,6 +516,11 @@ async fn remove_member(
     let target = db::channels::find_member(&state.db, id, user)
         .await?
         .ok_or_else(|| ApiError::NotFound("Member".into()))?;
+    if target.binding_id.is_some() {
+        return Err(ApiError::Conflict(
+            crate::services::group_bindings::OWNED_BY_BINDING.into(),
+        ));
+    }
     let target_role = target.role.parse().unwrap_or(ChannelMemberRole::Member);
     if !actor.can_remove(target_role) {
         return Err(ApiError::Forbidden);
@@ -543,6 +551,11 @@ async fn update_member_role(
     let target = db::channels::find_member(&state.db, id, user)
         .await?
         .ok_or_else(|| ApiError::NotFound("Member".into()))?;
+    if target.binding_id.is_some() {
+        return Err(ApiError::Conflict(
+            crate::services::group_bindings::OWNED_BY_BINDING.into(),
+        ));
+    }
     let current = target.role.parse().unwrap_or(ChannelMemberRole::Member);
     if !actor.can_set_role(current, new_role) {
         return Err(ApiError::Forbidden);
@@ -580,6 +593,15 @@ async fn leave_channel(
     Path(channel_id): Path<String>,
 ) -> Result<axum::http::StatusCode, ApiError> {
     let id = parse_channel_id(&channel_id)?;
+    // The binding would add the member back at their next sign-in.
+    if db::channels::find_member(&state.db, id, auth.user_id)
+        .await?
+        .is_some_and(|m| m.binding_id.is_some())
+    {
+        return Err(ApiError::Conflict(
+            "you are a member through one of your groups; it cannot be left".into(),
+        ));
+    }
     if db::channels::remove_member(&state.db, id, auth.user_id).await? {
         announce_left(&state, id, auth.user_id).await;
     }

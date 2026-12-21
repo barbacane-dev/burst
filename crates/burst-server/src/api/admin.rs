@@ -33,6 +33,16 @@ pub fn router() -> Router<AppState> {
             get(list_channel_members).post(add_channel_member),
         )
         .route(
+            "/admin/channels/{channel_id}/group-bindings",
+            get(list_group_bindings).post(create_group_binding),
+        )
+        .route(
+            "/admin/channels/{channel_id}/group-bindings/{binding_id}",
+            get(get_group_binding)
+                .patch(update_group_binding)
+                .delete(delete_group_binding),
+        )
+        .route(
             "/admin/channels/{channel_id}/members/{user_id}",
             get(get_channel_member)
                 .patch(update_channel_member)
@@ -574,6 +584,11 @@ async fn update_channel_member(
             "the channel owner's role cannot change".into(),
         ));
     }
+    if current.binding_id.is_some() {
+        return Err(ApiError::Conflict(
+            crate::services::group_bindings::OWNED_BY_BINDING.into(),
+        ));
+    }
     let user = db::users::find_by_id(&state.db, user_id)
         .await?
         .ok_or_else(|| ApiError::NotFound("User".into()))?;
@@ -619,6 +634,11 @@ async fn remove_channel_member(
             "the channel owner cannot be removed".into(),
         ));
     }
+    if member.binding_id.is_some() {
+        return Err(ApiError::Conflict(
+            crate::services::group_bindings::OWNED_BY_BINDING.into(),
+        ));
+    }
 
     db::channels::remove_member(&state.db, channel.id, user_id).await?;
     announce_left(&state, channel.id, user_id).await;
@@ -629,6 +649,186 @@ async fn remove_channel_member(
         "channel",
         channel.id,
         serde_json::json!({ "user_id": burst_core::id::format_user_id(user_id) }),
+    )
+    .await?;
+    Ok(axum::http::StatusCode::NO_CONTENT)
+}
+
+// ── Group bindings ──
+//
+// Channel membership granted from the identity provider's groups (ADR-017).
+// Creating or changing a binding applies it at once to every user Burst has
+// seen with the group; deleting it removes the memberships it granted.
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GroupBindingResponse {
+    id: String,
+    channel_id: String,
+    group: String,
+    role: String,
+    created_at: String,
+}
+
+fn binding_to_response(row: &db::group_bindings::GroupBindingRow) -> GroupBindingResponse {
+    GroupBindingResponse {
+        id: crate::services::group_bindings::format_id(row.id),
+        channel_id: burst_core::id::format_channel_id(row.channel_id),
+        group: row.group_name.clone(),
+        role: row.role.clone(),
+        created_at: row.created_at.to_rfc3339(),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CreateGroupBindingRequest {
+    group: String,
+    #[serde(default)]
+    role: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateGroupBindingRequest {
+    role: String,
+}
+
+fn binding_role(role: &str) -> Result<&'static str, ApiError> {
+    match role {
+        "member" => Ok("member"),
+        "moderator" => Ok("moderator"),
+        _ => Err(ApiError::BadRequest(
+            "role must be 'member' or 'moderator'".into(),
+        )),
+    }
+}
+
+async fn find_binding(
+    state: &AppState,
+    channel_id: &str,
+    binding_id: &str,
+) -> Result<db::group_bindings::GroupBindingRow, ApiError> {
+    let channel = configurable_channel(state, parse_channel_id(channel_id)?).await?;
+    let id = crate::services::parse_id(binding_id, "gb_", "group binding")?;
+    db::group_bindings::find(&state.db, channel.id, id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound("Group binding".into()))
+}
+
+async fn list_group_bindings(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Path(channel_id): Path<String>,
+) -> Result<Json<PaginatedResponse<GroupBindingResponse>>, ApiError> {
+    let channel = configurable_channel(&state, parse_channel_id(&channel_id)?).await?;
+    let bindings = db::group_bindings::list_for_channel(&state.db, channel.id).await?;
+    Ok(Json(PaginatedResponse {
+        items: bindings.iter().map(binding_to_response).collect(),
+        cursor: None,
+    }))
+}
+
+async fn get_group_binding(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Path((channel_id, binding_id)): Path<(String, String)>,
+) -> Result<Json<GroupBindingResponse>, ApiError> {
+    let binding = find_binding(&state, &channel_id, &binding_id).await?;
+    Ok(Json(binding_to_response(&binding)))
+}
+
+async fn create_group_binding(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Path(channel_id): Path<String>,
+    Json(body): Json<CreateGroupBindingRequest>,
+) -> Result<(axum::http::StatusCode, Json<GroupBindingResponse>), ApiError> {
+    let channel = configurable_channel(&state, parse_channel_id(&channel_id)?).await?;
+    let group = body.group.trim();
+    if group.is_empty() || group.chars().count() > 256 {
+        return Err(ApiError::BadRequest(
+            "group must be 1-256 characters".into(),
+        ));
+    }
+    let role = binding_role(body.role.as_deref().unwrap_or("member"))?;
+    if db::group_bindings::find_by_group(&state.db, channel.id, group)
+        .await?
+        .is_some()
+    {
+        return Err(ApiError::Conflict(
+            "the channel already has a binding for this group".into(),
+        ));
+    }
+
+    let binding = db::group_bindings::create(
+        &state.db,
+        burst_core::id::new_id(),
+        channel.id,
+        group,
+        role,
+        admin.user_id,
+    )
+    .await?;
+    crate::services::group_bindings::apply_group(&state, group).await?;
+    audit(
+        &state,
+        admin.actor(),
+        "channel.group_binding_created",
+        "channel",
+        channel.id,
+        serde_json::json!({ "group": group, "role": role }),
+    )
+    .await?;
+    Ok((
+        axum::http::StatusCode::CREATED,
+        Json(binding_to_response(&binding)),
+    ))
+}
+
+async fn update_group_binding(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Path((channel_id, binding_id)): Path<(String, String)>,
+    Json(body): Json<UpdateGroupBindingRequest>,
+) -> Result<Json<GroupBindingResponse>, ApiError> {
+    let binding = find_binding(&state, &channel_id, &binding_id).await?;
+    let role = binding_role(&body.role)?;
+    if binding.role == role {
+        return Ok(Json(binding_to_response(&binding)));
+    }
+    let updated = db::group_bindings::update_role(&state.db, binding.id, role)
+        .await?
+        .ok_or_else(|| ApiError::NotFound("Group binding".into()))?;
+    crate::services::group_bindings::apply_group(&state, &updated.group_name).await?;
+    audit(
+        &state,
+        admin.actor(),
+        "channel.group_binding_changed",
+        "channel",
+        updated.channel_id,
+        serde_json::json!({ "group": updated.group_name, "role": role }),
+    )
+    .await?;
+    Ok(Json(binding_to_response(&updated)))
+}
+
+async fn delete_group_binding(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Path((channel_id, binding_id)): Path<(String, String)>,
+) -> Result<axum::http::StatusCode, ApiError> {
+    let binding = find_binding(&state, &channel_id, &binding_id).await?;
+    // First the memberships it granted, while they still name it.
+    crate::services::group_bindings::release(&state, &binding).await?;
+    db::group_bindings::delete(&state.db, binding.id).await?;
+    audit(
+        &state,
+        admin.actor(),
+        "channel.group_binding_deleted",
+        "channel",
+        binding.channel_id,
+        serde_json::json!({ "group": binding.group_name }),
     )
     .await?;
     Ok(axum::http::StatusCode::NO_CONTENT)

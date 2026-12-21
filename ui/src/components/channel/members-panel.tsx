@@ -182,6 +182,9 @@ export function MembersPanel({
             const isMe = m.userId === currentUser.id;
             const label = ROLE_LABEL[m.role];
             const nextRole = m.role === "moderator" ? "member" : "moderator";
+            // A group binding owns the membership: removing it or changing its
+            // role would be undone at the member's next sign-in.
+            const bound = !!m.bindingId;
             return (
               <li key={m.userId} className="group flex items-center gap-2 rounded px-2 py-1">
                 <Avatar name={name} src={u?.avatarUrl} size="sm" />
@@ -203,7 +206,15 @@ export function MembersPanel({
                     {label}
                   </span>
                 )}
-                {!isMe && isNamedChannel && canSetRole(actor, m.role, nextRole) && (
+                {bound && (
+                  <span
+                    title="Granted by a group binding"
+                    className="rounded bg-indigo-50 px-1.5 py-0.5 text-xs text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300"
+                  >
+                    via group
+                  </span>
+                )}
+                {!bound && !isMe && isNamedChannel && canSetRole(actor, m.role, nextRole) && (
                   <button
                     onClick={() => setRole.mutate({ userId: m.userId, role: nextRole })}
                     aria-label={nextRole === "moderator" ? `Make ${name} a moderator` : `Make ${name} a member`}
@@ -212,7 +223,7 @@ export function MembersPanel({
                     {nextRole === "moderator" ? "Make moderator" : "Make member"}
                   </button>
                 )}
-                {!isMe && isNamedChannel && canRemove(actor, m.role) && (
+                {!bound && !isMe && isNamedChannel && canRemove(actor, m.role) && (
                   <button
                     onClick={() => remove.mutate(m.userId)}
                     aria-label={`Remove ${name}`}
@@ -237,10 +248,15 @@ export function MembersPanel({
               {channel.isArchived ? "Unarchive channel" : "Archive channel"}
             </button>
           )}
-          {mine && (
+          {mine && !mine.bindingId && (
             <button onClick={() => leave.mutate()} className="block text-sm text-red-600 hover:underline dark:text-red-400">
               Leave channel
             </button>
+          )}
+          {mine?.bindingId && (
+            <p className="text-xs text-gray-500 dark:text-gray-400">
+              You are a member through one of your groups.
+            </p>
           )}
         </div>
       )}

@@ -4,7 +4,7 @@ A bot is an account for a program: a CI job posting deployments, an alerting too
 
 ## Creating a bot and a key
 
-Admins and integrators create bots; only admins issue keys, since a key acts with its bot's role.
+Admins and integrators create bots; only admins issue keys, since a key acts with its bot's role. In the admin panel, the **Bots** tab lists each bot's keys, issues new ones (showing the key once, to copy) and revokes them. The same through the API:
 
 ```bash
 # 1. Create the bot (admin or integrator)

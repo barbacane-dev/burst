@@ -990,6 +990,21 @@ paths:
               $ref: "#/components/headers/X-RateLimit-Policy"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: The caller is a member through one of their groups
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
         "429":
           $ref: "#/components/responses/RateLimited"
         "500":
@@ -1036,6 +1051,21 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          description: The membership comes from a group binding
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
         "429":
           $ref: "#/components/responses/RateLimited"
         "500":
@@ -1088,6 +1118,21 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          description: The membership comes from a group binding
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
         "429":
           $ref: "#/components/responses/RateLimited"
         "500":
@@ -2485,6 +2530,316 @@ paths:
 
         "429":
           $ref: "#/components/responses/RateLimited"
+  /api/admin/channels/{channelId}/group-bindings:
+    get:
+      operationId: listChannelGroupBindings
+      x-burst-resource:
+        name: channel_group_binding
+        operation: list
+      summary: List a channel's group bindings
+      description: >-
+        The identity provider groups whose members the channel admits, and the
+        role each gives (ADR-017).
+      tags:
+        - Admin
+      security:
+        - BearerAuth: []
+      x-barbacane-dispatch:
+        name: http-upstream
+        config:
+          url: "env://BURST_UPSTREAM_URL"
+      x-barbacane-middlewares:
+        - name: acl
+          config:
+            allow:
+              - admin
+      parameters:
+        - $ref: "#/components/parameters/ChannelId"
+      responses:
+        "200":
+          description: The channel's bindings
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupBindingList"
+        "400":
+          $ref: "#/components/responses/MalformedRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      operationId: createChannelGroupBinding
+      x-burst-resource:
+        name: channel_group_binding
+        operation: create
+      summary: Bind a group to a channel
+      description: >-
+        Members of the group join the channel with the given role: those Burst
+        has seen with the group at once, others at their next sign-in. Audit-logged.
+      tags:
+        - Admin
+      security:
+        - BearerAuth: []
+      x-barbacane-dispatch:
+        name: http-upstream
+        config:
+          url: "env://BURST_UPSTREAM_URL"
+      x-barbacane-middlewares:
+        - name: acl
+          config:
+            allow:
+              - admin
+      parameters:
+        - $ref: "#/components/parameters/ChannelId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateGroupBindingRequest"
+      responses:
+        "201":
+          description: The binding
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupBinding"
+        "400":
+          $ref: "#/components/responses/MalformedRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The channel already has a binding for this group
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/admin/channels/{channelId}/group-bindings/{bindingId}:
+    get:
+      operationId: getChannelGroupBinding
+      x-burst-resource:
+        name: channel_group_binding
+        operation: read
+      summary: Get a group binding
+      description: >-
+        One binding of the channel.
+      tags:
+        - Admin
+      security:
+        - BearerAuth: []
+      x-barbacane-dispatch:
+        name: http-upstream
+        config:
+          url: "env://BURST_UPSTREAM_URL"
+      x-barbacane-middlewares:
+        - name: acl
+          config:
+            allow:
+              - admin
+      parameters:
+        - $ref: "#/components/parameters/ChannelId"
+        - name: bindingId
+          in: path
+          required: true
+          description: Group binding ID.
+          schema:
+            type: string
+            pattern: "^(gb_)?[0-9a-f-]{36}$"
+            maxLength: 40
+      responses:
+        "200":
+          description: The binding
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupBinding"
+        "400":
+          $ref: "#/components/responses/MalformedRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    patch:
+      operationId: updateChannelGroupBinding
+      x-burst-resource:
+        name: channel_group_binding
+        operation: update
+      summary: Change a group binding's role
+      description: >-
+        The role the group's members get. Their bound memberships follow at once.
+        Audit-logged.
+      tags:
+        - Admin
+      security:
+        - BearerAuth: []
+      x-barbacane-dispatch:
+        name: http-upstream
+        config:
+          url: "env://BURST_UPSTREAM_URL"
+      x-barbacane-middlewares:
+        - name: acl
+          config:
+            allow:
+              - admin
+      parameters:
+        - $ref: "#/components/parameters/ChannelId"
+        - name: bindingId
+          in: path
+          required: true
+          description: Group binding ID.
+          schema:
+            type: string
+            pattern: "^(gb_)?[0-9a-f-]{36}$"
+            maxLength: 40
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateGroupBindingRequest"
+      responses:
+        "200":
+          description: The binding
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GroupBinding"
+        "400":
+          $ref: "#/components/responses/MalformedRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      operationId: deleteChannelGroupBinding
+      x-burst-resource:
+        name: channel_group_binding
+        operation: delete
+      summary: Delete a group binding
+      description: >-
+        Removes the memberships the binding granted, unless another binding grants
+        them too; memberships added by hand stay. Audit-logged.
+      tags:
+        - Admin
+      security:
+        - BearerAuth: []
+      x-barbacane-dispatch:
+        name: http-upstream
+        config:
+          url: "env://BURST_UPSTREAM_URL"
+      x-barbacane-middlewares:
+        - name: acl
+          config:
+            allow:
+              - admin
+      parameters:
+        - $ref: "#/components/parameters/ChannelId"
+        - name: bindingId
+          in: path
+          required: true
+          description: Group binding ID.
+          schema:
+            type: string
+            pattern: "^(gb_)?[0-9a-f-]{36}$"
+            maxLength: 40
+      responses:
+        "204":
+          description: Binding deleted
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+        "400":
+          $ref: "#/components/responses/MalformedRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /api/admin/channels/{channelId}/members:
     get:
       operationId: listAdminChannelMembers
@@ -4880,6 +5235,15 @@ components:
           format: date-time
           maxLength: 30
           example: "2026-03-06T10:00:00Z"
+        bindingId:
+          type: ["string", "null"]
+          pattern: "^gb_[0-9a-f-]{36}$"
+          maxLength: 40
+          description: >-
+            The group binding that granted the membership, or null for one added
+            by hand. A bound membership cannot be removed or have its role
+            changed; the binding owns it.
+          example: null
 
     Message:
       type: object
@@ -5297,6 +5661,63 @@ components:
           maxLength: 40
           description: ID of the user to add.
           example: "usr_0193a5e0-7c1a-7000-8000-000000000002"
+
+    GroupBinding:
+      type: object
+      description: An identity provider group whose members a channel admits, with a role.
+      required: [id, channelId, group, role, createdAt]
+      properties:
+        id:
+          type: string
+          pattern: "^gb_[0-9a-f-]{36}$"
+          maxLength: 40
+        channelId:
+          type: string
+          pattern: "^ch_[0-9a-f-]{36}$"
+          maxLength: 40
+        group:
+          type: string
+          pattern: "^.+$"
+          maxLength: 256
+          description: The group as the identity provider names it in the groups claim.
+        role:
+          type: string
+          enum: [member, moderator]
+        createdAt:
+          type: string
+          format: date-time
+          maxLength: 40
+
+    GroupBindingList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 1000
+          items:
+            $ref: "#/components/schemas/GroupBinding"
+
+    CreateGroupBindingRequest:
+      type: object
+      required: [group]
+      properties:
+        group:
+          type: string
+          pattern: "^.+$"
+          maxLength: 256
+        role:
+          type: string
+          enum: [member, moderator]
+          default: member
+
+    UpdateGroupBindingRequest:
+      type: object
+      required: [role]
+      properties:
+        role:
+          type: string
+          enum: [member, moderator]
 
     AdminAddChannelMemberRequest:
       type: object

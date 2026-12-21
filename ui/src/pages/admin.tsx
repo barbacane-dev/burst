@@ -32,6 +32,11 @@ import {
   listBots,
   createBot,
   deleteBot,
+  listBotKeys,
+  createBotKey,
+  revokeBotKey,
+  type ApiKey,
+  type IssuedApiKey,
 } from "../lib/api/bots";
 import {
   createExport,
@@ -595,8 +600,11 @@ function WebhooksTab() {
 
 // ── Bots Tab ──
 
-function BotsTab() {
+export function BotsTab() {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  // A key acts with its bot's role, so only admins issue them.
+  const isAdmin = user?.role === "admin";
   const [showCreate, setShowCreate] = useState(false);
   const [form, setForm] = useState({ username: "", displayName: "" });
   const [error, setError] = useState("");
@@ -656,7 +664,7 @@ function BotsTab() {
               placeholder="CI Bot"
             />
             <p className="text-xs text-gray-500 dark:text-gray-400">
-              Bot credentials are managed in the Barbacane gateway (apikey-auth plugin).
+              A bot authenticates with API keys an admin issues once it exists.
             </p>
             <div className="flex gap-2">
               <Button
@@ -678,8 +686,9 @@ function BotsTab() {
       {bots.map((bot) => (
         <div
           key={bot.id}
-          className="flex items-center justify-between rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900"
+          className="space-y-3 rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900"
         >
+        <div className="flex items-center justify-between">
           <div>
             <div className="flex items-center gap-2">
               <p className="font-medium text-gray-900 dark:text-gray-100">{bot.displayName}</p>
@@ -709,7 +718,129 @@ function BotsTab() {
             Deactivate
           </Button>
         </div>
+        {isAdmin && !bot.deactivatedAt && <BotKeys botId={bot.id} botName={bot.displayName} />}
+        </div>
       ))}
+    </div>
+  );
+}
+
+/** A bot's API keys: issue one (shown once), list the live ones, revoke. */
+function BotKeys({ botId, botName }: { botId: string; botName: string }) {
+  const queryClient = useQueryClient();
+  const [name, setName] = useState("");
+  const [expiresOn, setExpiresOn] = useState("");
+  const [issued, setIssued] = useState<IssuedApiKey | null>(null);
+  const [copied, setCopied] = useState(false);
+  const queryKey = ["admin-bot-keys", botId];
+
+  const { data } = useQuery<PaginatedResponse<ApiKey>>({
+    queryKey,
+    queryFn: () => listBotKeys(botId),
+  });
+
+  const issue = useMutation({
+    mutationFn: () =>
+      createBotKey(botId, {
+        name,
+        ...(expiresOn ? { expiresAt: new Date(`${expiresOn}T00:00:00Z`).toISOString() } : {}),
+      }),
+    onSuccess: (key) => {
+      setIssued(key);
+      setCopied(false);
+      setName("");
+      setExpiresOn("");
+      queryClient.invalidateQueries({ queryKey });
+    },
+  });
+
+  const revoke = useMutation({
+    mutationFn: (keyId: string) => revokeBotKey(botId, keyId),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey }),
+  });
+
+  const keys = data?.items ?? [];
+  const failure = issue.error ?? revoke.error;
+
+  return (
+    <div className="space-y-2 border-t border-gray-100 pt-3 dark:border-gray-800">
+      <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">
+        API keys
+      </p>
+      {failure && (
+        <div role="alert" className="rounded-md bg-red-50 p-2 text-xs text-red-700 dark:bg-red-900/30 dark:text-red-400">
+          {failure.message}
+        </div>
+      )}
+      {issued && (
+        <div role="status" className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 dark:border-amber-700 dark:bg-amber-900/20">
+          <p className="text-xs text-amber-800 dark:text-amber-300">
+            Copy the key for {issued.name} now: it is not shown again.
+          </p>
+          <code className="block break-all rounded bg-white px-2 py-1 font-mono text-xs text-gray-900 dark:bg-gray-950 dark:text-gray-100">
+            {issued.secret}
+          </code>
+          <div className="flex gap-2">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                void navigator.clipboard?.writeText(issued.secret);
+                setCopied(true);
+              }}
+            >
+              {copied ? "Copied" : "Copy"}
+            </Button>
+            <Button variant="secondary" onClick={() => setIssued(null)}>
+              Done
+            </Button>
+          </div>
+        </div>
+      )}
+      {keys.length === 0 && <p className="text-xs text-gray-400">No keys.</p>}
+      <ul className="space-y-1">
+        {keys.map((key) => (
+          <li key={key.id} className="flex items-center justify-between gap-2 text-xs">
+            <span className="min-w-0 truncate text-gray-700 dark:text-gray-300">
+              <span className="font-medium">{key.name}</span>{" "}
+              <code className="font-mono text-gray-500">{key.prefix}…</code>{" "}
+              <span className="text-gray-400">
+                {key.lastUsedAt ? `used ${new Date(key.lastUsedAt).toLocaleDateString()}` : "never used"}
+                {key.expiresAt && `, expires ${new Date(key.expiresAt).toLocaleDateString()}`}
+              </span>
+            </span>
+            <button
+              aria-label={`Revoke ${key.name}`}
+              className="text-red-600 hover:underline dark:text-red-400"
+              onClick={() => {
+                if (window.confirm(`Revoke the key "${key.name}" of ${botName}? It stops working at once.`)) {
+                  revoke.mutate(key.id);
+                }
+              }}
+            >
+              Revoke
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-wrap items-end gap-2">
+        <Input
+          id={`key-name-${botId}`}
+          label="Key name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="opentofu-production"
+        />
+        <Input
+          id={`key-expiry-${botId}`}
+          label="Expires on (optional)"
+          type="date"
+          value={expiresOn}
+          onChange={(e) => setExpiresOn(e.target.value)}
+        />
+        <Button onClick={() => issue.mutate()} disabled={!name.trim() || issue.isPending}>
+          Issue key
+        </Button>
+      </div>
     </div>
   );
 }

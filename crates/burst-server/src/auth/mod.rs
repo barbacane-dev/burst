@@ -180,6 +180,22 @@ pub async fn provision(
     state: &AppState,
     identity: &Identity,
 ) -> Result<db::users::UserRow, ApiError> {
+    let user = provision_user(state, identity).await?;
+    // Group bindings follow the groups the identity carries (ADR-017). A
+    // failure here leaves memberships as they were; it does not refuse the
+    // sign-in.
+    if let Some(groups) = &identity.groups
+        && let Err(e) = crate::services::group_bindings::sync_user(state, &user, groups).await
+    {
+        tracing::warn!(user_id = %user.id, error = %e, "failed to apply group bindings");
+    }
+    Ok(user)
+}
+
+async fn provision_user(
+    state: &AppState,
+    identity: &Identity,
+) -> Result<db::users::UserRow, ApiError> {
     let pool = &state.db;
     let external_id = identity.external_id.as_str();
     let claims = identity.claims.as_ref();

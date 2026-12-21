@@ -41,6 +41,9 @@ pub struct ChannelMemberRow {
     pub role: String,
     pub notify: String,
     pub joined_at: DateTime<Utc>,
+    /// The group binding that granted this membership; `None` when it was
+    /// added by hand.
+    pub binding_id: Option<Uuid>,
 }
 
 pub struct CreateChannel {
@@ -221,7 +224,7 @@ pub async fn add_member(
         "INSERT INTO channel_members (channel_id, user_id, role) \
          VALUES ($1, $2, $3) \
          ON CONFLICT (channel_id, user_id) DO NOTHING \
-         RETURNING channel_id, user_id, role, notify, joined_at",
+         RETURNING channel_id, user_id, role, notify, joined_at, binding_id",
     )
     .bind(channel_id)
     .bind(user_id)
@@ -234,7 +237,7 @@ pub async fn add_member(
     }
 
     sqlx::query_as::<_, ChannelMemberRow>(
-        "SELECT channel_id, user_id, role, notify, joined_at \
+        "SELECT channel_id, user_id, role, notify, joined_at, binding_id \
          FROM channel_members WHERE channel_id = $1 AND user_id = $2",
     )
     .bind(channel_id)
@@ -278,7 +281,7 @@ pub async fn list_members(
     channel_id: Uuid,
 ) -> Result<Vec<ChannelMemberRow>, sqlx::Error> {
     sqlx::query_as::<_, ChannelMemberRow>(
-        "SELECT channel_id, user_id, role, notify, joined_at \
+        "SELECT channel_id, user_id, role, notify, joined_at, binding_id \
          FROM channel_members WHERE channel_id = $1 \
          ORDER BY joined_at",
     )
@@ -439,7 +442,7 @@ pub async fn update_notify(
     sqlx::query_as::<_, ChannelMemberRow>(
         "UPDATE channel_members SET notify = $3 \
          WHERE channel_id = $1 AND user_id = $2 \
-         RETURNING channel_id, user_id, role, notify, joined_at",
+         RETURNING channel_id, user_id, role, notify, joined_at, binding_id",
     )
     .bind(channel_id)
     .bind(user_id)
@@ -472,7 +475,7 @@ pub async fn find_member(
     user_id: Uuid,
 ) -> Result<Option<ChannelMemberRow>, sqlx::Error> {
     sqlx::query_as::<_, ChannelMemberRow>(
-        "SELECT channel_id, user_id, role, notify, joined_at \
+        "SELECT channel_id, user_id, role, notify, joined_at, binding_id \
          FROM channel_members WHERE channel_id = $1 AND user_id = $2",
     )
     .bind(channel_id)
@@ -491,7 +494,7 @@ pub async fn update_member_role(
     sqlx::query_as::<_, ChannelMemberRow>(
         "UPDATE channel_members SET role = $3 \
          WHERE channel_id = $1 AND user_id = $2 \
-         RETURNING channel_id, user_id, role, notify, joined_at",
+         RETURNING channel_id, user_id, role, notify, joined_at, binding_id",
     )
     .bind(channel_id)
     .bind(user_id)
