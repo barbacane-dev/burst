@@ -254,7 +254,7 @@ Burst runs as one binary with PostgreSQL. Barbacane becomes the recommended prod
 
 - [x] OIDC token validation — discovery, JWKS cache with rotation, issuer/audience/skew checks, producing the existing `AuthUser`
 - [x] `/ws` accepts `?access_token=` and validates it with the same path
-- [ ] SPA served from the binary with `index.html` fallback; `/env.js` rendered from config
+- [x] SPA served from the binary with `index.html` fallback; `/env.js` rendered from config
 - [ ] CORS, request body limit and baseline security-header layers
 - [ ] Single-node per-subject rate limiter; login and upload endpoints throttled
 - [ ] Optional direct S3 storage backend (SigV4) as a third `Storage` variant

@@ -210,6 +210,40 @@ backend = "pg_notify"
   nodes. Requires all nodes to share the same database. See
   [Multi-Node Deployment](../guide/multi-node.md) for details.
 
+## [web]
+
+The web client Burst serves on its main port, and the settings it hands the
+client. Release builds carry the client compiled in; a build without one
+serves the API alone and logs so at startup.
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `root` | string | *none* | A directory holding a built client (`ui/dist`), served instead of the compiled-in one. Burst refuses to start if it has no `index.html` |
+| `oidc_authority` | string | *none* | The identity provider the client signs users in with |
+| `oidc_client_id` | string | *none* | The client's ID at the identity provider |
+| `oidc_redirect_uri` | string | *none* | Where the identity provider sends the user back |
+| `oidc_scope` | string | *none* | Scopes the client requests |
+| `login_local` | boolean | `false` | Shows the username and password form |
+
+Every path outside `/api`, `/ws` and `/env.js` is the client: a file it
+contains, or `index.html` for a client-side route such as `/settings`. A
+missing path with a file extension, or under `/assets/`, is a 404. Files under
+`/assets/` are named by content hash and cached as immutable; everything else,
+`/env.js` included, is revalidated on each load.
+
+`/env.js` sets `window.__BURST_ENV__` from these settings when the client
+loads, so changing them needs a restart, not a rebuild.
+
+Example:
+
+```toml
+[web]
+oidc_authority = "https://idp.example/realms/burst"
+oidc_client_id = "burst-web"
+oidc_redirect_uri = "https://chat.example/callback"
+oidc_scope = "openid profile email"
+```
+
 ## Full Example
 
 A production-ready configuration with S3 storage and PG NOTIFY:

@@ -42,6 +42,12 @@ key in `burst.toml` (see [Configuration Reference](./configuration.md)).
 | `BURST_TELEMETRY_OTLP_ENDPOINT` | `telemetry.otlp_endpoint` | *none* | OTLP gRPC endpoint |
 | `BURST_TELEMETRY_TRACE_SAMPLE_RATE` | `telemetry.trace_sample_rate` | `1.0` | Trace sampling rate |
 | `BURST_BROKER_BACKEND` | `broker.backend` | `local` | Broker: `local` or `pg_notify` |
+| `BURST_WEB_ROOT` | `web.root` | *none* | Directory of a built web client, served instead of the compiled-in one |
+| `BURST_WEB_OIDC_AUTHORITY` | `web.oidc_authority` | *none* | Identity provider the web client signs in with |
+| `BURST_WEB_OIDC_CLIENT_ID` | `web.oidc_client_id` | *none* | The web client's ID at the identity provider |
+| `BURST_WEB_OIDC_REDIRECT_URI` | `web.oidc_redirect_uri` | *none* | Where the identity provider sends the user back |
+| `BURST_WEB_OIDC_SCOPE` | `web.oidc_scope` | *none* | Scopes the web client requests |
+| `BURST_WEB_LOGIN_LOCAL` | `web.login_local` | `false` | Shows the username and password form |
 
 ## Barbacane Gateway Variables
 

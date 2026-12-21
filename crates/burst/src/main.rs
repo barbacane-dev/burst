@@ -179,8 +179,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         shutdown_token.clone(),
     ));
 
-    // Main server
-    let app = app_router(state.clone());
+    // Main server: the API, then the web client for every other path.
+    let web = burst_server::web::Web::from_config(&config.web)?;
+    if web.has_client().await {
+        tracing::info!(root = ?config.web.root, "serving the web client");
+    } else {
+        tracing::info!("no web client in this build: serving the API only");
+    }
+    let app = app_router(state.clone()).merge(burst_server::web::router(web));
     let main_listener = TcpListener::bind(&config.server.listen).await?;
     tracing::info!(addr = %config.server.listen, "listening");
 
