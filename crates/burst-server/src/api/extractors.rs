@@ -4,14 +4,27 @@ use uuid::Uuid;
 
 use crate::AppState;
 use crate::auth;
+use crate::db::audit_log::Actor;
 use crate::error::ApiError;
 
-/// The authenticated caller, as a Burst user. The identity comes from a
-/// verified bearer token or from trusted gateway headers, depending on the
-/// authentication mode; a first-time caller is provisioned (ADR-006).
+/// The authenticated caller, as a Burst user: a bot holding an API key, or an
+/// identity from a verified bearer token or trusted gateway headers, depending
+/// on the authentication mode; a first-time caller is provisioned (ADR-006).
 pub struct AuthUser {
     pub user_id: Uuid,
     pub user_role: String,
+    /// The API key the caller authenticated with, if any.
+    pub api_key: Option<Uuid>,
+}
+
+impl AuthUser {
+    /// Who the audit log records for an action this caller takes.
+    pub fn actor(&self) -> Actor {
+        Actor {
+            user_id: self.user_id,
+            api_key: self.api_key,
+        }
+    }
 }
 
 impl FromRequestParts<AppState> for AuthUser {
@@ -61,17 +74,28 @@ async fn authenticate(
         .extensions
         .get::<axum::extract::ConnectInfo<std::net::SocketAddr>>()
         .map(|info| info.0.ip());
-    let identity = auth::identify(state, &parts.headers, peer, query_token).await?;
-    let user = auth::provision(state, &identity).await?;
+    let caller = auth::authenticate(state, &parts.headers, peer, query_token).await?;
     Ok(AuthUser {
-        user_id: user.id,
-        user_role: user.role,
+        user_id: caller.user.id,
+        user_role: caller.user.role,
+        api_key: caller.api_key,
     })
 }
 
 /// Extracts an authenticated admin user. Rejects non-admin roles with 403.
 pub struct AdminUser {
     pub user_id: Uuid,
+    pub api_key: Option<Uuid>,
+}
+
+impl AdminUser {
+    /// Who the audit log records for an action this admin takes.
+    pub fn actor(&self) -> Actor {
+        Actor {
+            user_id: self.user_id,
+            api_key: self.api_key,
+        }
+    }
 }
 
 impl FromRequestParts<AppState> for AdminUser {
@@ -87,6 +111,7 @@ impl FromRequestParts<AppState> for AdminUser {
         }
         Ok(AdminUser {
             user_id: auth.user_id,
+            api_key: auth.api_key,
         })
     }
 }
@@ -98,6 +123,17 @@ pub struct IntegrationUser {
     /// An admin manages integrations on any channel; an integrator only on
     /// channels they belong to.
     pub is_admin: bool,
+    pub api_key: Option<Uuid>,
+}
+
+impl IntegrationUser {
+    /// Who the audit log records for an action this caller takes.
+    pub fn actor(&self) -> Actor {
+        Actor {
+            user_id: self.user_id,
+            api_key: self.api_key,
+        }
+    }
 }
 
 impl FromRequestParts<AppState> for IntegrationUser {
@@ -114,6 +150,7 @@ impl FromRequestParts<AppState> for IntegrationUser {
         Ok(IntegrationUser {
             user_id: auth.user_id,
             is_admin: auth.user_role == "admin",
+            api_key: auth.api_key,
         })
     }
 }

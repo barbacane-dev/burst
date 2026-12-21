@@ -1,9 +1,10 @@
 //! Who the caller is, in either authentication mode (ADR-014), and the Burst
 //! user that identity maps to.
 //!
-//! The HTTP extractors and the WebSocket upgrade both go through `identify`
-//! then `provision`, so the two entry points cannot disagree.
+//! The HTTP extractors and the WebSocket upgrade both go through
+//! `authenticate`, so the two entry points cannot disagree.
 
+pub mod api_key;
 pub mod oidc;
 
 use std::net::IpAddr;
@@ -27,6 +28,53 @@ pub struct Identity {
     pub claims: Option<Value>,
     /// `None` when the identity says nothing about groups.
     pub groups: Option<Vec<String>>,
+}
+
+/// The authenticated user, and the API key they used, if any.
+pub struct Authenticated {
+    pub user: db::users::UserRow,
+    pub api_key: Option<uuid::Uuid>,
+}
+
+/// Authenticates the caller: a Burst API key in either mode, otherwise the
+/// identity the mode establishes, provisioned as a user.
+pub async fn authenticate(
+    state: &AppState,
+    headers: &HeaderMap,
+    peer: Option<IpAddr>,
+    query_token: Option<&str>,
+) -> Result<Authenticated, ApiError> {
+    if let Some(token) = bearer_token(headers).or(query_token)
+        && api_key::looks_like_key(token)
+    {
+        return key_holder(state, token).await;
+    }
+    let identity = identify(state, headers, peer, query_token).await?;
+    let user = provision(state, &identity).await?;
+    Ok(Authenticated {
+        user,
+        api_key: None,
+    })
+}
+
+/// The bot a live API key belongs to. A key holds in either mode and from any
+/// peer: it is checked against Burst's own records, not a header a gateway
+/// sets. A revoked or expired key, or one whose bot is deactivated, is refused.
+async fn key_holder(state: &AppState, token: &str) -> Result<Authenticated, ApiError> {
+    let key = db::api_keys::find_live_by_hash(&state.db, &api_key::hash(token))
+        .await?
+        .ok_or(ApiError::Unauthorized)?;
+    let user = db::users::find_by_id(&state.db, key.user_id)
+        .await?
+        .filter(|u| u.is_bot && u.deactivated_at.is_none())
+        .ok_or(ApiError::Unauthorized)?;
+    if let Err(e) = db::api_keys::touch(&state.db, key.id).await {
+        tracing::warn!(key_id = %key.id, error = %e, "failed to record an API key's use");
+    }
+    Ok(Authenticated {
+        user,
+        api_key: Some(key.id),
+    })
 }
 
 /// Establishes the caller's identity.

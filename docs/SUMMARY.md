@@ -27,6 +27,7 @@
 # Administration
 
 - [User Management](admin/users.md)
+- [Bots and API Keys](admin/bots-and-api-keys.md)
 - [Channel Management](admin/channels.md)
 - [OIDC & SSO](admin/oidc.md)
 - [Monitoring & Observability](admin/monitoring.md)

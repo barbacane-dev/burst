@@ -164,7 +164,7 @@ async fn create_webhook(
     db::audit_log::insert(
         &state.db,
         burst_core::id::new_id(),
-        integration.user_id,
+        integration.actor(),
         "webhook.created",
         "webhook",
         id,
@@ -275,7 +275,7 @@ async fn update_webhook(
     db::audit_log::insert(
         &state.db,
         burst_core::id::new_id(),
-        integration.user_id,
+        integration.actor(),
         "webhook.updated",
         "webhook",
         wh_id,
@@ -308,7 +308,7 @@ async fn delete_webhook(
     db::audit_log::insert(
         &state.db,
         burst_core::id::new_id(),
-        integration.user_id,
+        integration.actor(),
         "webhook.deleted",
         "webhook",
         wh_id,
@@ -352,7 +352,7 @@ async fn regenerate_token(
     db::audit_log::insert(
         &state.db,
         burst_core::id::new_id(),
-        integration.user_id,
+        integration.actor(),
         "webhook.token_regenerated",
         "webhook",
         wh_id,
