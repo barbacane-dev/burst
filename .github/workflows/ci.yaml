@@ -75,7 +75,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       # The node major the web and all-in-one images build the UI with.
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -101,7 +101,7 @@ jobs:
         with:
           # chart-testing compares the chart's version with main.
           fetch-depth: 0
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@v5
         with:
           version: v4.2.0
       - uses: helm/chart-testing-action@v2
@@ -421,7 +421,7 @@ jobs:
           docker build -t localhost/burst-gateway:e2e -f docker/Dockerfile.gateway .
           docker build -t localhost/burst-nginx:e2e -f docker/Dockerfile.nginx .
 
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@v5
         with:
           version: v4.2.0
 

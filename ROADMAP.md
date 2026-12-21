@@ -12,19 +12,20 @@ v1.0 is the public release. It covers Milestones 1–9 (the messaging core, inte
 
 **Deployment tiers at v1.0 ([ADR-014](adr/014-gateway-optional-deployment.md)):**
 - **Standalone:** `burst` + PostgreSQL. Local accounts and/or an external OIDC provider. Single-node rate limiting. Bot accounts unavailable.
-- **Gateway (recommended for production):** Barbacane in front of Burst. Zero-trust boundary, multi-node rate limiting, native WAF, gateway observability, MCP exposure, bot accounts via `apikey-auth`.
+- **Gateway (recommended for production):** Barbacane in front of Burst. Zero-trust boundary, multi-node rate limiting, native WAF, gateway observability, bot accounts via `apikey-auth`.
 
 **Known gaps at v1.0:**
-- No LDAP auth. Teams with LDAP-only directories use an OIDC bridge (e.g., Keycloak in front of LDAP). LDAP is planned for M14 (see Future Considerations).
-- No mobile push notifications. Browser notifications cover the primary use case. Native push is deferred.
+- No LDAP auth. Teams with LDAP-only directories use an OIDC bridge (e.g., Keycloak in front of LDAP). LDAP is planned for M14.
+- No mobile push notifications. Browser notifications work only while a tab is open. Web push from an installable app is the first Milestone 14 item.
 - No link unfurling. Links are rendered as plain clickable text in v1.
 - Bot accounts require the gateway tier. Standalone bot credentials are planned for M14.
 - Local accounts and an external IdP cannot both be active behind the gateway until the gateway supports two issuers on one route ([ADR-015](adr/015-local-accounts.md)).
-- No desktop client. The web app is the only client, so notifications stop when the tab is closed. A Tauri shell is an M14 candidate (see Future Considerations).
+- No desktop client. The web app is the only client, so notifications stop when the tab is closed. A Tauri shell is in Milestone 14.
+- No importer. A team moving from Slack starts with an empty history until the Milestone 14 importer.
 
 **Pre-release gates (must complete before tagging v1.0):**
 - Licensing ADR completed and committed. Done.
-- `moderator` and `guest` resolved. Both are in the public API's role enum and in `UserRole`, and no handler, extractor or gateway ACL distinguishes either: the ACLs name `admin` and `integrator` only. A deployer granting `guest` gets a full member. Enforce them or remove them from the API before it is public.
+- `moderator` and `guest` resolved. Done: both are enforced through the permission matrix in `burst-core/src/permissions.rs`. A moderator moderates the channels they belong to; a guest reaches only the channels someone added them to, and cannot browse or join public channels, create channels or start direct messages.
 - Milestones 10–13 complete.
 - Repo made public.
 
@@ -267,7 +268,7 @@ Burst runs as one binary with PostgreSQL. Barbacane becomes the recommended prod
 
 - [ ] Standalone compose file (two services: `burst`, `postgres`) and bare-binary quick start
 - [ ] All-in-one image stops uploading the SPA to S3; RustFS becomes optional
-- [ ] Docs restructured around the two tiers; the gateway tier documents WAF, multi-node limits and MCP exposure
+- [ ] Docs restructured around the two tiers; the gateway tier documents WAF and multi-node limits
 
 ---
 
@@ -327,17 +328,68 @@ Named in the feature set and carried by no earlier milestone. Promoted into v1.0
 
 ---
 
+## Milestone 14: Adoption
+
+What a team needs before Burst can be its primary messaging tool: alerts on every device, its directory, its integrations and its history. The installable app comes first, because a primary tool that cannot reach a phone fails the v1.0 success criterion.
+
+### Installable app and web push
+
+The existing Vite build becomes an installable web app, served by each instance from its own origin (ADR-013).
+
+- [ ] Web app manifest and icons, maskable included; installable from desktop browsers, Android, and the iOS 16.4+ home screen
+- [ ] Service worker with `push` and `notificationclick` handlers that open the channel or thread; navigations to `/api/*`, `/ws` and the OIDC callback go to the network
+- [ ] Every serving path (nginx, the all-in-one S3 route, the standalone binary) serves `sw.js`, `manifest.webmanifest` and `env.js` with `Cache-Control: no-cache`; `env.js` is never precached
+- [ ] A "new version available" prompt instead of a silent reload, so an update never discards a draft
+- [ ] Web push (RFC 8030, RFC 8291, RFC 8292): VAPID key pair generated on first start; `push_subscriptions` table; subscribe and unsubscribe endpoints; subscriptions answered 404 or 410 are deleted (ADR-007)
+- [ ] Delivery for direct messages, mentions, `@channel` and `@here`, honouring per-channel preferences and do-not-disturb, skipped while the user is active in a client (ADR-002, ADR-004)
+- [ ] Instance setting to send notifications without message text, so content stays off the browser vendors' push services
+- [ ] Settings: push on or off per device; list and revoke devices (ADR-013)
+- [ ] Gateway tier: subscription endpoints declared in the spec
+
+### Desktop app
+
+Every alternative ships a desktop app, and the open-source ones wrap Electron; a Tauri shell extends the footprint argument of ADR-016 to the client.
+
+- [ ] Tauri v2 shell that loads the instance's own web client from its URL, entered at first launch, instead of bundling one: the client always matches its server's API, and the instance needs no CORS rule or custom OIDC redirect for it. Tauri IPC is granted to that origin only (ADR-003)
+- [ ] A synchronous runtime check routes notifications through the native plugin in the shell and through the service worker in a browser
+- [ ] Native notifications, unread badge, close to tray so alerts continue with the window closed, start at login
+- [ ] Release workflow builds macOS, Windows and Linux packages: macOS signed and notarized, Windows signed, with an update channel for the shell
+
+### Directory and integrations
+
+- [ ] LDAP, gateway tier: the Barbacane `ldap-auth` plugin; groups arrive as `x-auth-consumer-groups` like every other auth plugin, so the spec change is a middleware swap (ADR-006)
+- [ ] LDAP, standalone tier: direct bind via the `ldap3` crate (`default-features = false`, `tls-rustls-aws-lc-rs`) (ADR-014)
+- [ ] Standalone bot credentials: API keys issued and hashed in Burst, validated by the ADR-014 auth path, so bots work without the gateway; issuance, rotation and revocation endpoints and admin UI
+- [ ] Slack-compatible incoming webhooks: accept Slack's payload (`text`, plus the fallback text of `attachments` and `blocks`) beside `content`, so a tool with a Slack target posts to Burst unchanged (ADR-007)
+- [ ] Documented recipes for GitHub Actions, Alertmanager, Grafana and Sentry, each covered by a test that posts the tool's sample payload
+
+### Migration
+
+- [ ] Slack importer: `burst import slack <export.zip>` brings channels, members (matched by email, otherwise created deactivated), messages, threads, reactions and files (ADR-007, ADR-011)
+- [ ] Imported messages keep their author and timestamp and are indexed for search; a dry run reports what will be created; a second run imports nothing twice
+
+---
+
+## Milestone 15: ChatOps & Polish
+
+- [ ] Slash commands: an integrator registers a command and its URL; Burst posts each invocation signed like an outgoing webhook, and posts the response to the channel or as an ephemeral reply only the caller sees (ADR-007)
+- [ ] Composer autocomplete for registered slash commands (ADR-013)
+- [ ] Mattermost importer from its bulk export, sharing the Slack importer's mapping and dry run
+- [ ] Syntax highlighting in fenced code blocks, loaded on demand (ADR-013)
+- [ ] Message retention: instance-wide and per-channel "delete messages older than N days", run by the cleanup job and recorded in the audit log (ADR-007)
+
+---
+
 ## Future Considerations
 
 Not committed — revisit when demand or opportunity arises.
 
 | Item | Context | ADR |
 |------|---------|-----|
-| LDAP auth (M14 candidate) | Gateway tier: the Barbacane `ldap-auth` plugin exists (native `ldap` host functions, Barbacane ADR-0032, merged 2026-09-16, ships in the next Barbacane release); groups arrive as `x-auth-consumer-groups` like every other auth plugin, so the spec change is a middleware swap. Standalone tier: direct LDAP bind via the `ldap3` crate (`default-features = false`, `tls-rustls-aws-lc-rs`). | ADR-006, ADR-014 |
-| Standalone bot credentials (M14 candidate) | API keys issued and hashed in Burst, validated by the ADR-014 auth path, so bots work without the gateway. Needs a credential table, issuance/rotation/revocation endpoints and admin UI. | ADR-014 |
-| Mobile push notifications | Browser notifications cover v1. Native push (APNs, FCM) requires per-platform cert management, service workers, and a notification relay service. Add when mobile usage data justifies the engineering cost. | ADR-002 |
+| Native mobile apps | Web push from the installable app (Milestone 14) carries alerts on Android and iOS. Native apps need per-platform certificates, store distribution and a relay service for APNs and FCM; revisit if the installable app falls short, on iOS in particular. | ADR-002 |
 | Link unfurling | In-scope in ADR-002 but deferred from v1. Requires an async fetch pipeline, timeout handling, and content sanitisation to do safely. Add in a post-v1 polish milestone. | ADR-002 |
-| Tauri desktop app (M14 candidate) | The only client is the browser, so notifications stop with the tab, which is a weak position for a tool asking to be a team's primary one. Every alternative ships a desktop app and the two open-source ones wrap Electron, so a Tauri build extends the footprint argument of ADR-016 to the client. The shell is mostly configuration over the existing Vite build; the real cost is distribution: Apple notarization, a Windows signing certificate and an update channel. | ADR-003, ADR-016 |
+| MCP server | Barbacane 1.0 serves no MCP endpoint, so agents reach Burst through the REST API. A small MCP server in Burst (read a channel, search, post), authenticated as a bot account, would serve agents without an in-app assistant, which stays out of scope. | ADR-014 |
+| Call link button | Posts a link to a meeting on a configured service (Jitsi by default), in line with leaving calls to dedicated tools. | ADR-001 |
 | RobustMQ broker | Rust-native alternative to PG LISTEN/NOTIFY when production-ready | ADR-004 |
 | Barbacane websocket dispatcher | Could simplify WS proxying topology | NOTES |
 | E2E encryption | Boundary consideration from ADR-002 | ADR-002 |
