@@ -113,7 +113,7 @@ jobs:
         working-directory: .
         run: yamllint --strict -c deploy/helm/.yamllint.yaml deploy/helm
 
-      - name: Chart checks (schema, lint per profile, version bump)
+      - name: Chart checks (schema, lint per profile)
         working-directory: .
         run: ct lint --config deploy/helm/ct.yaml
 
