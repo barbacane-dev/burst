@@ -300,6 +300,10 @@ jobs:
         with:
           path: artifacts
 
+      # The API this release implements, for clients that pin it (ADR-017).
+      - name: Name the OpenAPI document after the release
+        run: cp specs/burst-api.yaml "artifacts/burst-api-${TAG#v}.yaml"
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3
         with:
@@ -310,3 +314,4 @@ jobs:
             artifacts/burst-linux-amd64/burst-linux-amd64
             artifacts/burst-linux-arm64/burst-linux-arm64
             artifacts/burst-macos-arm64/burst-macos-arm64
+            artifacts/burst-api-*.yaml

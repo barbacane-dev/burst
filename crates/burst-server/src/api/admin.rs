@@ -1,13 +1,16 @@
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
-use axum::routing::{delete, get, patch};
+use axum::routing::{get, patch};
 use axum::{Json, Router};
 use bytes::Bytes;
 use serde::{Deserialize, Serialize};
 
 use crate::AppState;
 use crate::api::PaginatedResponse;
-use crate::api::channels::{ChannelResponse, channel_to_response};
+use crate::api::channels::{
+    ChannelMemberResponse, ChannelResponse, CreateChannelRequest, announce_left,
+    channel_to_response, create_named_channel, member_to_response,
+};
 use crate::api::extractors::{
     AdminUser, AuthUser, IntegrationUser, PaginationParams, QueryTokenAuthUser,
 };
@@ -18,18 +21,36 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/admin/users", get(list_users))
         .route("/admin/users/{user_id}", patch(update_user))
-        .route("/admin/channels", get(list_channels))
+        .route("/admin/channels", get(list_channels).post(create_channel))
         .route(
             "/admin/channels/{channel_id}",
-            patch(update_channel).delete(delete_channel),
+            get(get_channel)
+                .patch(update_channel)
+                .delete(delete_channel),
+        )
+        .route(
+            "/admin/channels/{channel_id}/members",
+            get(list_channel_members).post(add_channel_member),
+        )
+        .route(
+            "/admin/channels/{channel_id}/members/{user_id}",
+            get(get_channel_member)
+                .patch(update_channel_member)
+                .delete(remove_channel_member),
         )
         .route("/admin/audit-log", get(list_audit_log))
         .route("/admin/emojis", get(list_emojis_admin).post(create_emoji))
-        .route("/admin/emojis/{emoji_id}", delete(delete_emoji))
+        .route(
+            "/admin/emojis/{emoji_id}",
+            get(get_emoji).delete(delete_emoji),
+        )
         .route("/emojis", get(list_emojis))
         .route("/emojis/{emoji_id}/image", get(emoji_image))
         .route("/admin/bots", get(list_bots).post(create_bot))
-        .route("/admin/bots/{bot_id}", patch(update_bot).delete(delete_bot))
+        .route(
+            "/admin/bots/{bot_id}",
+            get(get_bot).patch(update_bot).delete(delete_bot),
+        )
         .route("/admin/exports", get(list_exports).post(create_export))
         .route(
             "/admin/exports/{export_id}",
@@ -291,6 +312,267 @@ async fn delete_channel(
     Ok(axum::http::StatusCode::NO_CONTENT)
 }
 
+// ── Channel configuration ──
+//
+// What a declarative client manages (ADR-017): any public or private channel's
+// metadata, members and roles, without the admin being a member. Never
+// messages, and never direct messages.
+
+/// The public or private channel `id`. Direct messages are not workspace
+/// configuration, so they are not found here.
+async fn configurable_channel(
+    state: &AppState,
+    id: uuid::Uuid,
+) -> Result<db::channels::ChannelRow, ApiError> {
+    db::channels::find_by_id(&state.db, id)
+        .await?
+        .filter(|c| matches!(c.kind.as_str(), "public" | "private"))
+        .ok_or_else(|| ApiError::NotFound("Channel".into()))
+}
+
+async fn audit(
+    state: &AppState,
+    admin: uuid::Uuid,
+    action: &str,
+    target_type: &str,
+    target: uuid::Uuid,
+    metadata: serde_json::Value,
+) -> Result<(), ApiError> {
+    db::audit_log::insert(
+        &state.db,
+        burst_core::id::new_id(),
+        admin,
+        action,
+        target_type,
+        target,
+        Some(metadata),
+    )
+    .await?;
+    Ok(())
+}
+
+async fn get_channel(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Path(channel_id): Path<String>,
+) -> Result<Json<ChannelResponse>, ApiError> {
+    let channel = configurable_channel(&state, parse_channel_id(&channel_id)?).await?;
+    Ok(Json(channel_to_response(&channel)))
+}
+
+/// Creates a channel without making the admin a member, so the key a
+/// declarative client uses never joins the channels it manages.
+async fn create_channel(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Json(body): Json<CreateChannelRequest>,
+) -> Result<(axum::http::StatusCode, Json<ChannelResponse>), ApiError> {
+    let channel = create_named_channel(&state, admin.user_id, body).await?;
+    audit(
+        &state,
+        admin.user_id,
+        "channel.created",
+        "channel",
+        channel.id,
+        serde_json::json!({ "slug": channel.slug }),
+    )
+    .await?;
+    Ok((
+        axum::http::StatusCode::CREATED,
+        Json(channel_to_response(&channel)),
+    ))
+}
+
+async fn list_channel_members(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Path(channel_id): Path<String>,
+) -> Result<Json<PaginatedResponse<ChannelMemberResponse>>, ApiError> {
+    let channel = configurable_channel(&state, parse_channel_id(&channel_id)?).await?;
+    let members = db::channels::list_members(&state.db, channel.id).await?;
+    Ok(Json(PaginatedResponse {
+        items: members.iter().map(member_to_response).collect(),
+        cursor: None,
+    }))
+}
+
+async fn get_channel_member(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Path((channel_id, user_id)): Path<(String, String)>,
+) -> Result<Json<ChannelMemberResponse>, ApiError> {
+    let channel = configurable_channel(&state, parse_channel_id(&channel_id)?).await?;
+    let member = db::channels::find_member(&state.db, channel.id, parse_user_id(&user_id)?)
+        .await?
+        .ok_or_else(|| ApiError::NotFound("Member".into()))?;
+    Ok(Json(member_to_response(&member)))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AdminAddMemberRequest {
+    user_id: String,
+    #[serde(default)]
+    role: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AdminUpdateMemberRequest {
+    role: String,
+}
+
+/// `member` or `moderator`: a channel's owner is whoever created it through
+/// the UI, never assigned. A guest only reads and sends, so cannot moderate.
+fn assignable_role(role: &str, user: &db::users::UserRow) -> Result<&'static str, ApiError> {
+    let role = match role {
+        "member" => "member",
+        "moderator" => "moderator",
+        _ => {
+            return Err(ApiError::BadRequest(
+                "role must be 'member' or 'moderator'".into(),
+            ));
+        }
+    };
+    if role == "moderator"
+        && burst_core::permissions::InstanceRole::parse(&user.role)
+            == burst_core::permissions::InstanceRole::Guest
+    {
+        return Err(ApiError::BadRequest(
+            "a guest cannot moderate a channel".into(),
+        ));
+    }
+    Ok(role)
+}
+
+/// Adds a member. An existing membership is a conflict, not a success, so a
+/// declarative client creating one it should have imported finds out.
+async fn add_channel_member(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Path(channel_id): Path<String>,
+    Json(body): Json<AdminAddMemberRequest>,
+) -> Result<(axum::http::StatusCode, Json<ChannelMemberResponse>), ApiError> {
+    let channel = configurable_channel(&state, parse_channel_id(&channel_id)?).await?;
+    let user = db::users::find_by_id(&state.db, parse_user_id(&body.user_id)?)
+        .await?
+        .filter(|u| u.deactivated_at.is_none())
+        .ok_or_else(|| ApiError::NotFound("User".into()))?;
+    let role = assignable_role(body.role.as_deref().unwrap_or("member"), &user)?;
+    if db::channels::find_member(&state.db, channel.id, user.id)
+        .await?
+        .is_some()
+    {
+        return Err(ApiError::Conflict(
+            "already a member of this channel".into(),
+        ));
+    }
+
+    let member = db::channels::add_member(&state.db, channel.id, user.id, role).await?;
+    services_broadcast_joined(&state, channel.id, user.id).await;
+    audit(
+        &state,
+        admin.user_id,
+        "channel.member_added",
+        "channel",
+        channel.id,
+        serde_json::json!({ "user_id": burst_core::id::format_user_id(user.id), "role": role }),
+    )
+    .await?;
+    Ok((
+        axum::http::StatusCode::CREATED,
+        Json(member_to_response(&member)),
+    ))
+}
+
+async fn services_broadcast_joined(state: &AppState, channel: uuid::Uuid, user: uuid::Uuid) {
+    crate::services::broadcast(
+        state,
+        crate::ws::ServerEvent::ChannelJoined {
+            event_id: burst_core::id::new_id().to_string(),
+            channel_id: burst_core::id::format_channel_id(channel),
+            user_id: burst_core::id::format_user_id(user),
+        },
+    )
+    .await;
+}
+
+async fn update_channel_member(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Path((channel_id, user_id)): Path<(String, String)>,
+    Json(body): Json<AdminUpdateMemberRequest>,
+) -> Result<Json<ChannelMemberResponse>, ApiError> {
+    let channel = configurable_channel(&state, parse_channel_id(&channel_id)?).await?;
+    let user_id = parse_user_id(&user_id)?;
+    let current = db::channels::find_member(&state.db, channel.id, user_id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound("Member".into()))?;
+    if current.role == "owner" {
+        return Err(ApiError::Conflict(
+            "the channel owner's role cannot change".into(),
+        ));
+    }
+    let user = db::users::find_by_id(&state.db, user_id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound("User".into()))?;
+    let role = assignable_role(&body.role, &user)?;
+
+    let updated = db::channels::update_member_role(&state.db, channel.id, user_id, role)
+        .await?
+        .ok_or_else(|| ApiError::NotFound("Member".into()))?;
+    if current.role != role {
+        crate::services::broadcast(
+            &state,
+            crate::ws::ServerEvent::ChannelUpdated {
+                event_id: burst_core::id::new_id().to_string(),
+                channel_id: burst_core::id::format_channel_id(channel.id),
+            },
+        )
+        .await;
+        audit(
+            &state,
+            admin.user_id,
+            "channel.member_role_changed",
+            "channel",
+            channel.id,
+            serde_json::json!({ "user_id": burst_core::id::format_user_id(user_id), "role": role }),
+        )
+        .await?;
+    }
+    Ok(Json(member_to_response(&updated)))
+}
+
+async fn remove_channel_member(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Path((channel_id, user_id)): Path<(String, String)>,
+) -> Result<axum::http::StatusCode, ApiError> {
+    let channel = configurable_channel(&state, parse_channel_id(&channel_id)?).await?;
+    let user_id = parse_user_id(&user_id)?;
+    let member = db::channels::find_member(&state.db, channel.id, user_id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound("Member".into()))?;
+    if member.role == "owner" {
+        return Err(ApiError::Conflict(
+            "the channel owner cannot be removed".into(),
+        ));
+    }
+
+    db::channels::remove_member(&state.db, channel.id, user_id).await?;
+    announce_left(&state, channel.id, user_id).await;
+    audit(
+        &state,
+        admin.user_id,
+        "channel.member_removed",
+        "channel",
+        channel.id,
+        serde_json::json!({ "user_id": burst_core::id::format_user_id(user_id) }),
+    )
+    .await?;
+    Ok(axum::http::StatusCode::NO_CONTENT)
+}
+
 // ── Custom emoji management ──
 
 #[derive(Debug, Serialize)]
@@ -311,6 +593,17 @@ fn emoji_to_response(row: &db::custom_emojis::CustomEmojiRow) -> CustomEmojiResp
         created_by: burst_core::id::format_user_id(row.created_by),
         created_at: row.created_at.to_rfc3339(),
     }
+}
+
+async fn get_emoji(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Path(emoji_id): Path<String>,
+) -> Result<Json<CustomEmojiResponse>, ApiError> {
+    let emoji = db::custom_emojis::find_by_id(&state.db, parse_emoji_id(&emoji_id)?)
+        .await?
+        .ok_or_else(|| ApiError::NotFound("Emoji".into()))?;
+    Ok(Json(emoji_to_response(&emoji)))
 }
 
 /// Public endpoint: list all custom emojis (for the emoji picker).
@@ -537,6 +830,18 @@ async fn list_bots(
         items,
         cursor: None,
     }))
+}
+
+async fn get_bot(
+    _integration: IntegrationUser,
+    State(state): State<AppState>,
+    Path(bot_id): Path<String>,
+) -> Result<Json<AdminUserResponse>, ApiError> {
+    let bot = db::users::find_by_id(&state.db, parse_user_id(&bot_id)?)
+        .await?
+        .filter(|u| u.is_bot)
+        .ok_or_else(|| ApiError::NotFound("Bot".into()))?;
+    Ok(Json(user_to_response(&bot)))
 }
 
 #[derive(Debug, Deserialize)]
