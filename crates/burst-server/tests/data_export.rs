@@ -171,7 +171,7 @@ impl Archive {
             let mut file = zip.by_index(i).unwrap();
             let mut data = Vec::new();
             file.read_to_end(&mut data).unwrap();
-            entries.insert(file.name().to_string(), data);
+            entries.insert(file.name().expect("entry name").to_string(), data);
         }
         Self(entries)
     }

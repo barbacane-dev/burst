@@ -33,7 +33,7 @@ rand.workspace = true
 sha2.workspace = true
 hmac.workspace = true
 hex.workspace = true
-zip = { version = "8.6.0", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 
 [dev-dependencies]
