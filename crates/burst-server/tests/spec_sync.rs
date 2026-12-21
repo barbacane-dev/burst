@@ -293,3 +293,87 @@ fn the_reported_api_version_is_the_specs() {
         "change API_VERSION with info.version"
     );
 }
+
+/// Every resource a declarative client manages (ADR-017) is marked with
+/// `x-burst-resource` on its operations. Each can be read; one that can be
+/// created can be deleted; read, update and delete share one item path below
+/// the collection it is created in; and each role uses its method. A gap fails
+/// here, in Burst's CI, rather than in the provider generated from the spec.
+#[test]
+fn every_manageable_resource_has_a_complete_set_of_operations() {
+    use std::collections::BTreeMap;
+
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../specs/burst-api.yaml");
+    let yaml = std::fs::read_to_string(&path).expect("failed to read spec");
+    let doc: Value = serde_yaml::from_str(&yaml).expect("failed to parse spec");
+
+    let methods: HashMap<&str, &[&str]> = HashMap::from([
+        ("create", &["post"][..]),
+        ("read", &["get"][..]),
+        ("update", &["patch", "put"][..]),
+        ("delete", &["delete"][..]),
+        ("list", &["get"][..]),
+    ]);
+    let mut problems = Vec::new();
+    // resource name -> operation role -> (method, path)
+    let mut resources: BTreeMap<String, BTreeMap<String, (String, String)>> = BTreeMap::new();
+    for (path, item) in doc["paths"].as_object().expect("paths") {
+        for (method, operation) in item.as_object().expect("path item") {
+            let Some(mark) = operation.get("x-burst-resource") else {
+                continue;
+            };
+            let name = mark["name"].as_str().expect("x-burst-resource.name");
+            let role = mark["operation"]
+                .as_str()
+                .expect("x-burst-resource.operation");
+            match methods.get(role) {
+                None => problems.push(format!("{method} {path}: unknown operation `{role}`")),
+                Some(allowed) if !allowed.contains(&method.as_str()) => problems.push(format!(
+                    "{method} {path}: `{role}` of {name} must be {}",
+                    allowed.join(" or ")
+                )),
+                Some(_) => {}
+            }
+            let previous = resources
+                .entry(name.to_string())
+                .or_default()
+                .insert(role.to_string(), (method.clone(), path.clone()));
+            if previous.is_some() {
+                problems.push(format!("{name} declares `{role}` twice"));
+            }
+        }
+    }
+    assert!(
+        !resources.is_empty(),
+        "no operation is marked x-burst-resource"
+    );
+
+    for (name, ops) in &resources {
+        let path_of = |role: &str| ops.get(role).map(|(_, p)| p.as_str());
+        let Some(item) = path_of("read") else {
+            problems.push(format!("{name} cannot be read"));
+            continue;
+        };
+        if ops.contains_key("create") && !ops.contains_key("delete") {
+            problems.push(format!("{name} can be created but not deleted"));
+        }
+        for role in ["update", "delete"] {
+            if let Some(other) = path_of(role)
+                && other != item
+            {
+                problems.push(format!("{name}: `{role}` is at {other}, `read` at {item}"));
+            }
+        }
+        if let Some(collection) = path_of("create") {
+            if !item.starts_with(&format!("{collection}/")) {
+                problems.push(format!("{name}: {item} is not below {collection}"));
+            }
+            if let Some(list) = path_of("list")
+                && list != collection
+            {
+                problems.push(format!("{name}: listed at {list}, created at {collection}"));
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}

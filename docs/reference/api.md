@@ -166,7 +166,9 @@ The admin channel operations manage configuration (metadata, members, roles) and
 
 ## OpenAPI Spec
 
-The full specification is available at `specs/burst-api.yaml` in the repository, and attached to each GitHub release as `burst-api-<version>.yaml`. You can use tools like [Swagger UI](https://swagger.io/tools/swagger-ui/) or [Redoc](https://redocly.com/redoc) to render an interactive version.
+The full specification is available at `specs/burst-api.yaml` in the repository, and attached to each GitHub release as `burst-api-<version>.yaml`.
+
+Operations that a declarative client such as the OpenTofu provider manages carry `x-burst-resource`, naming the resource and the operation's role (`create`, `read`, `update`, `delete`, `list`), as [ADR-017](../../adr/017-infrastructure-as-code.md) describes. A test fails when a marked resource cannot be read, can be created but not deleted, or splits its item operations across paths. You can use tools like [Swagger UI](https://swagger.io/tools/swagger-ui/) or [Redoc](https://redocly.com/redoc) to render an interactive version.
 
 ## See Also
 

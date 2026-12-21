@@ -1,6 +1,6 @@
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
-use axum::routing::{get, patch};
+use axum::routing::get;
 use axum::{Json, Router};
 use bytes::Bytes;
 use serde::{Deserialize, Serialize};
@@ -20,7 +20,7 @@ use crate::error::ApiError;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/admin/users", get(list_users))
-        .route("/admin/users/{user_id}", patch(update_user))
+        .route("/admin/users/{user_id}", get(get_user).patch(update_user))
         .route("/admin/channels", get(list_channels).post(create_channel))
         .route(
             "/admin/channels/{channel_id}",
@@ -139,6 +139,17 @@ fn parse_channel_id(channel_id: &str) -> Result<uuid::Uuid, ApiError> {
     burst_core::id::parse_prefixed_id(channel_id, "ch_")
         .or_else(|| uuid::Uuid::parse_str(channel_id).ok())
         .ok_or_else(|| ApiError::BadRequest("invalid channel ID".into()))
+}
+
+async fn get_user(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Path(user_id): Path<String>,
+) -> Result<Json<AdminUserResponse>, ApiError> {
+    let user = db::users::find_by_id(&state.db, parse_user_id(&user_id)?)
+        .await?
+        .ok_or_else(|| ApiError::NotFound("User".into()))?;
+    Ok(Json(user_to_response(&user)))
 }
 
 async fn update_user(

@@ -2032,6 +2032,9 @@ paths:
   /api/admin/users:
     get:
       operationId: listAdminUsers
+      x-burst-resource:
+        name: user
+        operation: list
       summary: List all users (admin)
       description: >-
         Returns a paginated list of all users including deactivated ones.
@@ -2085,8 +2088,69 @@ paths:
         "429":
           $ref: "#/components/responses/RateLimited"
   /api/admin/users/{userId}:
+    get:
+      operationId: getAdminUser
+      x-burst-resource:
+        name: user
+        operation: read
+      summary: Get a user (admin)
+      description: >-
+        Returns one user as the admin views them: role, bot or person, and
+        whether the account is deactivated.
+      tags:
+        - Admin
+      security:
+        - BearerAuth: []
+      x-barbacane-dispatch:
+        name: http-upstream
+        config:
+          url: "env://BURST_UPSTREAM_URL"
+      x-barbacane-middlewares:
+        - name: acl
+          config:
+            allow:
+              - admin
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          description: The user's unique identifier.
+          schema:
+            type: string
+            maxLength: 40
+      responses:
+        "200":
+          description: The user
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUser"
+        "400":
+          $ref: "#/components/responses/MalformedRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/UserNotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
     patch:
       operationId: updateAdminUser
+      x-burst-resource:
+        name: user
+        operation: update
       summary: Update a user (admin)
       description: >-
         Updates user role or deactivation status. All changes are audit-logged.
@@ -2145,6 +2209,9 @@ paths:
   /api/admin/channels:
     get:
       operationId: listAdminChannels
+      x-burst-resource:
+        name: channel
+        operation: list
       summary: List all channels (admin)
       description: >-
         Returns all channels including archived ones. Requires admin role.
@@ -2194,6 +2261,9 @@ paths:
           $ref: "#/components/responses/RateLimited"
     post:
       operationId: createAdminChannel
+      x-burst-resource:
+        name: channel
+        operation: create
       summary: Create a channel (admin)
       description: >-
         Creates a public or private channel without making the caller a member, so
@@ -2262,6 +2332,9 @@ paths:
   /api/admin/channels/{channelId}:
     get:
       operationId: getAdminChannel
+      x-burst-resource:
+        name: channel
+        operation: read
       summary: Get a channel (admin)
       description: >-
         Returns any public or private channel, whether or not the caller is a member.
@@ -2311,6 +2384,9 @@ paths:
           $ref: "#/components/responses/InternalError"
     patch:
       operationId: updateAdminChannel
+      x-burst-resource:
+        name: channel
+        operation: update
       summary: Update a channel (admin)
       description: >-
         Rename a channel, change its topic or description, or archive or
@@ -2373,6 +2449,9 @@ paths:
           $ref: "#/components/responses/RateLimited"
     delete:
       operationId: deleteAdminChannel
+      x-burst-resource:
+        name: channel
+        operation: delete
       summary: Delete a channel (admin)
       description: >-
         Permanently deletes a channel and all its messages. This action
@@ -2409,6 +2488,9 @@ paths:
   /api/admin/channels/{channelId}/members:
     get:
       operationId: listAdminChannelMembers
+      x-burst-resource:
+        name: channel_member
+        operation: list
       summary: List a channel's members (admin)
       description: >-
         Returns the members of any public or private channel and their roles,
@@ -2458,6 +2540,9 @@ paths:
           $ref: "#/components/responses/InternalError"
     post:
       operationId: addAdminChannelMember
+      x-burst-resource:
+        name: channel_member
+        operation: create
       summary: Add a channel member (admin)
       description: >-
         Adds a user to any public or private channel as `member` or `moderator`.
@@ -2530,6 +2615,9 @@ paths:
   /api/admin/channels/{channelId}/members/{userId}:
     get:
       operationId: getAdminChannelMember
+      x-burst-resource:
+        name: channel_member
+        operation: read
       summary: Get a channel member (admin)
       description: >-
         Returns one member of any public or private channel, by user ID.
@@ -2579,6 +2667,9 @@ paths:
           $ref: "#/components/responses/InternalError"
     patch:
       operationId: updateAdminChannelMember
+      x-burst-resource:
+        name: channel_member
+        operation: update
       summary: Change a member's role (admin)
       description: >-
         Makes a member a moderator, or a member again. The owner's role does not
@@ -2650,6 +2741,9 @@ paths:
           $ref: "#/components/responses/InternalError"
     delete:
       operationId: removeAdminChannelMember
+      x-burst-resource:
+        name: channel_member
+        operation: delete
       summary: Remove a channel member (admin)
       description: >-
         Removes a member from any public or private channel. The owner cannot be
@@ -3022,6 +3116,9 @@ paths:
   /api/admin/emojis:
     get:
       operationId: listAdminEmojis
+      x-burst-resource:
+        name: custom_emoji
+        operation: list
       summary: List custom emojis (admin)
       description: >-
         Returns all custom emojis. Requires admin role.
@@ -3066,6 +3163,9 @@ paths:
 
     post:
       operationId: createCustomEmoji
+      x-burst-resource:
+        name: custom_emoji
+        operation: create
       summary: Upload a custom emoji
       description: >-
         Uploads a custom emoji image with a shortcode. Requires admin role.
@@ -3133,6 +3233,9 @@ paths:
   /api/admin/emojis/{emojiId}:
     get:
       operationId: getAdminCustomEmoji
+      x-burst-resource:
+        name: custom_emoji
+        operation: read
       summary: Get a custom emoji (admin)
       description: >-
         Returns one custom emoji by ID.
@@ -3188,6 +3291,9 @@ paths:
           $ref: "#/components/responses/InternalError"
     delete:
       operationId: deleteCustomEmoji
+      x-burst-resource:
+        name: custom_emoji
+        operation: delete
       summary: Delete a custom emoji
       description: >-
         Deletes a custom emoji by ID. Requires admin role.
@@ -3231,6 +3337,9 @@ paths:
   /api/channels/{channelId}/webhooks:
     get:
       operationId: listChannelWebhooks
+      x-burst-resource:
+        name: webhook
+        operation: list
       summary: List webhooks for a channel
       description: Returns webhooks configured for this channel. Requires integrator or admin role.
       tags:
@@ -3280,6 +3389,9 @@ paths:
           $ref: "#/components/responses/InternalError"
     post:
       operationId: createWebhook
+      x-burst-resource:
+        name: webhook
+        operation: create
       summary: Create a webhook
       description: >-
         Creates an incoming or outgoing webhook for a channel. The response
@@ -3328,6 +3440,9 @@ paths:
   /api/channels/{channelId}/webhooks/{webhookId}:
     get:
       operationId: getWebhook
+      x-burst-resource:
+        name: webhook
+        operation: read
       summary: Get a webhook
       description: Returns webhook details for a specific webhook.
       tags:
@@ -3366,6 +3481,9 @@ paths:
           $ref: "#/components/responses/InternalError"
     patch:
       operationId: updateWebhook
+      x-burst-resource:
+        name: webhook
+        operation: update
       summary: Update a webhook
       description: Updates webhook name, URL, or active status.
       tags:
@@ -3412,6 +3530,9 @@ paths:
           $ref: "#/components/responses/InternalError"
     delete:
       operationId: deleteWebhook
+      x-burst-resource:
+        name: webhook
+        operation: delete
       summary: Delete a webhook
       description: Permanently deletes a webhook.
       tags:
@@ -3587,6 +3708,9 @@ paths:
   /api/admin/bots:
     get:
       operationId: listBots
+      x-burst-resource:
+        name: bot
+        operation: list
       summary: List bot users
       description: Returns all bot user accounts. Requires integrator or admin role.
       tags:
@@ -3620,6 +3744,9 @@ paths:
           $ref: "#/components/responses/InternalError"
     post:
       operationId: createBot
+      x-burst-resource:
+        name: bot
+        operation: create
       summary: Create a bot user
       description: >-
         Creates a new bot user account. Bot credentials are managed in the
@@ -3671,6 +3798,9 @@ paths:
   /api/admin/bots/{botId}:
     get:
       operationId: getBot
+      x-burst-resource:
+        name: bot
+        operation: read
       summary: Get a bot
       description: >-
         Returns one bot account by ID.
@@ -3727,6 +3857,9 @@ paths:
           $ref: "#/components/responses/InternalError"
     patch:
       operationId: updateBot
+      x-burst-resource:
+        name: bot
+        operation: update
       summary: Update a bot user
       description: Updates bot display name.
       tags:
@@ -3779,6 +3912,9 @@ paths:
           $ref: "#/components/responses/InternalError"
     delete:
       operationId: deleteBot
+      x-burst-resource:
+        name: bot
+        operation: delete
       summary: Deactivate a bot user
       description: Deactivates a bot user account.
       tags:
