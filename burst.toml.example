@@ -16,3 +16,14 @@ mode = "trusted-headers"
 # otherwise claim any identity. List the gateway, and nothing else.
 # Override with BURST_AUTH_TRUSTED_PROXIES as a comma-separated list.
 trusted_proxies = ["127.0.0.1/32"]
+
+[web]
+# The web client is compiled into release builds. To serve another build of
+# it, point root at its directory (BURST_WEB_ROOT).
+# root = "./ui/dist"
+# What /env.js hands the client (BURST_WEB_*).
+# oidc_authority = "https://idp.example/realms/burst"
+# oidc_client_id = "burst-web"
+# oidc_redirect_uri = "https://chat.example/callback"
+# oidc_scope = "openid profile email"
+# login_local = false

@@ -6,6 +6,7 @@ pub mod metrics;
 pub mod services;
 pub mod storage;
 pub mod telemetry;
+pub mod web;
 pub mod ws;
 
 use std::sync::Arc;

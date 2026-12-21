@@ -16,6 +16,29 @@ pub struct Config {
     pub broker: BrokerConfig,
     #[serde(default)]
     pub auth: AuthConfig,
+    #[serde(default)]
+    pub web: WebConfig,
+}
+
+/// The web client Burst serves, and the settings `/env.js` hands it.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct WebConfig {
+    /// A directory holding a built web client (`ui/dist`), served instead of
+    /// the one compiled into the binary.
+    #[serde(default)]
+    pub root: Option<String>,
+    /// The identity provider the client signs users in with.
+    #[serde(default)]
+    pub oidc_authority: Option<String>,
+    #[serde(default)]
+    pub oidc_client_id: Option<String>,
+    #[serde(default)]
+    pub oidc_redirect_uri: Option<String>,
+    #[serde(default)]
+    pub oidc_scope: Option<String>,
+    /// Shows the username and password form.
+    #[serde(default)]
+    pub login_local: bool,
 }
 
 /// How Burst establishes the caller's identity.
@@ -257,6 +280,7 @@ impl Config {
                     telemetry: TelemetryConfig::default(),
                     broker: BrokerConfig::default(),
                     auth: AuthConfig::default(),
+                    web: WebConfig::default(),
                 },
             }
         };
@@ -408,6 +432,27 @@ fn apply_overrides(
     )? {
         config.websocket.event_buffer_capacity = n;
     }
+    let text = |name: &str| var(name).map(|v| Some(v).filter(|v| !v.is_empty()));
+    if let Some(v) = text("BURST_WEB_ROOT") {
+        config.web.root = v;
+    }
+    if let Some(v) = text("BURST_WEB_OIDC_AUTHORITY") {
+        config.web.oidc_authority = v;
+    }
+    if let Some(v) = text("BURST_WEB_OIDC_CLIENT_ID") {
+        config.web.oidc_client_id = v;
+    }
+    if let Some(v) = text("BURST_WEB_OIDC_REDIRECT_URI") {
+        config.web.oidc_redirect_uri = v;
+    }
+    if let Some(v) = text("BURST_WEB_OIDC_SCOPE") {
+        config.web.oidc_scope = v;
+    }
+    if let Some(v) = var("BURST_WEB_LOGIN_LOCAL") {
+        config.web.login_local = v.trim().parse().map_err(|_| {
+            ConfigError::Invalid(format!("BURST_WEB_LOGIN_LOCAL '{v}' is not true or false"))
+        })?;
+    }
     if let Some(v) = var("BURST_TELEMETRY_OTLP_ENDPOINT") {
         config.telemetry.otlp_endpoint = Some(v).filter(|e| !e.is_empty());
     }
@@ -452,7 +497,42 @@ mod tests {
                 trusted_proxies: vec!["127.0.0.1/32".into()],
                 ..AuthConfig::default()
             },
+            web: WebConfig::default(),
         }
+    }
+
+    #[test]
+    fn the_web_client_settings_can_come_from_the_environment() {
+        let config = with(&[
+            ("BURST_WEB_ROOT", "/srv/burst/web"),
+            (
+                "BURST_WEB_OIDC_AUTHORITY",
+                "https://idp.example/realms/burst",
+            ),
+            ("BURST_WEB_OIDC_CLIENT_ID", "burst-web"),
+            (
+                "BURST_WEB_OIDC_REDIRECT_URI",
+                "https://chat.example/callback",
+            ),
+            ("BURST_WEB_OIDC_SCOPE", "openid profile email"),
+            ("BURST_WEB_LOGIN_LOCAL", "true"),
+        ]);
+        assert_eq!(config.web.root.as_deref(), Some("/srv/burst/web"));
+        assert_eq!(
+            config.web.oidc_authority.as_deref(),
+            Some("https://idp.example/realms/burst")
+        );
+        assert_eq!(config.web.oidc_client_id.as_deref(), Some("burst-web"));
+        assert_eq!(
+            config.web.oidc_redirect_uri.as_deref(),
+            Some("https://chat.example/callback")
+        );
+        assert_eq!(
+            config.web.oidc_scope.as_deref(),
+            Some("openid profile email")
+        );
+        assert!(config.web.login_local);
+        assert!(!with(&[("BURST_WEB_LOGIN_LOCAL", "false")]).web.login_local);
     }
 
     fn with(vars: &[(&str, &str)]) -> Config {
