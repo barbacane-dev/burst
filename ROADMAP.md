@@ -330,7 +330,12 @@ Named in the feature set and carried by no earlier milestone. Promoted into v1.0
 
 ## Milestone 14: Adoption
 
-What a team needs before Burst can be its primary messaging tool: alerts on every device, its directory, its integrations and its history. The installable app comes first, because a primary tool that cannot reach a phone fails the v1.0 success criterion.
+What a team needs before Burst can be its primary messaging tool: alerts on every device, its workspace as code, its directory, its integrations and its history. API keys come first, since the OpenTofu provider and standalone bots both need them. The installable app follows, because a primary tool that cannot reach a phone fails the v1.0 success criterion.
+
+### Machine credentials
+
+- [ ] API keys issued and hashed in Burst, each bound to a role (`admin` or `integrator`) and validated by the ADR-014 auth path, so bots and the OpenTofu provider work without the gateway; issuance, rotation and revocation endpoints and admin UI; the audit log names the key that acted (ADR-017)
+- [ ] Gateway tier: the key declared as a second security scheme beside `oidc-auth`, once one Barbacane route can accept either (ADR-015, ADR-017)
 
 ### Installable app and web push
 
@@ -346,6 +351,18 @@ The existing Vite build becomes an installable web app, served by each instance 
 - [ ] Settings: push on or off per device; list and revoke devices (ADR-013)
 - [ ] Gateway tier: subscription endpoints declared in the spec
 
+### Infrastructure as code
+
+Workspaces managed with OpenTofu or Terraform: channels, memberships, group bindings, webhooks, bots and emoji, with drift in every plan ([ADR-017](adr/017-infrastructure-as-code.md)).
+
+- [ ] `x-burst-resource` on every operation of a manageable resource, and a test that fails when a marked resource lacks one of create, read, update and delete (ADR-005)
+- [ ] Admin operations for any channel's configuration without membership: `GET /api/admin/channels/{id}` and members under `/api/admin/channels/{id}/members`; a channel created through them does not make the caller a member; never any messages
+- [ ] Single reads for every managed resource: `GET /api/admin/bots/{id}`, `GET /api/admin/emojis/{id}`, a channel member by user ID; archive and unarchive succeed without change when already done
+- [ ] `GET /api/version` with the server and API versions; the release workflow attaches the spec as `burst-api-<version>.yaml`
+- [ ] Group bindings (channel, group, role): applied at sign-in and at each profile sync, and to users whose last known groups match when a binding is created or changed; the memberships they grant are recorded as such and removed with the group or the binding, while memberships added by hand are never touched (ADR-006, ADR-007)
+- [ ] Members panel shows the memberships a binding granted and does not offer to remove them (ADR-013)
+- [ ] OpenTofu provider `barbacane-dev/burst`: client from oapi-codegen, resource descriptors generated from the spec, `burst_channel`, `burst_channel_member`, `burst_channel_group_binding`, `burst_webhook`, `burst_bot`, `burst_custom_emoji`, `burst_user_role`, import by ID, acceptance tests against Burst with the mock OIDC server, signed releases to the OpenTofu and Terraform registries
+
 ### Desktop app
 
 Every alternative ships a desktop app, and the open-source ones wrap Electron; a Tauri shell extends the footprint argument of ADR-016 to the client.
@@ -359,7 +376,6 @@ Every alternative ships a desktop app, and the open-source ones wrap Electron; a
 
 - [ ] LDAP, gateway tier: the Barbacane `ldap-auth` plugin; groups arrive as `x-auth-consumer-groups` like every other auth plugin, so the spec change is a middleware swap (ADR-006)
 - [ ] LDAP, standalone tier: direct bind via the `ldap3` crate (`default-features = false`, `tls-rustls-aws-lc-rs`) (ADR-014)
-- [ ] Standalone bot credentials: API keys issued and hashed in Burst, validated by the ADR-014 auth path, so bots work without the gateway; issuance, rotation and revocation endpoints and admin UI
 - [ ] Slack-compatible incoming webhooks: accept Slack's payload (`text`, plus the fallback text of `attachments` and `blocks`) beside `content`, so a tool with a Slack target posts to Burst unchanged (ADR-007)
 - [ ] Documented recipes for GitHub Actions, Alertmanager, Grafana and Sentry, each covered by a test that posts the tool's sample payload
 
