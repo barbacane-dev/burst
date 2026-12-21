@@ -1064,7 +1064,7 @@ async fn delete_message(
             db::audit_log::insert(
                 &state.db,
                 burst_core::id::new_id(),
-                auth.user_id,
+                auth.actor(),
                 "message.deleted_by_moderator",
                 "message",
                 msg.id,

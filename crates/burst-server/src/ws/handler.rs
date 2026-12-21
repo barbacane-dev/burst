@@ -31,14 +31,14 @@ pub async fn ws_handler(
     Query(query): Query<WsQuery>,
     State(state): State<AppState>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let identity = crate::auth::identify(
+    let user = crate::auth::authenticate(
         &state,
         &headers,
         Some(peer.ip()),
         query.access_token.as_deref(),
     )
-    .await?;
-    let user = crate::auth::provision(&state, &identity).await?;
+    .await?
+    .user;
 
     let last_event_id = query
         .last_event_id

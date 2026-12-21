@@ -14,6 +14,13 @@ The audit log captures actions that change the security posture or structure of 
 | `channel.archived` | A channel was put into read-only mode. |
 | `channel.unarchived` | A channel was restored from read-only mode. |
 | `channel.deleted` | A channel and its messages were permanently deleted. |
+| `channel.created` | An admin created a channel through the admin API. |
+| `channel.updated` | An admin changed a channel's name, topic or description. The metadata lists the fields. |
+| `channel.member_added` | An admin added a member or moderator to a channel. |
+| `channel.member_role_changed` | An admin changed a member's role in a channel. |
+| `channel.member_removed` | An admin removed a member from a channel. |
+| `api_key.created` | An admin issued an API key to a bot. |
+| `api_key.revoked` | An admin revoked a bot's API key. |
 | `export.requested` | A [data export](data-export.md) was started. The metadata holds its scope and channel. |
 | `export.downloaded` | A data export archive was downloaded. |
 | `export.deleted` | A data export and its archive were deleted. |
@@ -21,7 +28,7 @@ The audit log captures actions that change the security posture or structure of 
 Each entry records:
 
 - **Timestamp** of the action.
-- **Actor** -- the admin or moderator who performed it.
+- **Actor** -- the user who performed it, and the API key they used, if any (`apiKeyId`; see [Bots and API Keys](bots-and-api-keys.md)).
 - **Target** -- the user or channel affected.
 - **Action** -- the specific operation.
 - **Details** -- contextual data such as the previous and new role.
@@ -65,24 +72,19 @@ curl "https://gateway.example.com/admin/audit-log?targetType=user&limit=10" \
 
 ```json
 {
-  "data": [
+  "items": [
     {
-      "id": "evt_018f3e...",
+      "id": "018f3e7a-...",
+      "userId": "usr_018f3e...",
       "action": "user.role_changed",
-      "actorId": "usr_018f3e...",
-      "actorUsername": "alice",
-      "targetId": "usr_018f4a...",
       "targetType": "user",
-      "details": {
-        "previousRole": "member",
-        "newRole": "moderator"
-      },
-      "createdAt": "2026-03-15T14:22:00Z"
+      "targetId": "018f4a...",
+      "metadata": { "newRole": "moderator" },
+      "createdAt": "2026-03-15T14:22:00Z",
+      "apiKeyId": null
     }
   ],
-  "pagination": {
-    "nextCursor": "evt_018f3e..."
-  }
+  "cursor": "018f3e7a-..."
 }
 ```
 

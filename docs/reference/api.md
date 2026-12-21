@@ -14,13 +14,13 @@ Do not send requests directly to the Burst backend. The gateway handles authenti
 
 ## Authentication
 
-Every request must include a valid JWT in the `Authorization` header:
+Every request carries a bearer token in the `Authorization` header:
 
 ```
-Authorization: Bearer <access_token>
+Authorization: Bearer <token>
 ```
 
-The token is issued by your identity provider and validated by Barbacane's `oidc-auth` plugin. See [OIDC & SSO](../admin/oidc.md) for setup details.
+The token is either a JWT from your identity provider, validated by Burst itself in `oidc` mode or by Barbacane's `oidc-auth` plugin behind the gateway (see [OIDC & SSO](../admin/oidc.md)), or an API key Burst issued to a bot (see [Bots and API Keys](../admin/bots-and-api-keys.md)).
 
 ## Pagination
 
@@ -159,6 +159,10 @@ The API is organized into the following groups. For full details on each endpoin
 | `PATCH` | `/admin/channels/{channelId}/members/{userId}` | Make a member a moderator, or a member again. |
 | `DELETE` | `/admin/channels/{channelId}/members/{userId}` | Remove a member; the owner cannot be removed. |
 | `GET` | `/admin/bots/{botId}` | Get one bot. |
+| `GET` | `/admin/bots/{botId}/keys` | List a bot's live API keys, never the keys themselves. |
+| `POST` | `/admin/bots/{botId}/keys` | Issue an API key; the response is the only time it is shown. |
+| `GET` | `/admin/bots/{botId}/keys/{keyId}` | Get one API key. |
+| `DELETE` | `/admin/bots/{botId}/keys/{keyId}` | Revoke an API key at once. |
 | `GET` | `/admin/emojis/{emojiId}` | Get one custom emoji. |
 | `GET` | `/admin/audit-log` | List audit log entries. |
 

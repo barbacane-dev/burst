@@ -51,6 +51,14 @@ pub fn router() -> Router<AppState> {
             "/admin/bots/{bot_id}",
             get(get_bot).patch(update_bot).delete(delete_bot),
         )
+        .route(
+            "/admin/bots/{bot_id}/keys",
+            get(list_bot_keys).post(create_bot_key),
+        )
+        .route(
+            "/admin/bots/{bot_id}/keys/{key_id}",
+            get(get_bot_key).delete(revoke_bot_key),
+        )
         .route("/admin/exports", get(list_exports).post(create_export))
         .route(
             "/admin/exports/{export_id}",
@@ -97,6 +105,8 @@ struct AuditLogResponse {
     target_id: String,
     metadata: Option<serde_json::Value>,
     created_at: String,
+    /// The API key the action was taken with, if any.
+    api_key_id: Option<String>,
 }
 
 // ── User management ──
@@ -180,7 +190,7 @@ async fn update_user(
         db::audit_log::insert(
             &state.db,
             burst_core::id::new_id(),
-            admin.user_id,
+            admin.actor(),
             "user.role_changed",
             "user",
             uid,
@@ -196,7 +206,7 @@ async fn update_user(
                 db::audit_log::insert(
                     &state.db,
                     burst_core::id::new_id(),
-                    admin.user_id,
+                    admin.actor(),
                     "user.deactivated",
                     "user",
                     uid,
@@ -209,7 +219,7 @@ async fn update_user(
             db::audit_log::insert(
                 &state.db,
                 burst_core::id::new_id(),
-                admin.user_id,
+                admin.actor(),
                 "user.reactivated",
                 "user",
                 uid,
@@ -290,7 +300,7 @@ async fn update_channel(
         .ok_or_else(|| ApiError::NotFound("Channel".into()))?;
         audit(
             &state,
-            admin.user_id,
+            admin.actor(),
             "channel.updated",
             "channel",
             ch_id,
@@ -315,7 +325,7 @@ async fn update_channel(
         db::audit_log::insert(
             &state.db,
             burst_core::id::new_id(),
-            admin.user_id,
+            admin.actor(),
             action,
             "channel",
             ch_id,
@@ -352,7 +362,7 @@ async fn delete_channel(
     db::audit_log::insert(
         &state.db,
         burst_core::id::new_id(),
-        admin.user_id,
+        admin.actor(),
         "channel.deleted",
         "channel",
         ch_id,
@@ -383,7 +393,7 @@ async fn configurable_channel(
 
 async fn audit(
     state: &AppState,
-    admin: uuid::Uuid,
+    actor: db::audit_log::Actor,
     action: &str,
     target_type: &str,
     target: uuid::Uuid,
@@ -392,7 +402,7 @@ async fn audit(
     db::audit_log::insert(
         &state.db,
         burst_core::id::new_id(),
-        admin,
+        actor,
         action,
         target_type,
         target,
@@ -421,7 +431,7 @@ async fn create_channel(
     let channel = create_named_channel(&state, admin.user_id, body).await?;
     audit(
         &state,
-        admin.user_id,
+        admin.actor(),
         "channel.created",
         "channel",
         channel.id,
@@ -523,7 +533,7 @@ async fn add_channel_member(
     services_broadcast_joined(&state, channel.id, user.id).await;
     audit(
         &state,
-        admin.user_id,
+        admin.actor(),
         "channel.member_added",
         "channel",
         channel.id,
@@ -583,7 +593,7 @@ async fn update_channel_member(
         .await;
         audit(
             &state,
-            admin.user_id,
+            admin.actor(),
             "channel.member_role_changed",
             "channel",
             channel.id,
@@ -614,7 +624,7 @@ async fn remove_channel_member(
     announce_left(&state, channel.id, user_id).await;
     audit(
         &state,
-        admin.user_id,
+        admin.actor(),
         "channel.member_removed",
         "channel",
         channel.id,
@@ -787,7 +797,7 @@ async fn create_emoji(
     db::audit_log::insert(
         &state.db,
         burst_core::id::new_id(),
-        admin.user_id,
+        admin.actor(),
         "emoji.created",
         "emoji",
         emoji_id,
@@ -858,7 +868,7 @@ async fn delete_emoji(
     db::audit_log::insert(
         &state.db,
         burst_core::id::new_id(),
-        admin.user_id,
+        admin.actor(),
         "emoji.deleted",
         "emoji",
         id,
@@ -893,6 +903,169 @@ async fn get_bot(
         .filter(|u| u.is_bot)
         .ok_or_else(|| ApiError::NotFound("Bot".into()))?;
     Ok(Json(user_to_response(&bot)))
+}
+
+// ── API keys ──
+//
+// Credentials a bot authenticates with, so bots and declarative clients work
+// without the gateway (ADR-017). A key acts as its bot, with the bot's role,
+// so only admins issue them.
+
+fn format_key_id(id: uuid::Uuid) -> String {
+    format!("key_{id}")
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ApiKeyResponse {
+    id: String,
+    bot_id: String,
+    name: String,
+    /// The key's first characters, to tell it apart; never the key itself.
+    prefix: String,
+    created_at: String,
+    expires_at: Option<String>,
+    last_used_at: Option<String>,
+}
+
+fn key_to_response(row: &db::api_keys::ApiKeyRow) -> ApiKeyResponse {
+    ApiKeyResponse {
+        id: format_key_id(row.id),
+        bot_id: burst_core::id::format_user_id(row.user_id),
+        name: row.name.clone(),
+        prefix: row.prefix.clone(),
+        created_at: row.created_at.to_rfc3339(),
+        expires_at: row.expires_at.map(|t| t.to_rfc3339()),
+        last_used_at: row.last_used_at.map(|t| t.to_rfc3339()),
+    }
+}
+
+/// A newly issued key: the only response that carries the key itself.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct IssuedApiKeyResponse {
+    #[serde(flatten)]
+    key: ApiKeyResponse,
+    secret: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CreateApiKeyRequest {
+    name: String,
+    expires_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+async fn find_bot(state: &AppState, raw_id: &str) -> Result<db::users::UserRow, ApiError> {
+    db::users::find_by_id(&state.db, parse_user_id(raw_id)?)
+        .await?
+        .filter(|u| u.is_bot)
+        .ok_or_else(|| ApiError::NotFound("Bot".into()))
+}
+
+fn parse_key_id(raw: &str) -> Result<uuid::Uuid, ApiError> {
+    crate::services::parse_id(raw, "key_", "API key")
+}
+
+async fn list_bot_keys(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Path(bot_id): Path<String>,
+) -> Result<Json<PaginatedResponse<ApiKeyResponse>>, ApiError> {
+    let bot = find_bot(&state, &bot_id).await?;
+    let keys = db::api_keys::list_for_user(&state.db, bot.id).await?;
+    Ok(Json(PaginatedResponse {
+        items: keys.iter().map(key_to_response).collect(),
+        cursor: None,
+    }))
+}
+
+async fn get_bot_key(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+    Path((bot_id, key_id)): Path<(String, String)>,
+) -> Result<Json<ApiKeyResponse>, ApiError> {
+    let bot = find_bot(&state, &bot_id).await?;
+    let key = db::api_keys::find_for_user(&state.db, bot.id, parse_key_id(&key_id)?)
+        .await?
+        .ok_or_else(|| ApiError::NotFound("API key".into()))?;
+    Ok(Json(key_to_response(&key)))
+}
+
+async fn create_bot_key(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Path(bot_id): Path<String>,
+    Json(body): Json<CreateApiKeyRequest>,
+) -> Result<(axum::http::StatusCode, Json<IssuedApiKeyResponse>), ApiError> {
+    let bot = find_bot(&state, &bot_id).await?;
+    if bot.deactivated_at.is_some() {
+        return Err(ApiError::BadRequest(
+            "the bot is deactivated; its keys would not authenticate".into(),
+        ));
+    }
+    let name = body.name.trim();
+    if name.is_empty() || name.chars().count() > 64 {
+        return Err(ApiError::BadRequest("name must be 1-64 characters".into()));
+    }
+    if body.expires_at.is_some_and(|t| t <= chrono::Utc::now()) {
+        return Err(ApiError::BadRequest(
+            "expiresAt must be in the future".into(),
+        ));
+    }
+
+    let issued = crate::auth::api_key::generate();
+    let row = db::api_keys::create(
+        &state.db,
+        &db::api_keys::NewApiKey {
+            id: burst_core::id::new_id(),
+            user_id: bot.id,
+            name,
+            prefix: &issued.prefix,
+            secret_hash: &issued.hash,
+            created_by: admin.user_id,
+            expires_at: body.expires_at,
+        },
+    )
+    .await?;
+    audit(
+        &state,
+        admin.actor(),
+        "api_key.created",
+        "api_key",
+        row.id,
+        serde_json::json!({ "bot_id": burst_core::id::format_user_id(bot.id), "name": name }),
+    )
+    .await?;
+    Ok((
+        axum::http::StatusCode::CREATED,
+        Json(IssuedApiKeyResponse {
+            key: key_to_response(&row),
+            secret: issued.secret,
+        }),
+    ))
+}
+
+async fn revoke_bot_key(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Path((bot_id, key_id)): Path<(String, String)>,
+) -> Result<axum::http::StatusCode, ApiError> {
+    let bot = find_bot(&state, &bot_id).await?;
+    let key_id = parse_key_id(&key_id)?;
+    if !db::api_keys::revoke(&state.db, bot.id, key_id).await? {
+        return Err(ApiError::NotFound("API key".into()));
+    }
+    audit(
+        &state,
+        admin.actor(),
+        "api_key.revoked",
+        "api_key",
+        key_id,
+        serde_json::json!({ "bot_id": burst_core::id::format_user_id(bot.id) }),
+    )
+    .await?;
+    Ok(axum::http::StatusCode::NO_CONTENT)
 }
 
 #[derive(Debug, Deserialize)]
@@ -941,7 +1114,7 @@ async fn create_bot(
     db::audit_log::insert(
         &state.db,
         burst_core::id::new_id(),
-        integration.user_id,
+        integration.actor(),
         "bot.created",
         "user",
         id,
@@ -997,7 +1170,7 @@ async fn update_bot(
     db::audit_log::insert(
         &state.db,
         burst_core::id::new_id(),
-        integration.user_id,
+        integration.actor(),
         "bot.updated",
         "user",
         uid,
@@ -1027,7 +1200,7 @@ async fn delete_bot(
     db::audit_log::insert(
         &state.db,
         burst_core::id::new_id(),
-        integration.user_id,
+        integration.actor(),
         "bot.deactivated",
         "user",
         uid,
@@ -1074,6 +1247,7 @@ async fn list_audit_log(
             target_id: e.target_id.to_string(),
             metadata: e.metadata.clone(),
             created_at: e.created_at.to_rfc3339(),
+            api_key_id: e.api_key_id.map(format_key_id),
         })
         .collect();
 
@@ -1169,7 +1343,7 @@ async fn create_export(
     db::audit_log::insert(
         &state.db,
         burst_core::id::new_id(),
-        admin.user_id,
+        admin.actor(),
         "export.requested",
         "export",
         export.id,
@@ -1229,7 +1403,7 @@ async fn download_export(
     db::audit_log::insert(
         &state.db,
         burst_core::id::new_id(),
-        admin.user_id,
+        admin.actor(),
         "export.downloaded",
         "export",
         export.id,
@@ -1279,7 +1453,7 @@ async fn delete_export(
     db::audit_log::insert(
         &state.db,
         burst_core::id::new_id(),
-        admin.user_id,
+        admin.actor(),
         "export.deleted",
         "export",
         export.id,
