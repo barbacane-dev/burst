@@ -28,6 +28,7 @@ toml.workspace = true
 axum-extra.workspace = true
 image.workspace = true
 mime_guess.workspace = true
+rust-embed.workspace = true
 bytes.workspace = true
 multer.workspace = true
 rand.workspace = true

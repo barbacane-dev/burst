@@ -28,3 +28,14 @@ trusted_proxies = ["127.0.0.1/32"]
 # clock_skew_secs = 60
 # jwks_refresh_secs = 300
 # http_timeout_secs = 5
+
+[web]
+# The web client is compiled into release builds. To serve another build of
+# it, point root at its directory (BURST_WEB_ROOT).
+# root = "./ui/dist"
+# What /env.js hands the client (BURST_WEB_*).
+# oidc_authority = "https://idp.example/realms/burst"
+# oidc_client_id = "burst-web"
+# oidc_redirect_uri = "https://chat.example/callback"
+# oidc_scope = "openid profile email"
+# login_local = false
