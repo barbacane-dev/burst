@@ -6431,9 +6431,9 @@ components:
         - displayName
       properties:
         username:
-          description: Unique handle, shown as @username.
+          description: "Unique handle: lowercase letters, digits, underscores and hyphens."
           type: string
-          pattern: "^[a-zA-Z0-9_-]+$"
+          pattern: "^[a-z0-9_-]+$"
           minLength: 1
           maxLength: 64
           example: "ci-bot"

@@ -1280,7 +1280,9 @@ async fn create_bot(
     State(state): State<AppState>,
     Json(body): Json<CreateBotRequest>,
 ) -> Result<(axum::http::StatusCode, Json<AdminUserResponse>), ApiError> {
-    let username = body.username.trim().to_lowercase();
+    // The rules of CreateBotRequest.username in the spec, which the gateway
+    // also applies: the username is stored as given.
+    let username = body.username.as_str();
     if username.is_empty() || username.len() > 64 {
         return Err(ApiError::BadRequest(
             "username must be 1-64 characters".into(),
@@ -1288,10 +1290,10 @@ async fn create_bot(
     }
     if !username
         .chars()
-        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
     {
         return Err(ApiError::BadRequest(
-            "username must contain only alphanumeric characters, underscores, or hyphens".into(),
+            "username must contain only lowercase letters, digits, underscores, or hyphens".into(),
         ));
     }
 
@@ -1301,7 +1303,7 @@ async fn create_bot(
     }
 
     // Check uniqueness.
-    if db::users::find_by_username(&state.db, &username)
+    if db::users::find_by_username(&state.db, username)
         .await?
         .is_some()
     {
@@ -1309,7 +1311,7 @@ async fn create_bot(
     }
 
     let id = burst_core::id::new_id();
-    let user = db::users::create_bot(&state.db, id, &username, &display_name).await?;
+    let user = db::users::create_bot(&state.db, id, username, &display_name).await?;
 
     db::audit_log::insert(
         &state.db,

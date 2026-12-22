@@ -23,6 +23,8 @@ curl -X POST https://chat.example/api/admin/bots/usr_.../keys \
   -d '{"name": "opentofu-production", "expiresAt": "2027-12-31T00:00:00Z"}'
 ```
 
+A bot's username takes lowercase letters, digits, underscores and hyphens, up to 64 characters.
+
 The response to the last call is the only one that carries the key, in `secret`. Burst keeps only a hash, so a lost key cannot be recovered: issue a new one and revoke the old.
 
 ## Using a key

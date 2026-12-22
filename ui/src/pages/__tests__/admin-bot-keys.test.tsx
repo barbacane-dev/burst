@@ -106,3 +106,28 @@ describe("a bot's API keys", () => {
     expect(bots.listBotKeys).not.toHaveBeenCalled();
   });
 });
+
+describe("creating a bot", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    auth.role = "admin";
+    vi.mocked(bots.listBots).mockResolvedValue({ items: [] } as never);
+    vi.mocked(bots.createBot).mockResolvedValue(bot as never);
+  });
+
+  it("lowercases the username, which the API takes in lowercase only", async () => {
+    renderTab();
+    fireEvent.click(await screen.findByRole("button", { name: "Create Bot" }));
+
+    const username = screen.getByLabelText("Username") as HTMLInputElement;
+    fireEvent.change(username, { target: { value: "CI-Bot" } });
+    expect(username.value).toBe("ci-bot");
+
+    fireEvent.change(screen.getByLabelText("Display Name"), { target: { value: "CI Bot" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+
+    await waitFor(() =>
+      expect(bots.createBot).toHaveBeenCalledWith({ username: "ci-bot", displayName: "CI Bot" }),
+    );
+  });
+});
