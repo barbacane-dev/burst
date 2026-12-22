@@ -94,6 +94,27 @@ rules:
       field: tags
       function: truthy
 
+  # ── Descriptions ──
+  #
+  # The spec is the API reference and the source of the OpenTofu provider's
+  # documentation: every operation's request body, component, parameter and
+  # schema property says what it is.
+
+  operation-description: error
+  component-description: error
+  oas3-parameter-description: error
+
+  burst-property-description:
+    description: "Every schema property has a description"
+    severity: error
+    given:
+      - "$.components.schemas..properties[*]"
+      - "$.paths[*][*].requestBody.content[*].schema..properties[*]"
+      - "$.paths[*][*].responses[*].content[*].schema..properties[*]"
+    then:
+      field: description
+      function: truthy
+
   # ── OWASP rule adjustments ──
   #
   # Burst runs behind Barbacane gateway which handles: rate limiting, auth
