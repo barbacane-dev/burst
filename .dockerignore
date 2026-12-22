@@ -1,5 +1,7 @@
 target/
-node_modules/
+# At any depth: ui/node_modules holds the host's native modules, and copying
+# them over the image's own breaks the UI build.
+**/node_modules/
 ui/dist/
 .barbacane/
 .git/
