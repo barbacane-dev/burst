@@ -19,7 +19,7 @@ env:
   CARGO_TERM_COLOR: always
   RUST_BACKTRACE: 1
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
-  BARBACANE_VERSION: "0.12.2"
+  BARBACANE_VERSION: "1.0.0-rc.13"
 
 jobs:
   changes:
@@ -56,6 +56,7 @@ jobs:
             chart:
               - 'deploy/helm/**'
               - 'docker/Dockerfile.gateway'
+              - 'docker/gateway-entrypoint.sh'
               - 'specs/**'
               - 'barbacane.yaml'
               - 'barbacane-s3.yaml'
@@ -341,6 +342,8 @@ jobs:
           # guard blocks loopback egress unless this is set.
           BARBACANE_ALLOW_INTERNAL_EGRESS: "true"
         run: |
+          # Pins the key `make gateway-compile` signed the artifact with.
+          set -a; . .barbacane/gateway.env; set +a
           .barbacane/bin/barbacane serve \
             --artifact burst-api.bca \
             --listen 0.0.0.0:8080 \

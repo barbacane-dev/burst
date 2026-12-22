@@ -142,6 +142,8 @@ Deployments serve a prebuilt artifact instead, which is what the compose files
 and the all-in-one entrypoint do:
 
 ```bash
+export BARBACANE_TRUSTED_PUBKEY=$(barbacane key public --key .barbacane/signing.pk8)
+
 barbacane serve --artifact burst-api.bca --listen 0.0.0.0:8080 \
   --allow-plaintext-upstream --max-body-size 10485760
 
@@ -152,6 +154,15 @@ barbacane serve --artifact burst-s3.bca --listen 0.0.0.0:8081 \
 `--max-body-size` differs by instance: the S3 sidecar carries file uploads.
 Both read `env://` values from the process environment; in development use a
 `.env` file or `direnv`.
+
+`serve` loads only artifacts signed by the key `BARBACANE_TRUSTED_PUBKEY`
+names. `make gateway-compile` signs with `.barbacane/signing.pk8`, generated on
+first use, and writes its public key to `.barbacane/gateway.env`, which the
+compose gateways read. The gateway and all-in-one images sign their artifacts
+with a key generated for each build and pin it in their entrypoint; set
+`BARBACANE_TRUSTED_PUBKEY` to serve artifacts signed by another key. `make
+gateway` and the Procfile run in development mode, which also loads unsigned
+artifacts.
 
 ### Running ahead of a release
 
@@ -179,10 +190,10 @@ asset by URL and checksum, so a compile fetches exactly the reviewed binary:
 ```yaml
 plugins:
   oidc-auth:
-    url: https://github.com/barbacane-dev/barbacane/releases/download/v0.12.2/oidc-auth.wasm
-    sha256: a6654864924eaa54807ad8685273fe25c7d569602970d4223df468d95ae97e51
+    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.0-rc.13/oidc-auth.wasm
+    sha256: 82509fad0df6dc37fa582d998464861aef5cdb12d71d0cb1b38193acc812ca3f
   rate-limit:
-    url: https://github.com/barbacane-dev/barbacane/releases/download/v0.12.2/rate-limit.wasm
+    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.0-rc.13/rate-limit.wasm
     sha256: ...
 ```
 

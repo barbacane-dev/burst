@@ -4,10 +4,14 @@
 #   /config/burst-s3.bca   the storage gateway, which holds the S3 credentials
 # The command picks one, e.g. `serve --artifact /config/burst-api.bca`.
 #
+# Each build signs the artifacts with a key generated for it and keeps only the
+# public key, /config/trusted.pub, which the entrypoint pins: the gateway loads
+# no other artifact unless BARBACANE_TRUSTED_PUBKEY names another key.
+#
 # Keep the tag in step with BARBACANE_VERSION in the Makefile and the plugin
-# URLs in barbacane.yaml and barbacane-s3.yaml. The compile stage needs 0.12.2 or
+# URLs in barbacane.yaml and barbacane-s3.yaml. The compile stage needs 1.0.0 or
 # later.
-ARG BARBACANE_VERSION=0.12.2
+ARG BARBACANE_VERSION=1.0.0-rc.13
 
 # The compiled artifacts are the same on every platform: compile once, natively.
 FROM --platform=$BUILDPLATFORM ghcr.io/barbacane-dev/barbacane-standalone:${BARBACANE_VERSION} AS compiler
@@ -15,7 +19,9 @@ FROM --platform=$BUILDPLATFORM ghcr.io/barbacane-dev/barbacane-standalone:${BARB
 COPY specs/ /specs/
 COPY barbacane.yaml barbacane-s3.yaml /manifests/
 
-RUN barbacane compile \
+RUN barbacane key generate --out /tmp/signing.pk8 > /dev/null && \
+    export BARBACANE_SIGNING_KEY=/tmp/signing.pk8 && \
+    barbacane compile \
       --spec /specs/burst-api.yaml \
       --manifest /manifests/barbacane.yaml \
       --output /workspace/burst-api.bca \
@@ -24,10 +30,14 @@ RUN barbacane compile \
       --spec /specs/burst-s3.yaml \
       --manifest /manifests/barbacane-s3.yaml \
       --output /workspace/burst-s3.bca \
-      --allow-plaintext
+      --allow-plaintext && \
+    barbacane key public --key /tmp/signing.pk8 > /workspace/trusted.pub && \
+    rm /tmp/signing.pk8
 
 FROM ghcr.io/barbacane-dev/barbacane-standalone:${BARBACANE_VERSION}
 
-COPY --from=compiler /workspace/burst-api.bca /workspace/burst-s3.bca /config/
+COPY --from=compiler /workspace/burst-api.bca /workspace/burst-s3.bca /workspace/trusted.pub /config/
+COPY --chmod=755 docker/gateway-entrypoint.sh /usr/local/bin/burst-gateway
+ENTRYPOINT ["/usr/local/bin/burst-gateway"]
 
 EXPOSE 8080 8090

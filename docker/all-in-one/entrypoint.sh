@@ -5,6 +5,10 @@ set -e
 # the plugin SSRF guard blocks that egress unless this is set.
 export BARBACANE_ALLOW_INTERNAL_EGRESS=true
 
+# The key the image's artifacts were signed with, unless one is set.
+: "${BARBACANE_TRUSTED_PUBKEY:=$(cat /etc/barbacane/trusted.pub)}"
+export BARBACANE_TRUSTED_PUBKEY
+
 # ── 1. Generate runtime env.js ───────────────────────────────────────────────
 /etc/burst/env.sh
 

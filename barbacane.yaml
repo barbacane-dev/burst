@@ -1,26 +1,26 @@
 # Barbacane manifest for Burst
 # Declares the gateway plugins required by specs/burst-api.yaml
-# Checksums: https://github.com/barbacane-dev/barbacane/releases/download/v0.12.2/plugin-checksums.txt
+# Checksums: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.0-rc.13/plugin-checksums.txt
 
 plugins:
   http-upstream:
-    url: https://github.com/barbacane-dev/barbacane/releases/download/v0.12.2/http-upstream.wasm
-    sha256: dab3b98cd88158a00805fd8de03af9427785ca27fe722d69e3d06f57c184589e
+    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.0-rc.13/http-upstream.wasm
+    sha256: db746f4d592b51e2dda2c39bee0596eabfb5e31ba2927077b9e0e1cd2e71bacd
   ws-upstream:
-    url: https://github.com/barbacane-dev/barbacane/releases/download/v0.12.2/ws-upstream.wasm
-    sha256: 36f84fa64432dc5637445368fed4db956b1e2480fc0df432fa4a73d78605d24b
+    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.0-rc.13/ws-upstream.wasm
+    sha256: 9958b28986b416dfbc1a7c5c2436306cefc269c9d9f7f65b5f43ff2583746c9a
   oidc-auth:
-    url: https://github.com/barbacane-dev/barbacane/releases/download/v0.12.2/oidc-auth.wasm
-    sha256: a6654864924eaa54807ad8685273fe25c7d569602970d4223df468d95ae97e51
+    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.0-rc.13/oidc-auth.wasm
+    sha256: 82509fad0df6dc37fa582d998464861aef5cdb12d71d0cb1b38193acc812ca3f
   acl:
-    url: https://github.com/barbacane-dev/barbacane/releases/download/v0.12.2/acl.wasm
-    sha256: 09342f6f728b8ad67f5b9401063dc2ba5981b052b2faf1cb84808342f3f6e776
+    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.0-rc.13/acl.wasm
+    sha256: 82b6a06483c4fc58663221fe48266ac76f9db33776eb90a361a239941f4dc031
   rate-limit:
-    url: https://github.com/barbacane-dev/barbacane/releases/download/v0.12.2/rate-limit.wasm
-    sha256: 0fc07a5f71010d4592f2fcf859eac27fd111d8f4c92c013ca8f3f45f335c9a39
+    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.0-rc.13/rate-limit.wasm
+    sha256: 6aab88820b2d41a67c49f490cc0f01a7e72438f7ac5a8542f1aeb88c95cba6f5
   s3:
-    url: https://github.com/barbacane-dev/barbacane/releases/download/v0.12.2/s3.wasm
-    sha256: 8f313ac4330a00db6c6c093090ba19ddd32e7b6696ff3cfdb821bbb6855a781c
+    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.0-rc.13/s3.wasm
+    sha256: 6ad453ab84aa22019960b32fe8d98dc4ad91218b6c2a4f88be0406b7552473e7
   mock:
-    url: https://github.com/barbacane-dev/barbacane/releases/download/v0.12.2/mock.wasm
-    sha256: 594bac6120502cabdb95ba9c394ca7febc265541ce369df581e854084a01d9b8
+    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.0-rc.13/mock.wasm
+    sha256: 16ebaf19d84f5991d1f34242ffce94fa97504118f35d2628f699c189f262b3c3

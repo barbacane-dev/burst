@@ -1,6 +1,6 @@
 # Keep in step with BARBACANE_VERSION in the Makefile and the plugin URLs in
-# barbacane.yaml and barbacane-s3.yaml. The compile stage needs 0.12.2 or later.
-ARG BARBACANE_VERSION=0.12.2
+# barbacane.yaml and barbacane-s3.yaml. The compile stage needs 1.0.0 or later.
+ARG BARBACANE_VERSION=1.0.0-rc.13
 
 # ── Stage 1: Build frontend ───────────────────────────────────────────────────
 # The built UI and the compiled artifacts are the same on every platform: build
@@ -17,12 +17,16 @@ RUN npx vite build
 FROM ghcr.io/barbacane-dev/barbacane-standalone:${BARBACANE_VERSION} AS barbacane
 
 # ── Stage 3: Compile .bca gateway artifacts ───────────────────────────────────
+# Signed with a key generated for this build; only its public key is kept, and
+# the entrypoint pins it.
 FROM --platform=$BUILDPLATFORM ghcr.io/barbacane-dev/barbacane-standalone:${BARBACANE_VERSION} AS compiler
 
 COPY specs/ /specs/
 COPY barbacane.yaml barbacane-s3.yaml /manifests/
 
-RUN barbacane compile \
+RUN barbacane key generate --out /tmp/signing.pk8 > /dev/null && \
+    export BARBACANE_SIGNING_KEY=/tmp/signing.pk8 && \
+    barbacane compile \
       --spec /specs/burst-api.yaml \
       --manifest /manifests/barbacane.yaml \
       --output /workspace/burst-api.bca \
@@ -31,7 +35,9 @@ RUN barbacane compile \
       --spec /specs/burst-s3.yaml \
       --manifest /manifests/barbacane-s3.yaml \
       --output /workspace/burst-s3.bca \
-      --allow-plaintext
+      --allow-plaintext && \
+    barbacane key public --key /tmp/signing.pk8 > /workspace/trusted.pub && \
+    rm /tmp/signing.pk8
 
 # ── Stage 4: Runtime ──────────────────────────────────────────────────────────
 FROM debian:trixie-slim
@@ -49,6 +55,7 @@ COPY --from=barbacane /usr/local/bin/barbacane /usr/local/bin/barbacane
 # ── Copy compiled .bca artifacts ─────────────────────────────────────────────
 COPY --from=compiler /workspace/burst-api.bca /etc/barbacane/burst-api.bca
 COPY --from=compiler /workspace/burst-s3.bca /etc/barbacane/burst-s3.bca
+COPY --from=compiler /workspace/trusted.pub /etc/barbacane/trusted.pub
 
 # ── Copy frontend static files (staged for upload to S3 at startup) ──────────
 COPY --from=frontend /ui/dist /usr/share/burst/html
