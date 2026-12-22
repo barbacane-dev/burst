@@ -5,7 +5,8 @@ mod common;
 use std::time::Duration;
 
 use axum::http::StatusCode;
-use chrono::Utc;
+use burst_core::time::rfc3339;
+use jiff::{SignedDuration, Timestamp};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -16,7 +17,7 @@ fn auth(username: &str) -> String {
 }
 
 fn in_one_hour() -> String {
-    (Utc::now() + chrono::Duration::hours(1)).to_rfc3339()
+    rfc3339(Timestamp::now() + SignedDuration::from_hours(1))
 }
 
 async fn set(app: &common::TestApp, as_user: &str, body: Value) -> (StatusCode, Value) {
@@ -55,10 +56,10 @@ async fn a_status_is_set_and_seen_by_others(pool: sqlx::PgPool) {
     let seen = profile_seen_by(&app, "bob", alice).await;
     assert_eq!(seen["statusText"], "In a meeting");
     assert_eq!(seen["statusEmoji"], "📅");
-    let expires: chrono::DateTime<Utc> = seen["statusExpiresAt"].as_str().unwrap().parse().unwrap();
+    let expires: Timestamp = seen["statusExpiresAt"].as_str().unwrap().parse().unwrap();
     assert_eq!(
-        expires.timestamp(),
-        until.parse::<chrono::DateTime<Utc>>().unwrap().timestamp()
+        expires.as_second(),
+        until.parse::<Timestamp>().unwrap().as_second()
     );
 
     let (_, list) = app.get("/api/users", &auth("bob")).await;
@@ -153,7 +154,7 @@ async fn an_invalid_status_is_refused_and_the_old_one_kept(pool: sqlx::PgPool) {
     common::seed_user(&pool, "bob").await;
     set(&app, "alice", json!({ "text": "Kept" })).await;
 
-    let past = (Utc::now() - chrono::Duration::minutes(1)).to_rfc3339();
+    let past = rfc3339(Timestamp::now() - SignedDuration::from_mins(1));
     for body in [
         json!({}),
         json!({ "text": "   " }),

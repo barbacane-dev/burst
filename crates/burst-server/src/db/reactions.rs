@@ -1,4 +1,3 @@
-use chrono::{DateTime, Utc};
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
@@ -7,7 +6,7 @@ pub struct ReactionRow {
     pub message_id: Uuid,
     pub user_id: Uuid,
     pub emoji: String,
-    pub created_at: DateTime<Utc>,
+    pub created_at: jiff_sqlx::Timestamp,
 }
 
 /// Adds a reaction. Returns `true` if newly inserted, `false` if already existed.

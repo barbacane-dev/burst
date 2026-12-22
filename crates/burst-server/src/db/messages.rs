@@ -1,4 +1,3 @@
-use chrono::{DateTime, Utc};
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
@@ -9,9 +8,9 @@ pub struct MessageRow {
     pub user_id: Uuid,
     pub thread_id: Option<Uuid>,
     pub content: String,
-    pub edited_at: Option<DateTime<Utc>>,
-    pub deleted_at: Option<DateTime<Utc>>,
-    pub created_at: DateTime<Utc>,
+    pub edited_at: Option<jiff_sqlx::Timestamp>,
+    pub deleted_at: Option<jiff_sqlx::Timestamp>,
+    pub created_at: jiff_sqlx::Timestamp,
 }
 
 pub async fn create(

@@ -557,7 +557,7 @@ mod tests {
     }
 
     fn now() -> i64 {
-        chrono::Utc::now().timestamp()
+        jiff::Timestamp::now().as_second()
     }
 
     fn claims(issuer: &TestIssuer) -> Value {

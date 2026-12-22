@@ -2,6 +2,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
 use axum::routing::get;
 use axum::{Json, Router};
+use burst_core::time::rfc3339;
 use bytes::Bytes;
 use serde::{Deserialize, Serialize};
 
@@ -100,8 +101,8 @@ fn user_to_response(row: &db::users::UserRow) -> AdminUserResponse {
         email: row.email.clone(),
         role: row.role.clone(),
         is_bot: row.is_bot,
-        deactivated_at: row.deactivated_at.map(|t| t.to_rfc3339()),
-        created_at: row.created_at.to_rfc3339(),
+        deactivated_at: row.deactivated_at.map(rfc3339),
+        created_at: rfc3339(row.created_at),
     }
 }
 
@@ -676,7 +677,7 @@ fn binding_to_response(row: &db::group_bindings::GroupBindingRow) -> GroupBindin
         channel_id: burst_core::id::format_channel_id(row.channel_id),
         group: row.group_name.clone(),
         role: row.role.clone(),
-        created_at: row.created_at.to_rfc3339(),
+        created_at: rfc3339(row.created_at),
     }
 }
 
@@ -852,7 +853,7 @@ fn emoji_to_response(row: &db::custom_emojis::CustomEmojiRow) -> CustomEmojiResp
         shortcode: row.shortcode.clone(),
         image_url: format!("/api/emojis/{}/image", row.id),
         created_by: burst_core::id::format_user_id(row.created_by),
-        created_at: row.created_at.to_rfc3339(),
+        created_at: rfc3339(row.created_at),
     }
 }
 
@@ -1134,9 +1135,9 @@ fn key_to_response(row: &db::api_keys::ApiKeyRow) -> ApiKeyResponse {
         bot_id: burst_core::id::format_user_id(row.user_id),
         name: row.name.clone(),
         prefix: row.prefix.clone(),
-        created_at: row.created_at.to_rfc3339(),
-        expires_at: row.expires_at.map(|t| t.to_rfc3339()),
-        last_used_at: row.last_used_at.map(|t| t.to_rfc3339()),
+        created_at: rfc3339(row.created_at),
+        expires_at: row.expires_at.map(rfc3339),
+        last_used_at: row.last_used_at.map(rfc3339),
     }
 }
 
@@ -1153,7 +1154,8 @@ struct IssuedApiKeyResponse {
 #[serde(rename_all = "camelCase")]
 struct CreateApiKeyRequest {
     name: String,
-    expires_at: Option<chrono::DateTime<chrono::Utc>>,
+    #[serde(default, with = "burst_core::time::utc::option")]
+    expires_at: Option<jiff::Timestamp>,
 }
 
 async fn find_bot(state: &AppState, raw_id: &str) -> Result<db::users::UserRow, ApiError> {
@@ -1208,7 +1210,7 @@ async fn create_bot_key(
     if name.is_empty() || name.chars().count() > 64 {
         return Err(ApiError::BadRequest("name must be 1-64 characters".into()));
     }
-    if body.expires_at.is_some_and(|t| t <= chrono::Utc::now()) {
+    if body.expires_at.is_some_and(|t| t <= jiff::Timestamp::now()) {
         return Err(ApiError::BadRequest(
             "expiresAt must be in the future".into(),
         ));
@@ -1448,7 +1450,7 @@ async fn list_audit_log(
             target_type: e.target_type.clone(),
             target_id: e.target_id.to_string(),
             metadata: e.metadata.clone(),
-            created_at: e.created_at.to_rfc3339(),
+            created_at: rfc3339(e.created_at),
             api_key_id: e.api_key_id.map(format_key_id),
         })
         .collect();
@@ -1491,8 +1493,8 @@ fn export_to_response(row: &db::exports::ExportRow) -> ExportResponse {
         requested_by: burst_core::id::format_user_id(row.requested_by),
         size_bytes: row.size_bytes,
         error: row.error.clone(),
-        created_at: row.created_at.to_rfc3339(),
-        completed_at: row.completed_at.map(|at| at.to_rfc3339()),
+        created_at: rfc3339(row.created_at),
+        completed_at: row.completed_at.map(rfc3339),
     }
 }
 
@@ -1506,7 +1508,7 @@ struct CreateExportRequest {
 /// Exports that stopped making progress are failed first, so they neither
 /// show as running nor block a new export.
 async fn fail_stalled_exports(state: &AppState) -> Result<(), ApiError> {
-    let before = chrono::Utc::now() - crate::services::export::STALL_AFTER;
+    let before = jiff::Timestamp::now() - crate::services::export::STALL_AFTER;
     db::exports::fail_stalled(&state.db, before).await?;
     Ok(())
 }
@@ -1615,7 +1617,7 @@ async fn download_export(
 
     let file_name = format!(
         "burst-export-{}-{}.zip",
-        export.created_at.format("%Y%m%d"),
+        export.created_at.to_jiff().strftime("%Y%m%d"),
         &export.id.simple().to_string()[..8]
     );
     let mut response = axum::response::Response::builder()

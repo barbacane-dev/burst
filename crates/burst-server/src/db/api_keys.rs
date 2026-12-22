@@ -1,4 +1,5 @@
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
+use jiff_sqlx::ToSqlx;
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
@@ -9,10 +10,10 @@ pub struct ApiKeyRow {
     pub name: String,
     pub prefix: String,
     pub created_by: Uuid,
-    pub created_at: DateTime<Utc>,
-    pub expires_at: Option<DateTime<Utc>>,
-    pub last_used_at: Option<DateTime<Utc>>,
-    pub revoked_at: Option<DateTime<Utc>>,
+    pub created_at: jiff_sqlx::Timestamp,
+    pub expires_at: Option<jiff_sqlx::Timestamp>,
+    pub last_used_at: Option<jiff_sqlx::Timestamp>,
+    pub revoked_at: Option<jiff_sqlx::Timestamp>,
 }
 
 const COLUMNS: &str =
@@ -25,31 +26,31 @@ pub struct NewApiKey<'a> {
     pub prefix: &'a str,
     pub secret_hash: &'a [u8],
     pub created_by: Uuid,
-    pub expires_at: Option<DateTime<Utc>>,
+    pub expires_at: Option<Timestamp>,
 }
 
 pub async fn create(pool: &PgPool, key: &NewApiKey<'_>) -> Result<ApiKeyRow, sqlx::Error> {
-    sqlx::query_as::<_, ApiKeyRow>(&format!(
+    sqlx::query_as::<_, ApiKeyRow>(sqlx::AssertSqlSafe(format!(
         "INSERT INTO api_keys (id, user_id, name, prefix, secret_hash, created_by, expires_at) \
          VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING {COLUMNS}"
-    ))
+    )))
     .bind(key.id)
     .bind(key.user_id)
     .bind(key.name)
     .bind(key.prefix)
     .bind(key.secret_hash)
     .bind(key.created_by)
-    .bind(key.expires_at)
+    .bind(key.expires_at.map(ToSqlx::to_sqlx))
     .fetch_one(pool)
     .await
 }
 
 /// The keys of `user_id` that have not been revoked, newest first.
 pub async fn list_for_user(pool: &PgPool, user_id: Uuid) -> Result<Vec<ApiKeyRow>, sqlx::Error> {
-    sqlx::query_as::<_, ApiKeyRow>(&format!(
+    sqlx::query_as::<_, ApiKeyRow>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM api_keys \
          WHERE user_id = $1 AND revoked_at IS NULL ORDER BY id DESC"
-    ))
+    )))
     .bind(user_id)
     .fetch_all(pool)
     .await
@@ -61,10 +62,10 @@ pub async fn find_for_user(
     user_id: Uuid,
     id: Uuid,
 ) -> Result<Option<ApiKeyRow>, sqlx::Error> {
-    sqlx::query_as::<_, ApiKeyRow>(&format!(
+    sqlx::query_as::<_, ApiKeyRow>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM api_keys \
          WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL"
-    ))
+    )))
     .bind(id)
     .bind(user_id)
     .fetch_optional(pool)
@@ -89,11 +90,11 @@ pub async fn find_live_by_hash(
     pool: &PgPool,
     secret_hash: &[u8],
 ) -> Result<Option<ApiKeyRow>, sqlx::Error> {
-    sqlx::query_as::<_, ApiKeyRow>(&format!(
+    sqlx::query_as::<_, ApiKeyRow>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM api_keys \
          WHERE secret_hash = $1 AND revoked_at IS NULL \
            AND (expires_at IS NULL OR expires_at > now())"
-    ))
+    )))
     .bind(secret_hash)
     .fetch_optional(pool)
     .await

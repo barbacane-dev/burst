@@ -1,4 +1,5 @@
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
+use jiff_sqlx::ToSqlx;
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
@@ -10,7 +11,7 @@ pub struct SearchResultRow {
     pub thread_id: Option<Uuid>,
     pub content: String,
     pub headline: String,
-    pub created_at: DateTime<Utc>,
+    pub created_at: jiff_sqlx::Timestamp,
     /// The attachment name that matched, when a file name matched the query.
     pub matched_file: Option<String>,
     /// Relevance, for the next page's cursor.
@@ -31,9 +32,9 @@ pub struct SearchFilters {
     /// Only messages this user wrote.
     pub from: Option<Uuid>,
     /// Only messages sent at or after this instant.
-    pub after: Option<DateTime<Utc>>,
+    pub after: Option<Timestamp>,
     /// Only messages sent before this instant.
-    pub before: Option<DateTime<Utc>>,
+    pub before: Option<Timestamp>,
     /// Only messages carrying at least one file.
     pub has_file: bool,
 }
@@ -98,8 +99,8 @@ pub async fn search_messages(
     .bind(FILE_NAME_RANK)
     .bind(filters.channel_id)
     .bind(filters.from)
-    .bind(filters.after)
-    .bind(filters.before)
+    .bind(filters.after.map(ToSqlx::to_sqlx))
+    .bind(filters.before.map(ToSqlx::to_sqlx))
     .bind(filters.has_file)
     .bind(cursor.map(|c| c.rank))
     .bind(cursor.map(|c| c.id))

@@ -4,8 +4,11 @@
 //! schedule of quiet hours in their own time zone. Either one being in effect
 //! makes them quiet.
 
-use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveTime, TimeZone, Utc, Weekday};
-use chrono_tz::Tz;
+use jiff::{
+    SignedDuration, Timestamp,
+    civil::{Date, DateTime, Time, Weekday},
+    tz::{AmbiguousOffset, TimeZone},
+};
 
 /// Days of the week, in the order the API lists them.
 pub const DAY_NAMES: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
@@ -28,13 +31,21 @@ pub enum DndError {
 
 /// Weekly quiet hours. A window whose end is not after its start runs past
 /// midnight, and belongs to the day it starts on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Schedule {
-    pub start: NaiveTime,
-    pub end: NaiveTime,
+    pub start: Time,
+    pub end: Time,
     /// Bit `n` set: windows start on the `n`th day from Monday.
     pub days: u8,
-    pub time_zone: Tz,
+    /// An IANA zone, as [`time_zone`] finds it.
+    pub time_zone: TimeZone,
+}
+
+/// The IANA time zone named exactly `name`, case included.
+pub fn time_zone(name: &str) -> Option<TimeZone> {
+    TimeZone::get(name)
+        .ok()
+        .filter(|tz| tz.iana_name() == Some(name))
 }
 
 impl Schedule {
@@ -60,9 +71,8 @@ impl Schedule {
         if mask == 0 {
             return Err(DndError::NoDays);
         }
-        let time_zone = time_zone
-            .parse::<Tz>()
-            .map_err(|_| DndError::UnknownTimeZone(time_zone.to_string()))?;
+        let time_zone = self::time_zone(time_zone)
+            .ok_or_else(|| DndError::UnknownTimeZone(time_zone.to_string()))?;
         Ok(Self {
             start,
             end,
@@ -80,63 +90,90 @@ impl Schedule {
             .collect()
     }
 
+    /// The zone's IANA name.
+    pub fn time_zone_name(&self) -> &str {
+        self.time_zone.iana_name().unwrap_or("UTC")
+    }
+
     fn starts_on(&self, day: Weekday) -> bool {
-        self.days & (1 << day.num_days_from_monday()) != 0
+        self.days & (1 << day.to_monday_zero_offset()) != 0
     }
 
     /// If `now` is inside a quiet window, when that window ends.
-    pub fn quiet_until(&self, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
-        let today = now.with_timezone(&self.time_zone).date_naive();
+    pub fn quiet_until(&self, now: Timestamp) -> Option<Timestamp> {
+        let today = self.time_zone.to_datetime(now).date();
         // A window that began yesterday may still be running.
-        [today.pred_opt()?, today].into_iter().find_map(|day| {
-            if !self.starts_on(day.weekday()) {
-                return None;
-            }
-            let from = self.instant(day, self.start);
-            let end_day = if self.end > self.start {
-                day
-            } else {
-                day.succ_opt()?
-            };
-            let to = self.instant(end_day, self.end);
-            (from <= now && now < to).then_some(to)
-        })
+        [today.yesterday().ok()?, today]
+            .into_iter()
+            .find_map(|day| {
+                if !self.starts_on(day.weekday()) {
+                    return None;
+                }
+                let from = self.instant(day, self.start)?;
+                let end_day = if self.end > self.start {
+                    day
+                } else {
+                    day.tomorrow().ok()?
+                };
+                let to = self.instant(end_day, self.end)?;
+                (from <= now && now < to).then_some(to)
+            })
     }
 
     /// A local wall-clock time as an instant. A time skipped by a clock change
     /// is read an hour later; a repeated one is its first occurrence.
-    fn instant(&self, day: NaiveDate, time: NaiveTime) -> DateTime<Utc> {
-        let local = day.and_time(time);
-        self.time_zone
-            .from_local_datetime(&local)
-            .earliest()
-            .or_else(|| {
-                self.time_zone
-                    .from_local_datetime(&(local + Duration::hours(1)))
-                    .earliest()
-            })
-            .map(|t| t.with_timezone(&Utc))
-            .unwrap_or_else(|| local.and_utc())
+    fn instant(&self, day: Date, time: Time) -> Option<Timestamp> {
+        let local = day.to_datetime(time);
+        let first = |dt: DateTime| {
+            let ambiguous = self.time_zone.to_ambiguous_timestamp(dt);
+            match ambiguous.offset() {
+                AmbiguousOffset::Gap { .. } => None,
+                _ => ambiguous.earlier().ok(),
+            }
+        };
+        first(local).or_else(|| {
+            local
+                .checked_add(SignedDuration::from_hours(1))
+                .ok()
+                .and_then(first)
+        })
     }
 }
 
-fn parse_time(value: &str) -> Result<NaiveTime, DndError> {
-    NaiveTime::parse_from_str(value, "%H:%M").map_err(|_| DndError::InvalidTime)
+/// `H:MM` or `HH:MM`, each number optionally preceded by whitespace.
+fn parse_time(value: &str) -> Result<Time, DndError> {
+    let number = |s: &str| {
+        ((1..=2).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_digit()))
+            .then(|| s.parse::<i8>().ok())
+            .flatten()
+    };
+    value
+        .split_once(':')
+        .and_then(|(hour, minute)| {
+            Time::new(
+                number(hour.trim_start())?,
+                number(minute.trim_start())?,
+                0,
+                0,
+            )
+            .ok()
+        })
+        .ok_or(DndError::InvalidTime)
 }
 
 /// A user's do-not-disturb settings.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct DoNotDisturb {
-    pub snooze_until: Option<DateTime<Utc>>,
+    pub snooze_until: Option<Timestamp>,
     pub schedule: Option<Schedule>,
 }
 
 impl DoNotDisturb {
     /// If the user is quiet at `now`, when that ends. When a snooze and a
     /// scheduled window overlap, the later end.
-    pub fn quiet_until(&self, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+    pub fn quiet_until(&self, now: Timestamp) -> Option<Timestamp> {
         let snoozed = self.snooze_until.filter(|until| *until > now);
-        let scheduled = self.schedule.and_then(|s| s.quiet_until(now));
+        let scheduled = self.schedule.as_ref().and_then(|s| s.quiet_until(now));
         snoozed.max(scheduled)
     }
 }
@@ -145,7 +182,7 @@ impl DoNotDisturb {
 mod tests {
     use super::*;
 
-    fn at(s: &str) -> DateTime<Utc> {
+    fn at(s: &str) -> Timestamp {
         s.parse().unwrap()
     }
 
@@ -167,7 +204,8 @@ mod tests {
     fn parses_and_names_days_in_order() {
         let s = Schedule::parse("09:00", "17:30", &days(&["SUN", "mon"]), "UTC").unwrap();
         assert_eq!(s.day_names(), vec!["mon", "sun"]);
-        assert_eq!(s.end, NaiveTime::from_hms_opt(17, 30, 0).unwrap());
+        assert_eq!(s.end, jiff::civil::time(17, 30, 0, 0));
+        assert_eq!(s.time_zone_name(), "UTC");
     }
 
     #[test]
@@ -197,6 +235,25 @@ mod tests {
             Schedule::parse("22:00", "07:00", &all, "Mars/Olympus"),
             Err(DndError::UnknownTimeZone("Mars/Olympus".into()))
         );
+        assert_eq!(
+            Schedule::parse("22:00", "07:00", &all, "europe/paris"),
+            Err(DndError::UnknownTimeZone("europe/paris".into()))
+        );
+        assert_eq!(
+            Schedule::parse("7:00", "07:0", &all, "UTC"),
+            Schedule::parse("07:00", "07:00", &all, "UTC"),
+            "one-digit fields read as two"
+        );
+        assert_eq!(
+            Schedule::parse("07:00 ", "08:00", &all, "UTC"),
+            Err(DndError::InvalidTime)
+        );
+    }
+
+    #[test]
+    fn link_zones_keep_their_names() {
+        let s = Schedule::parse("09:00", "17:00", &days(&["mon"]), "US/Eastern").unwrap();
+        assert_eq!(s.time_zone_name(), "US/Eastern");
     }
 
     #[test]
@@ -239,8 +296,8 @@ mod tests {
     fn the_time_zone_decides_the_hours() {
         let paris = weeknights_paris();
         let tokyo = Schedule {
-            time_zone: "Asia/Tokyo".parse().unwrap(),
-            ..paris
+            time_zone: time_zone("Asia/Tokyo").unwrap(),
+            ..paris.clone()
         };
         // 21:00 UTC on a Wednesday: 23:00 in Paris, 06:00 Thursday in Tokyo.
         let now = at("2026-09-23T21:00:00Z");
@@ -255,6 +312,13 @@ mod tests {
         assert_eq!(
             s.quiet_until(at("2026-10-24T21:00:00Z")),
             Some(at("2026-10-25T06:00:00Z"))
+        );
+        // 02:30 happens twice that night; a window starting then begins at the
+        // first, 00:30 UTC, and ends at 05:00 local, 04:00 UTC.
+        let fold = Schedule::parse("02:30", "05:00", &days(&["sun"]), "Europe/Paris").unwrap();
+        assert_eq!(
+            fold.quiet_until(at("2026-10-25T00:45:00Z")),
+            Some(at("2026-10-25T04:00:00Z"))
         );
         // Clocks go forward on Sunday 29 March 2026, skipping 02:00 to 03:00.
         // A window starting at the skipped 02:30 begins at 03:30 local.
@@ -289,12 +353,12 @@ mod tests {
         let now = at("2026-09-24T12:30:00Z");
         let short = DoNotDisturb {
             snooze_until: Some(at("2026-09-24T13:00:00Z")),
-            schedule,
+            schedule: schedule.clone(),
         };
         assert_eq!(short.quiet_until(now), Some(at("2026-09-24T14:00:00Z")));
         let long = DoNotDisturb {
             snooze_until: Some(at("2026-09-24T18:00:00Z")),
-            schedule,
+            schedule: schedule.clone(),
         };
         assert_eq!(long.quiet_until(now), Some(at("2026-09-24T18:00:00Z")));
         // An expired snooze does not count.

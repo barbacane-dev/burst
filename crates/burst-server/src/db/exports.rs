@@ -1,4 +1,5 @@
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
+use jiff_sqlx::ToSqlx;
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
@@ -15,9 +16,9 @@ pub struct ExportRow {
     pub storage_key: Option<String>,
     pub size_bytes: Option<i64>,
     pub error: Option<String>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-    pub completed_at: Option<DateTime<Utc>>,
+    pub created_at: jiff_sqlx::Timestamp,
+    pub updated_at: jiff_sqlx::Timestamp,
+    pub completed_at: Option<jiff_sqlx::Timestamp>,
 }
 
 /// Records a pending export. `None` when another export is already pending or
@@ -33,10 +34,10 @@ pub async fn create(
     } else {
         "instance"
     };
-    let result = sqlx::query_as::<_, ExportRow>(&format!(
+    let result = sqlx::query_as::<_, ExportRow>(sqlx::AssertSqlSafe(format!(
         "INSERT INTO exports (id, requested_by, scope, channel_id) VALUES ($1, $2, $3, $4) \
          RETURNING {COLUMNS}"
-    ))
+    )))
     .bind(id)
     .bind(requested_by)
     .bind(scope)
@@ -51,17 +52,19 @@ pub async fn create(
 }
 
 pub async fn find(pool: &PgPool, id: Uuid) -> Result<Option<ExportRow>, sqlx::Error> {
-    sqlx::query_as::<_, ExportRow>(&format!("SELECT {COLUMNS} FROM exports WHERE id = $1"))
-        .bind(id)
-        .fetch_optional(pool)
-        .await
+    sqlx::query_as::<_, ExportRow>(sqlx::AssertSqlSafe(format!(
+        "SELECT {COLUMNS} FROM exports WHERE id = $1"
+    )))
+    .bind(id)
+    .fetch_optional(pool)
+    .await
 }
 
 /// Newest first.
 pub async fn list(pool: &PgPool, limit: i64) -> Result<Vec<ExportRow>, sqlx::Error> {
-    sqlx::query_as::<_, ExportRow>(&format!(
+    sqlx::query_as::<_, ExportRow>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM exports ORDER BY created_at DESC, id DESC LIMIT $1"
-    ))
+    )))
     .bind(limit)
     .fetch_all(pool)
     .await
@@ -111,12 +114,12 @@ pub async fn fail(pool: &PgPool, id: Uuid, error: &str) -> Result<(), sqlx::Erro
 
 /// Marks exports that stopped making progress as failed, so a new one can
 /// start. Returns how many.
-pub async fn fail_stalled(pool: &PgPool, older_than: DateTime<Utc>) -> Result<u64, sqlx::Error> {
+pub async fn fail_stalled(pool: &PgPool, older_than: Timestamp) -> Result<u64, sqlx::Error> {
     let done = sqlx::query(
         "UPDATE exports SET status = 'failed', error = 'interrupted', completed_at = now() \
          WHERE status IN ('pending', 'running') AND updated_at < $1",
     )
-    .bind(older_than)
+    .bind(older_than.to_sqlx())
     .execute(pool)
     .await?;
     Ok(done.rows_affected())
@@ -196,6 +199,6 @@ pub struct ExportUserRow {
     pub email: Option<String>,
     pub role: String,
     pub is_bot: bool,
-    pub deactivated_at: Option<DateTime<Utc>>,
-    pub created_at: DateTime<Utc>,
+    pub deactivated_at: Option<jiff_sqlx::Timestamp>,
+    pub created_at: jiff_sqlx::Timestamp,
 }

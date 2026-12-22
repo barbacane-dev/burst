@@ -53,7 +53,7 @@ async fn deliver(
     // Do not disturb holds a notification back entirely; the message still
     // counts as unread and a mention is still recorded.
     let ids: Vec<Uuid> = recipients.iter().map(|(user, _)| *user).collect();
-    let now = chrono::Utc::now();
+    let now = jiff::Timestamp::now();
     let quiet: HashSet<Uuid> = db::users::do_not_disturb_of(&state.db, &ids)
         .await?
         .into_iter()

@@ -2,6 +2,7 @@ use axum::extract::{Path, Query, State};
 use axum::routing::{get, put};
 use axum::{Json, Router};
 use burst_core::dnd::{DoNotDisturb, Schedule};
+use burst_core::time::rfc3339;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -47,7 +48,10 @@ pub struct UserResponse {
 
 /// A status past its expiry is reported as no status.
 fn user_to_response(row: &db::users::UserRow) -> UserResponse {
-    let status = burst_core::status::is_active(row.status_expires_at, chrono::Utc::now());
+    let status = burst_core::status::is_active(
+        row.status_expires_at.map(Into::into),
+        jiff::Timestamp::now(),
+    );
     UserResponse {
         id: burst_core::id::format_user_id(row.id),
         username: row.username.clone(),
@@ -58,16 +62,13 @@ fn user_to_response(row: &db::users::UserRow) -> UserResponse {
         status: row.status.clone(),
         status_text: row.status_text.clone().filter(|_| status),
         status_emoji: row.status_emoji.clone().filter(|_| status),
-        status_expires_at: row
-            .status_expires_at
-            .filter(|_| status)
-            .map(|at| at.to_rfc3339()),
+        status_expires_at: row.status_expires_at.filter(|_| status).map(rfc3339),
         do_not_disturb_until: row
             .do_not_disturb()
-            .quiet_until(chrono::Utc::now())
-            .map(|at| at.to_rfc3339()),
+            .quiet_until(jiff::Timestamp::now())
+            .map(rfc3339),
         is_bot: row.is_bot,
-        created_at: row.created_at.to_rfc3339(),
+        created_at: rfc3339(row.created_at),
     }
 }
 
@@ -170,16 +171,16 @@ async fn set_status(
         .expires_at
         .as_deref()
         .map(|at| {
-            chrono::DateTime::parse_from_rfc3339(at)
-                .map(|at| at.with_timezone(&chrono::Utc))
-                .map_err(|_| ApiError::BadRequest("expiresAt must be an RFC 3339 date-time".into()))
+            burst_core::time::parse_rfc3339(at).ok_or_else(|| {
+                ApiError::BadRequest("expiresAt must be an RFC 3339 date-time".into())
+            })
         })
         .transpose()?;
     let status = burst_core::status::CustomStatus::new(
         body.text.as_deref(),
         body.emoji.as_deref(),
         expires_at,
-        chrono::Utc::now(),
+        jiff::Timestamp::now(),
     )
     .map_err(|e| ApiError::BadRequest(e.to_string()))?;
 
@@ -242,19 +243,16 @@ pub struct DoNotDisturbResponse {
 }
 
 fn dnd_response(dnd: &DoNotDisturb) -> DoNotDisturbResponse {
-    let now = chrono::Utc::now();
+    let now = jiff::Timestamp::now();
     DoNotDisturbResponse {
-        snooze_until: dnd
-            .snooze_until
-            .filter(|at| *at > now)
-            .map(|at| at.to_rfc3339()),
-        schedule: dnd.schedule.map(|s| ScheduleBody {
-            start: s.start.format("%H:%M").to_string(),
-            end: s.end.format("%H:%M").to_string(),
+        snooze_until: dnd.snooze_until.filter(|at| *at > now).map(rfc3339),
+        schedule: dnd.schedule.as_ref().map(|s| ScheduleBody {
+            start: s.start.strftime("%H:%M").to_string(),
+            end: s.end.strftime("%H:%M").to_string(),
             days: s.day_names().into_iter().map(String::from).collect(),
-            time_zone: s.time_zone.name().to_string(),
+            time_zone: s.time_zone_name().to_string(),
         }),
-        quiet_until: dnd.quiet_until(now).map(|at| at.to_rfc3339()),
+        quiet_until: dnd.quiet_until(now).map(rfc3339),
     }
 }
 
@@ -285,14 +283,12 @@ async fn set_do_not_disturb(
         .snooze_until
         .as_deref()
         .map(|at| {
-            chrono::DateTime::parse_from_rfc3339(at)
-                .map(|at| at.with_timezone(&chrono::Utc))
-                .map_err(|_| {
-                    ApiError::BadRequest("snoozeUntil must be an RFC 3339 date-time".into())
-                })
+            burst_core::time::parse_rfc3339(at).ok_or_else(|| {
+                ApiError::BadRequest("snoozeUntil must be an RFC 3339 date-time".into())
+            })
         })
         .transpose()?;
-    if snooze_until.is_some_and(|at| at <= chrono::Utc::now()) {
+    if snooze_until.is_some_and(|at| at <= jiff::Timestamp::now()) {
         return Err(ApiError::BadRequest(
             burst_core::dnd::DndError::SnoozeInPast.to_string(),
         ));
