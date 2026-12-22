@@ -11,14 +11,14 @@ v1.0 is the public release. It covers Milestones 1–9 (the messaging core, inte
 **v1.0 success looks like:** at least three external teams self-hosting Burst as their primary internal messaging tool within 6 months of public release, with no blocking issues caused by missing core features.
 
 **Deployment tiers at v1.0 ([ADR-014](adr/014-gateway-optional-deployment.md)):**
-- **Standalone:** `burst` + PostgreSQL. Local accounts and/or an external OIDC provider. Single-node rate limiting. Bot accounts unavailable.
+- **Standalone:** `burst` + PostgreSQL. Local accounts and/or an external OIDC provider. Single-node rate limiting. Bots authenticate with API keys Burst issues.
 - **Gateway (recommended for production):** Barbacane in front of Burst. Zero-trust boundary, multi-node rate limiting, native WAF, gateway observability, bot accounts via `apikey-auth`.
 
 **Known gaps at v1.0:**
 - No LDAP auth. Teams with LDAP-only directories use an OIDC bridge (e.g., Keycloak in front of LDAP). LDAP is planned for M14.
 - No mobile push notifications. Browser notifications work only while a tab is open. Web push from an installable app is the first Milestone 14 item.
 - No link unfurling. Links are rendered as plain clickable text in v1.
-- Bot accounts require the gateway tier. Standalone bot credentials are planned for M14.
+- Behind the gateway, bots use keys from the gateway's `apikey-auth` configuration: the API keys Burst issues authenticate only when Burst is reached directly, until the gateway items of Milestone 14's machine credentials ship.
 - Local accounts and an external IdP cannot both be active behind the gateway until the gateway supports two issuers on one route ([ADR-015](adr/015-local-accounts.md), [barbacane#497](https://github.com/barbacane-dev/barbacane/issues/497)).
 - No desktop client. The web app is the only client, so notifications stop when the tab is closed. A Tauri shell is in Milestone 14.
 - No importer. A team moving from Slack starts with an empty history until the Milestone 14 importer.
