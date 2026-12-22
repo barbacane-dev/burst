@@ -190,10 +190,10 @@ asset by URL and checksum, so a compile fetches exactly the reviewed binary:
 ```yaml
 plugins:
   oidc-auth:
-    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.0-rc.13/oidc-auth.wasm
-    sha256: 82509fad0df6dc37fa582d998464861aef5cdb12d71d0cb1b38193acc812ca3f
+    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.0/oidc-auth.wasm
+    sha256: 836ab7c359ec53cd52e1912cb2cb13f0fb02f7b261b706d75d8c0899aa3ea193
   rate-limit:
-    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.0-rc.13/rate-limit.wasm
+    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.0/rate-limit.wasm
     sha256: ...
 ```
 
