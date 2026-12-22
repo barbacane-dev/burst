@@ -1,3 +1,4 @@
+use burst_core::time::rfc3339;
 use std::collections::HashMap;
 
 use sqlx::PgPool;
@@ -64,12 +65,12 @@ fn build_response(
         user_id: burst_core::id::format_user_id(row.user_id),
         thread_id: row.thread_id.map(burst_core::id::format_message_id),
         content: row.content.clone(),
-        edited_at: row.edited_at.map(|t| t.to_rfc3339()),
-        deleted_at: row.deleted_at.map(|t| t.to_rfc3339()),
+        edited_at: row.edited_at.map(rfc3339),
+        deleted_at: row.deleted_at.map(rfc3339),
         reply_count,
         reactions,
         attachments,
-        created_at: row.created_at.to_rfc3339(),
+        created_at: rfc3339(row.created_at),
     }
 }
 

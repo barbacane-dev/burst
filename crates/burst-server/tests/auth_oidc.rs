@@ -128,7 +128,7 @@ async fn a_missing_malformed_or_foreign_token_is_unauthorized(pool: PgPool) {
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 
     let mut expired = issuer.claims("oidc-dave");
-    expired["exp"] = json!(chrono::Utc::now().timestamp() - 3600);
+    expired["exp"] = json!(jiff::Timestamp::now().as_second() - 3600);
     let (status, _) = me(&app, &issuer.sign(&expired)).await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }

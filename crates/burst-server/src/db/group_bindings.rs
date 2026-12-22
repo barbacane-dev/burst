@@ -1,4 +1,3 @@
-use chrono::{DateTime, Utc};
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
@@ -9,7 +8,7 @@ pub struct GroupBindingRow {
     pub group_name: String,
     pub role: String,
     pub created_by: Uuid,
-    pub created_at: DateTime<Utc>,
+    pub created_at: jiff_sqlx::Timestamp,
 }
 
 const COLUMNS: &str = "id, channel_id, group_name, role, created_by, created_at";
@@ -22,10 +21,10 @@ pub async fn create(
     role: &str,
     created_by: Uuid,
 ) -> Result<GroupBindingRow, sqlx::Error> {
-    sqlx::query_as::<_, GroupBindingRow>(&format!(
+    sqlx::query_as::<_, GroupBindingRow>(sqlx::AssertSqlSafe(format!(
         "INSERT INTO channel_group_bindings (id, channel_id, group_name, role, created_by) \
          VALUES ($1, $2, $3, $4, $5) RETURNING {COLUMNS}"
-    ))
+    )))
     .bind(id)
     .bind(channel_id)
     .bind(group_name)
@@ -39,9 +38,9 @@ pub async fn list_for_channel(
     pool: &PgPool,
     channel_id: Uuid,
 ) -> Result<Vec<GroupBindingRow>, sqlx::Error> {
-    sqlx::query_as::<_, GroupBindingRow>(&format!(
+    sqlx::query_as::<_, GroupBindingRow>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM channel_group_bindings WHERE channel_id = $1 ORDER BY group_name"
-    ))
+    )))
     .bind(channel_id)
     .fetch_all(pool)
     .await
@@ -52,9 +51,9 @@ pub async fn find(
     channel_id: Uuid,
     id: Uuid,
 ) -> Result<Option<GroupBindingRow>, sqlx::Error> {
-    sqlx::query_as::<_, GroupBindingRow>(&format!(
+    sqlx::query_as::<_, GroupBindingRow>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM channel_group_bindings WHERE id = $1 AND channel_id = $2"
-    ))
+    )))
     .bind(id)
     .bind(channel_id)
     .fetch_optional(pool)
@@ -66,9 +65,9 @@ pub async fn find_by_group(
     channel_id: Uuid,
     group_name: &str,
 ) -> Result<Option<GroupBindingRow>, sqlx::Error> {
-    sqlx::query_as::<_, GroupBindingRow>(&format!(
+    sqlx::query_as::<_, GroupBindingRow>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM channel_group_bindings WHERE channel_id = $1 AND group_name = $2"
-    ))
+    )))
     .bind(channel_id)
     .bind(group_name)
     .fetch_optional(pool)
@@ -80,9 +79,9 @@ pub async fn update_role(
     id: Uuid,
     role: &str,
 ) -> Result<Option<GroupBindingRow>, sqlx::Error> {
-    sqlx::query_as::<_, GroupBindingRow>(&format!(
+    sqlx::query_as::<_, GroupBindingRow>(sqlx::AssertSqlSafe(format!(
         "UPDATE channel_group_bindings SET role = $2 WHERE id = $1 RETURNING {COLUMNS}"
-    ))
+    )))
     .bind(id)
     .bind(role)
     .fetch_optional(pool)
@@ -102,9 +101,9 @@ pub async fn for_groups(
     pool: &PgPool,
     groups: &[String],
 ) -> Result<Vec<GroupBindingRow>, sqlx::Error> {
-    sqlx::query_as::<_, GroupBindingRow>(&format!(
+    sqlx::query_as::<_, GroupBindingRow>(sqlx::AssertSqlSafe(format!(
         "SELECT {COLUMNS} FROM channel_group_bindings WHERE group_name = ANY($1) ORDER BY id"
-    ))
+    )))
     .bind(groups)
     .fetch_all(pool)
     .await

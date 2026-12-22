@@ -3,6 +3,7 @@ use axum::extract::{Path, State};
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
+use burst_core::time::rfc3339;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -34,7 +35,7 @@ pub fn attachment_to_response(row: &db::attachments::AttachmentRow) -> Attachmen
         file_size: row.file_size,
         content_type: row.content_type.clone(),
         metadata: row.metadata.clone(),
-        created_at: row.created_at.to_rfc3339(),
+        created_at: rfc3339(row.created_at),
     }
 }
 

@@ -1,7 +1,7 @@
 //! Custom status: a short text and an emoji a person shows beside their name,
 //! optionally until a set time.
 
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 
 /// Longest status text, in characters.
 pub const MAX_TEXT_CHARS: usize = 100;
@@ -12,7 +12,7 @@ pub const MAX_EMOJI_CHARS: usize = 16;
 pub struct CustomStatus {
     pub text: Option<String>,
     pub emoji: Option<String>,
-    pub expires_at: Option<DateTime<Utc>>,
+    pub expires_at: Option<Timestamp>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -32,8 +32,8 @@ impl CustomStatus {
     pub fn new(
         text: Option<&str>,
         emoji: Option<&str>,
-        expires_at: Option<DateTime<Utc>>,
-        now: DateTime<Utc>,
+        expires_at: Option<Timestamp>,
+        now: Timestamp,
     ) -> Result<Self, StatusError> {
         let text = text.map(str::trim).filter(|t| !t.is_empty());
         let emoji = emoji.map(str::trim).filter(|e| !e.is_empty());
@@ -58,7 +58,7 @@ impl CustomStatus {
 }
 
 /// Whether a status with this expiry is still shown at `now`.
-pub fn is_active(expires_at: Option<DateTime<Utc>>, now: DateTime<Utc>) -> bool {
+pub fn is_active(expires_at: Option<Timestamp>, now: Timestamp) -> bool {
     expires_at.is_none_or(|at| at > now)
 }
 
@@ -72,9 +72,9 @@ fn is_emoji_like(s: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::Duration;
+    use jiff::SignedDuration;
 
-    fn now() -> DateTime<Utc> {
+    fn now() -> Timestamp {
         "2026-09-24T12:00:00Z".parse().unwrap()
     }
 
@@ -139,9 +139,14 @@ mod tests {
 
     #[test]
     fn an_expiry_must_be_in_the_future() {
-        let s = CustomStatus::new(Some("x"), None, Some(now() + Duration::hours(1)), now());
+        let s = CustomStatus::new(
+            Some("x"),
+            None,
+            Some(now() + SignedDuration::from_hours(1)),
+            now(),
+        );
         assert!(s.is_ok());
-        for at in [now(), now() - Duration::seconds(1)] {
+        for at in [now(), now() - SignedDuration::from_secs(1)] {
             assert_eq!(
                 CustomStatus::new(Some("x"), None, Some(at), now()),
                 Err(StatusError::AlreadyExpired)
@@ -152,8 +157,11 @@ mod tests {
     #[test]
     fn a_status_is_shown_until_it_expires() {
         assert!(is_active(None, now()));
-        assert!(is_active(Some(now() + Duration::seconds(1)), now()));
+        assert!(is_active(Some(now() + SignedDuration::from_secs(1)), now()));
         assert!(!is_active(Some(now()), now()));
-        assert!(!is_active(Some(now() - Duration::seconds(1)), now()));
+        assert!(!is_active(
+            Some(now() - SignedDuration::from_secs(1)),
+            now()
+        ));
     }
 }

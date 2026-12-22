@@ -7,6 +7,5 @@ license.workspace = true
 [dependencies]
 serde.workspace = true
 uuid.workspace = true
-chrono.workspace = true
-chrono-tz.workspace = true
+jiff.workspace = true
 thiserror.workspace = true

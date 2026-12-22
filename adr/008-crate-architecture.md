@@ -44,7 +44,7 @@ The entry point. Wires everything together, owns nothing else:
 
 #### `burst-core` (library, zero infra deps)
 
-Pure domain logic. Depends only on fundamental crates (`serde`, `uuid`, `chrono`):
+Pure domain logic. Depends only on fundamental crates (`serde`, `uuid`, `jiff`):
 
 - Domain types: `User`, `Channel`, `Message`, `Reaction`, `Attachment`, etc.
 - Business rules: permission checks, channel membership logic, role validation.

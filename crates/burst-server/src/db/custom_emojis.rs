@@ -1,4 +1,3 @@
-use chrono::{DateTime, Utc};
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
@@ -9,7 +8,7 @@ pub struct CustomEmojiRow {
     /// The image's storage key; clients load it from `GET /api/emojis/{id}/image`.
     pub image_url: String,
     pub created_by: Uuid,
-    pub created_at: DateTime<Utc>,
+    pub created_at: jiff_sqlx::Timestamp,
 }
 
 pub async fn create(

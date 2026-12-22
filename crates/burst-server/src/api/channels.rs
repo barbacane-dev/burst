@@ -1,3 +1,4 @@
+use burst_core::time::rfc3339;
 use std::path::Path as StdPath;
 
 use axum::extract::{Path, Query, State};
@@ -133,7 +134,7 @@ pub(crate) fn member_to_response(m: &db::channels::ChannelMemberRow) -> ChannelM
     ChannelMemberResponse {
         user_id: burst_core::id::format_user_id(m.user_id),
         role: m.role.clone(),
-        joined_at: m.joined_at.to_rfc3339(),
+        joined_at: rfc3339(m.joined_at),
         binding_id: m.binding_id.map(crate::services::group_bindings::format_id),
     }
 }
@@ -164,8 +165,8 @@ fn channel_with_unread_to_response(row: &db::channels::ChannelWithUnreadRow) -> 
         is_archived: row.is_archived,
         is_readonly: row.is_readonly,
         unread_count: row.unread_count,
-        created_at: row.created_at.to_rfc3339(),
-        updated_at: row.updated_at.to_rfc3339(),
+        created_at: rfc3339(row.created_at),
+        updated_at: rfc3339(row.updated_at),
     }
 }
 
@@ -181,8 +182,8 @@ pub fn channel_to_response(row: &db::channels::ChannelRow) -> ChannelResponse {
         is_archived: row.is_archived,
         is_readonly: row.is_readonly,
         unread_count: 0,
-        created_at: row.created_at.to_rfc3339(),
-        updated_at: row.updated_at.to_rfc3339(),
+        created_at: rfc3339(row.created_at),
+        updated_at: rfc3339(row.updated_at),
     }
 }
 
@@ -227,12 +228,12 @@ pub fn build_message_response_simple(
         user_id: burst_core::id::format_user_id(row.user_id),
         thread_id: row.thread_id.map(burst_core::id::format_message_id),
         content: row.content.clone(),
-        edited_at: row.edited_at.map(|t| t.to_rfc3339()),
-        deleted_at: row.deleted_at.map(|t| t.to_rfc3339()),
+        edited_at: row.edited_at.map(rfc3339),
+        deleted_at: row.deleted_at.map(rfc3339),
         reply_count: 0,
         reactions: vec![],
         attachments,
-        created_at: row.created_at.to_rfc3339(),
+        created_at: rfc3339(row.created_at),
     }
 }
 
@@ -786,8 +787,14 @@ async fn send_message(
     let mut attachment_responses = Vec::new();
     for (file_name, file_data, file_ct) in &files {
         let att_id = burst_core::id::new_id();
-        let now = chrono::Utc::now();
-        let storage_key = format!("{}/{}/{}/{}", ch_id, now.format("%Y/%m"), att_id, file_name);
+        let now = jiff::Timestamp::now();
+        let storage_key = format!(
+            "{}/{}/{}/{}",
+            ch_id,
+            now.strftime("%Y/%m"),
+            att_id,
+            file_name
+        );
 
         state
             .storage

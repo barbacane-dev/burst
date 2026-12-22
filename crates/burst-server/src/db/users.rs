@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use jiff_sqlx::ToSqlx;
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
@@ -14,17 +14,17 @@ pub struct UserRow {
     pub status: String,
     pub status_text: Option<String>,
     pub status_emoji: Option<String>,
-    pub status_expires_at: Option<DateTime<Utc>>,
-    pub dnd_until: Option<DateTime<Utc>>,
-    pub dnd_start: Option<chrono::NaiveTime>,
-    pub dnd_end: Option<chrono::NaiveTime>,
+    pub status_expires_at: Option<jiff_sqlx::Timestamp>,
+    pub dnd_until: Option<jiff_sqlx::Timestamp>,
+    pub dnd_start: Option<jiff_sqlx::Time>,
+    pub dnd_end: Option<jiff_sqlx::Time>,
     pub dnd_days: Option<i16>,
     pub dnd_time_zone: Option<String>,
     pub password_hash: Option<String>,
     pub is_bot: bool,
-    pub deactivated_at: Option<DateTime<Utc>>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub deactivated_at: Option<jiff_sqlx::Timestamp>,
+    pub created_at: jiff_sqlx::Timestamp,
+    pub updated_at: jiff_sqlx::Timestamp,
 }
 
 pub async fn find_by_id(pool: &PgPool, id: Uuid) -> Result<Option<UserRow>, sqlx::Error> {
@@ -401,7 +401,7 @@ pub async fn set_status(
     .bind(id)
     .bind(status.and_then(|s| s.text.as_deref()))
     .bind(status.and_then(|s| s.emoji.as_deref()))
-    .bind(status.and_then(|s| s.expires_at))
+    .bind(status.and_then(|s| s.expires_at).map(ToSqlx::to_sqlx))
     .fetch_optional(pool)
     .await
 }
@@ -411,7 +411,7 @@ impl UserRow {
     /// parses (an unknown time zone) is treated as none.
     pub fn do_not_disturb(&self) -> burst_core::dnd::DoNotDisturb {
         burst_core::dnd::DoNotDisturb {
-            snooze_until: self.dnd_until,
+            snooze_until: self.dnd_until.map(Into::into),
             schedule: schedule_of(
                 self.dnd_start,
                 self.dnd_end,
@@ -423,16 +423,16 @@ impl UserRow {
 }
 
 fn schedule_of(
-    start: Option<chrono::NaiveTime>,
-    end: Option<chrono::NaiveTime>,
+    start: Option<jiff_sqlx::Time>,
+    end: Option<jiff_sqlx::Time>,
     days: Option<i16>,
     time_zone: Option<&str>,
 ) -> Option<burst_core::dnd::Schedule> {
     Some(burst_core::dnd::Schedule {
-        start: start?,
-        end: end?,
+        start: start?.into(),
+        end: end?.into(),
         days: u8::try_from(days?).ok()?,
-        time_zone: time_zone?.parse().ok()?,
+        time_zone: burst_core::dnd::time_zone(time_zone?)?,
     })
 }
 
@@ -453,11 +453,11 @@ pub async fn set_do_not_disturb(
          updated_at",
     )
     .bind(id)
-    .bind(dnd.snooze_until)
-    .bind(schedule.map(|s| s.start))
-    .bind(schedule.map(|s| s.end))
+    .bind(dnd.snooze_until.map(ToSqlx::to_sqlx))
+    .bind(schedule.map(|s| s.start.to_sqlx()))
+    .bind(schedule.map(|s| s.end.to_sqlx()))
     .bind(schedule.map(|s| i16::from(s.days)))
-    .bind(schedule.map(|s| s.time_zone.name()))
+    .bind(schedule.map(|s| s.time_zone_name()))
     .fetch_optional(pool)
     .await
 }
@@ -478,7 +478,7 @@ pub async fn do_not_disturb_of(
         .into_iter()
         .map(|r| {
             let dnd = burst_core::dnd::DoNotDisturb {
-                snooze_until: r.dnd_until,
+                snooze_until: r.dnd_until.map(Into::into),
                 schedule: schedule_of(
                     r.dnd_start,
                     r.dnd_end,
@@ -494,9 +494,9 @@ pub async fn do_not_disturb_of(
 #[derive(FromRow)]
 struct DndRow {
     id: Uuid,
-    dnd_until: Option<DateTime<Utc>>,
-    dnd_start: Option<chrono::NaiveTime>,
-    dnd_end: Option<chrono::NaiveTime>,
+    dnd_until: Option<jiff_sqlx::Timestamp>,
+    dnd_start: Option<jiff_sqlx::Time>,
+    dnd_end: Option<jiff_sqlx::Time>,
     dnd_days: Option<i16>,
     dnd_time_zone: Option<String>,
 }

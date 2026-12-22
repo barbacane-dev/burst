@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -14,8 +14,10 @@ pub struct Channel {
     pub created_by: Uuid,
     pub is_archived: bool,
     pub is_readonly: bool,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    #[serde(with = "crate::time::utc")]
+    pub created_at: Timestamp,
+    #[serde(with = "crate::time::utc")]
+    pub updated_at: Timestamp,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

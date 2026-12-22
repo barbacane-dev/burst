@@ -1,4 +1,3 @@
-use chrono::{DateTime, Utc};
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
@@ -13,8 +12,8 @@ pub struct ChannelRow {
     pub created_by: Uuid,
     pub is_archived: bool,
     pub is_readonly: bool,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: jiff_sqlx::Timestamp,
+    pub updated_at: jiff_sqlx::Timestamp,
 }
 
 /// Like `ChannelRow` but also carries the unread message count for the requesting user.
@@ -29,8 +28,8 @@ pub struct ChannelWithUnreadRow {
     pub created_by: Uuid,
     pub is_archived: bool,
     pub is_readonly: bool,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: jiff_sqlx::Timestamp,
+    pub updated_at: jiff_sqlx::Timestamp,
     pub unread_count: i64,
 }
 
@@ -40,7 +39,7 @@ pub struct ChannelMemberRow {
     pub user_id: Uuid,
     pub role: String,
     pub notify: String,
-    pub joined_at: DateTime<Utc>,
+    pub joined_at: jiff_sqlx::Timestamp,
     /// The group binding that granted this membership; `None` when it was
     /// added by hand.
     pub binding_id: Option<Uuid>,

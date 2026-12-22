@@ -1,4 +1,3 @@
-use chrono::{DateTime, Utc};
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
@@ -13,7 +12,7 @@ pub struct WebhookRow {
     pub token: String,
     pub created_by: Uuid,
     pub is_active: bool,
-    pub created_at: DateTime<Utc>,
+    pub created_at: jiff_sqlx::Timestamp,
 }
 
 pub struct CreateWebhook<'a> {
