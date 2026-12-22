@@ -4,6 +4,41 @@ All notable changes to Burst are documented in this file. From 0.2.0 on, each
 release's section is written by release-please from the conventional commits
 it contains; earlier sections follow [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.3.0](https://github.com/barbacane-dev/burst/compare/v0.2.0...v0.3.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **auth:** `oidc` is the default auth mode, as ADR-014 specifies. A deployment behind Barbacane must set BURST_AUTH_MODE=trusted-headers (or auth.mode); without it Burst refuses to start and says so. The Helm chart, both compose files, the dev config and the CI smoke config set it.
+* **license:** Burst is distributed under the Apache License 2.0 instead of the GNU AGPLv3. The commercial license no longer applies.
+
+### Features
+
+* **api:** admin reads and member management for declarative clients ([#48](https://github.com/barbacane-dev/burst/issues/48)) ([9379b49](https://github.com/barbacane-dev/burst/commit/9379b49f2c914ea5106f4a72d824f9f3b9c2fa70))
+* **auth:** API keys for bots, checked by Burst in either mode ([#50](https://github.com/barbacane-dev/burst/issues/50)) ([3408443](https://github.com/barbacane-dev/burst/commit/34084437a1a09ae1817ecb7aca9e1a6e411b68fa))
+* **auth:** verify OIDC bearer tokens in Burst for the standalone tier ([#41](https://github.com/barbacane-dev/burst/issues/41)) ([f388a0c](https://github.com/barbacane-dev/burst/commit/f388a0c6bfaf9418dfa77193ab7681173b921f20))
+* **channels:** group bindings, and the admin UI for keys and bound memberships ([#51](https://github.com/barbacane-dev/burst/issues/51)) ([27d66ff](https://github.com/barbacane-dev/burst/commit/27d66ffbe728ebce720f64c81726b8b64be2005e))
+* **spec:** mark manageable resources with x-burst-resource ([#49](https://github.com/barbacane-dev/burst/issues/49)) ([64954f7](https://github.com/barbacane-dev/burst/commit/64954f7b2ddb18089d5de4deea29c9bfda3e37e9))
+* **web:** serve the web client and /env.js from the binary ([#42](https://github.com/barbacane-dev/burst/issues/42)) ([fdbb303](https://github.com/barbacane-dev/burst/commit/fdbb3036ed1af1fd6a764c7ff8fc791fecd486a7))
+
+
+### Bug Fixes
+
+* **api:** describe every spec property and lint for it; lowercase bot usernames ([#58](https://github.com/barbacane-dev/burst/issues/58)) ([33e8693](https://github.com/barbacane-dev/burst/commit/33e8693d55d813dd32701b9b2c4816e7b3083509))
+* **deps:** clear the advisory backlog so audit gates merges again ([#44](https://github.com/barbacane-dev/burst/issues/44)) ([9674fe2](https://github.com/barbacane-dev/burst/commit/9674fe276ee420fa2c910c378aad36af9e76f1ee))
+* **deps:** update the TLS and URL crates past their advisories ([9df689a](https://github.com/barbacane-dev/burst/commit/9df689ae09b5416f27c67aa9296c1809e526114c))
+* **ui:** show dnd indicator in member list ([7f4eaaa](https://github.com/barbacane-dev/burst/commit/7f4eaaab633a50caf48589697002d57498d54997))
+
+
+### Dependencies
+
+* move to Barbacane 1.0.0 ([#61](https://github.com/barbacane-dev/burst/issues/61)) ([5b255dc](https://github.com/barbacane-dev/burst/commit/5b255dcb97c6da360e9929ee32ffdf85d79c9438))
+
+
+### Miscellaneous Chores
+
+* **license:** relicense Burst under Apache-2.0 ([2e250f9](https://github.com/barbacane-dev/burst/commit/2e250f9717cd7336ceabf951376bbbe10c5977b1))
+
 ## [0.2.0](https://github.com/barbacane-dev/burst/compare/v0.1.1...v0.2.0) (2026-09-29)
 
 
