@@ -25,7 +25,7 @@ fn load_spec_schemas() -> HashMap<String, SpecSchema> {
     )
     .expect("failed to read burst-api.yaml");
 
-    let doc: Value = serde_yaml::from_str(&yaml).expect("failed to parse spec");
+    let doc: Value = serde_saphyr::from_str(&yaml).expect("failed to parse spec");
 
     let schemas = doc["components"]["schemas"]
         .as_object()
@@ -287,7 +287,7 @@ fn search_result_response_matches_spec() {
 fn the_reported_api_version_is_the_specs() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../specs/burst-api.yaml");
     let yaml = std::fs::read_to_string(&path).expect("failed to read spec");
-    let doc: Value = serde_yaml::from_str(&yaml).expect("failed to parse spec");
+    let doc: Value = serde_saphyr::from_str(&yaml).expect("failed to parse spec");
     assert_eq!(
         doc["info"]["version"].as_str(),
         Some(burst_server::api::version::API_VERSION),
@@ -306,7 +306,7 @@ fn every_manageable_resource_has_a_complete_set_of_operations() {
 
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../specs/burst-api.yaml");
     let yaml = std::fs::read_to_string(&path).expect("failed to read spec");
-    let doc: Value = serde_yaml::from_str(&yaml).expect("failed to parse spec");
+    let doc: Value = serde_saphyr::from_str(&yaml).expect("failed to parse spec");
 
     let methods: HashMap<&str, &[&str]> = HashMap::from([
         ("create", &["post"][..]),
