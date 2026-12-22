@@ -361,7 +361,8 @@ Workspaces managed with OpenTofu or Terraform: channels, memberships, group bind
 - [x] `GET /api/version` with the server and API versions; the release workflow attaches the spec as `burst-api-<version>.yaml`
 - [x] Group bindings (channel, group, role): applied at sign-in and at each profile sync, and to users whose last known groups match when a binding is created or changed; the memberships they grant are recorded as such and removed with the group or the binding, while memberships added by hand are never touched (ADR-006, ADR-007)
 - [x] Members panel shows the memberships a binding granted and does not offer to remove them (ADR-013)
-- [ ] OpenTofu provider `barbacane-dev/burst`: client from oapi-codegen, resource descriptors generated from the spec, `burst_channel`, `burst_channel_member`, `burst_channel_group_binding`, `burst_webhook`, `burst_bot`, `burst_custom_emoji`, `burst_user_role`, import by ID, acceptance tests against Burst with the mock OIDC server, signed releases to the OpenTofu and Terraform registries
+- [x] OpenTofu provider in [barbacane-dev/terraform-provider-burst](https://github.com/barbacane-dev/terraform-provider-burst): typed client from oapi-codegen, resource descriptors generated from the spec, `burst_channel`, `burst_channel_member`, `burst_channel_group_binding`, `burst_webhook`, `burst_bot`, `burst_api_key`, `burst_custom_emoji`, `burst_user_role`, data sources `burst_channel` and `burst_user`, import by ID, acceptance tests with OpenTofu and Terraform against Burst with the mock OIDC server
+- [ ] Signed provider releases on the OpenTofu and Terraform registries as `barbacane-dev/burst`, generated from the spec of a Burst release
 
 ### Desktop app
 
