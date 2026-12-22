@@ -1,7 +1,2 @@
 [advisories]
-ignore = [
-    # Unmaintained, not vulnerable, and without a maintained release to move
-    # to. Replacing them is #43.
-    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained; replacement tracked in #43" },
-    { id = "RUSTSEC-2026-0555", reason = "chrono-tz is unmaintained; replacement tracked in #43" },
-]
+ignore = []

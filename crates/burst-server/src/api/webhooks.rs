@@ -2,6 +2,7 @@ use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use burst_core::time::rfc3339;
 use rand::RngExt;
 use serde::{Deserialize, Serialize};
 
@@ -66,7 +67,7 @@ fn webhook_to_response(row: &db::webhooks::WebhookRow) -> WebhookResponse {
         url: row.url.clone(),
         is_active: row.is_active,
         created_by: burst_core::id::format_user_id(row.created_by),
-        created_at: row.created_at.to_rfc3339(),
+        created_at: rfc3339(row.created_at),
     }
 }
 

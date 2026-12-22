@@ -1,4 +1,3 @@
-use chrono::{DateTime, Utc};
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
@@ -7,7 +6,7 @@ pub struct PinnedMessageRow {
     pub channel_id: Uuid,
     pub message_id: Uuid,
     pub pinned_by: Uuid,
-    pub pinned_at: DateTime<Utc>,
+    pub pinned_at: jiff_sqlx::Timestamp,
 }
 
 /// Pins a message. Returns `true` if newly pinned, `false` if already pinned.

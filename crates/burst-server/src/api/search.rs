@@ -1,6 +1,7 @@
 use axum::extract::{Query, State};
 use axum::routing::get;
 use axum::{Json, Router};
+use burst_core::time::rfc3339;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -121,7 +122,7 @@ async fn search_messages(
             thread_id: r.thread_id.map(burst_core::id::format_message_id),
             content: r.content.clone(),
             headline: r.headline.clone(),
-            created_at: r.created_at.to_rfc3339(),
+            created_at: rfc3339(r.created_at),
             matched_file: r.matched_file.clone(),
         })
         .collect();
@@ -135,10 +136,9 @@ async fn search_messages(
     Ok(Json(PaginatedResponse { items, cursor }))
 }
 
-fn instant(value: &str, name: &str) -> Result<chrono::DateTime<chrono::Utc>, ApiError> {
-    chrono::DateTime::parse_from_rfc3339(value)
-        .map(|t| t.with_timezone(&chrono::Utc))
-        .map_err(|_| ApiError::BadRequest(format!("'{name}' must be an RFC 3339 timestamp")))
+fn instant(value: &str, name: &str) -> Result<jiff::Timestamp, ApiError> {
+    burst_core::time::parse_rfc3339(value)
+        .ok_or_else(|| ApiError::BadRequest(format!("'{name}' must be an RFC 3339 timestamp")))
 }
 
 /// The next page starts after this relevance and id. Opaque to clients; the

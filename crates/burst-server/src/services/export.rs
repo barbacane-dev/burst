@@ -18,7 +18,7 @@ use std::collections::HashMap;
 use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 
-use chrono::{DateTime, Utc};
+use jiff::{SignedDuration, Timestamp};
 use serde::Serialize;
 use tokio::runtime::Handle;
 use uuid::Uuid;
@@ -37,7 +37,7 @@ pub const FORMAT: &str = "burst-export/1";
 /// Messages read from the database at a time.
 const PAGE: i64 = 500;
 /// A running export not touched for this long is treated as dead.
-pub const STALL_AFTER: chrono::Duration = chrono::Duration::minutes(10);
+pub const STALL_AFTER: SignedDuration = SignedDuration::from_mins(10);
 
 pub fn storage_key(id: Uuid) -> String {
     format!("exports/{id}.zip")
@@ -116,7 +116,8 @@ struct Manifest {
     #[serde(skip_serializing_if = "Option::is_none")]
     channel_id: Option<String>,
     requested_by: String,
-    created_at: DateTime<Utc>,
+    #[serde(with = "burst_core::time::utc")]
+    created_at: Timestamp,
     channels: usize,
     messages: u64,
     files: u64,
@@ -135,8 +136,10 @@ struct UserEntry {
     role: String,
     is_bot: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    deactivated_at: Option<DateTime<Utc>>,
-    created_at: DateTime<Utc>,
+    #[serde(with = "burst_core::time::utc::option")]
+    deactivated_at: Option<Timestamp>,
+    #[serde(with = "burst_core::time::utc")]
+    created_at: Timestamp,
 }
 
 #[derive(Serialize)]
@@ -152,7 +155,8 @@ struct ChannelEntry {
     description: Option<String>,
     created_by: String,
     is_archived: bool,
-    created_at: DateTime<Utc>,
+    #[serde(with = "burst_core::time::utc")]
+    created_at: Timestamp,
     members: Vec<MemberEntry>,
 }
 
@@ -161,7 +165,8 @@ struct ChannelEntry {
 struct MemberEntry {
     user_id: String,
     role: String,
-    joined_at: DateTime<Utc>,
+    #[serde(with = "burst_core::time::utc")]
+    joined_at: Timestamp,
 }
 
 #[derive(Serialize)]
@@ -172,9 +177,11 @@ struct MessageEntry {
     #[serde(skip_serializing_if = "Option::is_none")]
     thread_id: Option<String>,
     content: String,
-    created_at: DateTime<Utc>,
+    #[serde(with = "burst_core::time::utc")]
+    created_at: Timestamp,
     #[serde(skip_serializing_if = "Option::is_none")]
-    edited_at: Option<DateTime<Utc>>,
+    #[serde(with = "burst_core::time::utc::option")]
+    edited_at: Option<Timestamp>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     attachments: Vec<AttachmentEntry>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -222,8 +229,8 @@ fn build(
             email: u.email,
             role: u.role,
             is_bot: u.is_bot,
-            deactivated_at: u.deactivated_at,
-            created_at: u.created_at,
+            deactivated_at: u.deactivated_at.map(Into::into),
+            created_at: u.created_at.into(),
         })
         .collect();
     zip.start_file("users.json", json)?;
@@ -247,13 +254,13 @@ fn build(
                 description: channel.description.clone(),
                 created_by: format_user_id(channel.created_by),
                 is_archived: channel.is_archived,
-                created_at: channel.created_at,
+                created_at: channel.created_at.into(),
                 members: members
                     .into_iter()
                     .map(|m| MemberEntry {
                         user_id: format_user_id(m.user_id),
                         role: m.role,
-                        joined_at: m.joined_at,
+                        joined_at: m.joined_at.into(),
                     })
                     .collect(),
             },
@@ -314,8 +321,8 @@ fn build(
                     user_id: format_user_id(m.user_id),
                     thread_id: m.thread_id.map(format_message_id),
                     content: m.content,
-                    created_at: m.created_at,
-                    edited_at: m.edited_at,
+                    created_at: m.created_at.into(),
+                    edited_at: m.edited_at.map(Into::into),
                     attachments: attachment_entries,
                     reactions: reaction_entries(reactions.remove(&m.id).unwrap_or_default()),
                 };
@@ -342,7 +349,7 @@ fn build(
             scope: export.scope.clone(),
             channel_id: export.channel_id.map(format_channel_id),
             requested_by: format_user_id(export.requested_by),
-            created_at: Utc::now(),
+            created_at: Timestamp::now(),
             channels: channels.len(),
             messages,
             files,
@@ -423,7 +430,7 @@ mod tests {
             message_id: Uuid::nil(),
             user_id: Uuid::from_u128(user),
             emoji: emoji.into(),
-            created_at: Utc::now(),
+            created_at: Timestamp::now().into(),
         };
         let entries = reaction_entries(vec![row(1, "👍"), row(2, "🎉"), row(3, "👍")]);
         assert_eq!(entries.len(), 2);

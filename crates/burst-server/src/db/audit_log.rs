@@ -1,4 +1,3 @@
-use chrono::{DateTime, Utc};
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
@@ -10,7 +9,7 @@ pub struct AuditLogRow {
     pub target_type: String,
     pub target_id: Uuid,
     pub metadata: Option<serde_json::Value>,
-    pub created_at: DateTime<Utc>,
+    pub created_at: jiff_sqlx::Timestamp,
     pub api_key_id: Option<Uuid>,
 }
 

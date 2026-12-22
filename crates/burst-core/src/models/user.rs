@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -15,9 +15,12 @@ pub struct User {
     pub status: UserStatus,
     pub status_text: Option<String>,
     pub is_bot: bool,
-    pub deactivated_at: Option<DateTime<Utc>>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    #[serde(default, with = "crate::time::utc::option")]
+    pub deactivated_at: Option<Timestamp>,
+    #[serde(with = "crate::time::utc")]
+    pub created_at: Timestamp,
+    #[serde(with = "crate::time::utc")]
+    pub updated_at: Timestamp,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

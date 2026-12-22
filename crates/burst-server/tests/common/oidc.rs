@@ -53,7 +53,7 @@ impl TestIssuer {
             "iss": self.url,
             "sub": sub,
             "aud": AUDIENCE,
-            "exp": chrono::Utc::now().timestamp() + 300,
+            "exp": jiff::Timestamp::now().as_second() + 300,
         })
     }
 

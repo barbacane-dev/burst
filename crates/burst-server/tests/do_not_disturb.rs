@@ -3,8 +3,9 @@
 mod common;
 
 use axum::http::StatusCode;
+use burst_core::time::rfc3339;
 use burst_server::{db, ws::ServerEvent};
-use chrono::{Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
@@ -72,15 +73,15 @@ impl Setup {
 }
 
 fn in_minutes(minutes: i64) -> String {
-    (Utc::now() + Duration::minutes(minutes)).to_rfc3339()
+    rfc3339(Timestamp::now() + SignedDuration::from_mins(minutes))
 }
 
 /// Quiet hours around the current time, in UTC, every day.
 fn schedule_around_now() -> Value {
-    let now = Utc::now();
+    let now = Timestamp::now();
     json!({
-        "start": (now - Duration::hours(1)).format("%H:%M").to_string(),
-        "end": (now + Duration::hours(1)).format("%H:%M").to_string(),
+        "start": (now - SignedDuration::from_hours(1)).strftime("%H:%M").to_string(),
+        "end": (now + SignedDuration::from_hours(1)).strftime("%H:%M").to_string(),
         "days": ALL_DAYS,
         "timeZone": "UTC",
     })
@@ -88,10 +89,10 @@ fn schedule_around_now() -> Value {
 
 /// Quiet hours that exclude the current time, every day.
 fn schedule_away_from_now() -> Value {
-    let now = Utc::now();
+    let now = Timestamp::now();
     json!({
-        "start": (now + Duration::hours(2)).format("%H:%M").to_string(),
-        "end": (now + Duration::hours(3)).format("%H:%M").to_string(),
+        "start": (now + SignedDuration::from_hours(2)).strftime("%H:%M").to_string(),
+        "end": (now + SignedDuration::from_hours(3)).strftime("%H:%M").to_string(),
         "days": ALL_DAYS,
         "timeZone": "UTC",
     })
@@ -191,10 +192,10 @@ async fn settings_round_trip_and_report_the_quiet_period(pool: sqlx::PgPool) {
         read["schedule"],
         json!({ "start": "22:00", "end": "07:00", "days": ["mon", "fri"], "timeZone": "Europe/Paris" })
     );
-    let snooze: chrono::DateTime<Utc> = read["snoozeUntil"].as_str().unwrap().parse().unwrap();
+    let snooze: Timestamp = read["snoozeUntil"].as_str().unwrap().parse().unwrap();
     assert_eq!(
-        snooze.timestamp(),
-        until.parse::<chrono::DateTime<Utc>>().unwrap().timestamp()
+        snooze.as_second(),
+        until.parse::<Timestamp>().unwrap().as_second()
     );
     assert!(read["quietUntil"].is_string(), "snoozed now: {read}");
 }

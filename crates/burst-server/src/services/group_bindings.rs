@@ -203,7 +203,7 @@ mod tests {
             group_name: format!("g{id}"),
             role: role.into(),
             created_by: Uuid::nil(),
-            created_at: chrono::Utc::now(),
+            created_at: jiff::Timestamp::now().into(),
         }
     }
 

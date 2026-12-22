@@ -1,4 +1,3 @@
-use chrono::{DateTime, Utc};
 use sqlx::{FromRow, PgPool};
 use uuid::Uuid;
 
@@ -11,7 +10,7 @@ pub struct AttachmentRow {
     pub content_type: String,
     pub storage_key: String,
     pub metadata: serde_json::Value,
-    pub created_at: DateTime<Utc>,
+    pub created_at: jiff_sqlx::Timestamp,
 }
 
 pub struct CreateAttachment {
