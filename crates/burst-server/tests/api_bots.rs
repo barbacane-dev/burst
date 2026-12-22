@@ -153,3 +153,22 @@ async fn duplicate_username_returns_conflict(pool: sqlx::PgPool) {
 
     assert_eq!(status, StatusCode::CONFLICT);
 }
+
+/// The spec's pattern for CreateBotRequest.username, which the gateway also
+/// applies: a username that breaks it is refused, not rewritten.
+#[sqlx::test(migrations = "../../migrations")]
+async fn username_outside_the_pattern_is_refused(pool: sqlx::PgPool) {
+    let _admin = seed_user_with_role(&pool, "admin", "admin").await;
+    let app = TestApp::new(pool.clone());
+
+    for username in ["CI-Bot", " ci-bot", "ci.bot"] {
+        let (status, body) = app
+            .post(
+                "/api/admin/bots",
+                "admin@test.example",
+                serde_json::json!({ "username": username, "displayName": "CI Bot" }),
+            )
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{username:?}: {body}");
+    }
+}

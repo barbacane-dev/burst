@@ -652,12 +652,15 @@ export function BotsTab() {
           )}
           <div className="flex flex-col gap-3">
             <Input
+              id="new-bot-username"
               label="Username"
               value={form.username}
-              onChange={(e) => setForm({ ...form, username: e.target.value })}
+              // Usernames are lowercase: the API refuses capitals.
+              onChange={(e) => setForm({ ...form, username: e.target.value.toLowerCase() })}
               placeholder="ci-bot"
             />
             <Input
+              id="new-bot-display-name"
               label="Display Name"
               value={form.displayName}
               onChange={(e) => setForm({ ...form, displayName: e.target.value })}
