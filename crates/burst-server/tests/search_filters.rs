@@ -348,7 +348,7 @@ async fn an_issued_cursor_satisfies_the_pattern_the_spec_declares(pool: sqlx::Pg
     let (_, body) = s.search("alice", "q=match&limit=1").await;
     let cursor = body["cursor"].as_str().expect("a cursor for the next page");
 
-    let spec: serde_yaml::Value = serde_yaml::from_str(
+    let spec: Value = serde_saphyr::from_str(
         &std::fs::read_to_string(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/../../specs/burst-api.yaml"
@@ -357,7 +357,7 @@ async fn an_issued_cursor_satisfies_the_pattern_the_spec_declares(pool: sqlx::Pg
     )
     .unwrap();
     let pattern = spec["paths"]["/api/search/messages"]["get"]["parameters"]
-        .as_sequence()
+        .as_array()
         .unwrap()
         .iter()
         .find(|p| p["name"] == "cursor")
