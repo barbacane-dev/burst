@@ -79,11 +79,13 @@ services:
   # Public gateway — handles API + WebSocket traffic with full middleware stack
   # Plugins: oidc-auth, acl, rate-limit, http-upstream, ws-upstream
   barbacane:
-    image: ghcr.io/barbacane-dev/barbacane-standalone:0.12.2
+    image: ghcr.io/barbacane-dev/barbacane-standalone:1.0.0
     expose:
       - "8080"
     volumes:
       - ../burst-api.bca:/config/burst-api.bca:ro
+    # BARBACANE_TRUSTED_PUBKEY, the key `make gateway-compile` signs with.
+    env_file: ../.barbacane/gateway.env
     environment:
       BURST_UPSTREAM_URL: http://burst:3000
       BURST_UPSTREAM_WS_URL: ws://burst:3000
@@ -118,11 +120,12 @@ services:
   # S3 storage sidecar — internal only, minimal attack surface
   # Plugins: s3, apikey-auth
   barbacane-s3:
-    image: ghcr.io/barbacane-dev/barbacane-standalone:0.12.2
+    image: ghcr.io/barbacane-dev/barbacane-standalone:1.0.0
     expose:
       - "8081"
     volumes:
       - ../burst-s3.bca:/config/burst-s3.bca:ro
+    env_file: ../.barbacane/gateway.env
     environment:
       BURST_S3_REGION: us-east-1
       BURST_S3_BUCKET: burst-files

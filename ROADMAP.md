@@ -320,6 +320,7 @@ Named in the feature set and carried by no earlier milestone. Promoted into v1.0
 
 ### Release
 
+- [x] Bump Barbacane 0.12.2 → 1.0.0. `barbacane serve` loads only signed artifacts: `make gateway-compile` signs with a key generated per checkout and writes its public key for the compose gateways and CI, and the gateway and all-in-one images sign with a key generated per build and pin it in their entrypoint. Both specs compile unchanged
 - [ ] Footprint comparison published: resident memory, process count, installed packages and cold start for standalone Burst against a Zulip install at the same daily active user count, on the same hardware ([ADR-016](adr/016-competitive-position-reassessment.md)). The deliverable is the measurement, whatever it shows
 - [ ] README rewritten around the standalone quick start and the two-tier model; positioning against user caps and SSO gating in the alternatives, and against the footprint of the fully open alternative
 - [ ] Release workflow publishes the standalone image alongside the gateway-tier images

@@ -21,7 +21,7 @@ else
   PROC_STOP  := true
 endif
 
-BARBACANE_VERSION ?= 0.12.2
+BARBACANE_VERSION ?= 1.0.0
 # Downloaded from the release by default. Point it at a local build to run
 # ahead of a release, which works while the change stays out of the plugins
 # and the artifact format:
@@ -134,19 +134,31 @@ $(BARBACANE_BIN):
 	@chmod +x $(BARBACANE_BIN)
 	@echo "Installed $(BARBACANE_BIN)"
 
-gateway-compile: $(BARBACANE_BIN) ## Compile the Burst OpenAPI spec into Barbacane artifacts
-	$(BARBACANE_BIN) compile \
+# `barbacane serve` loads only artifacts signed by the key it pins. The
+# artifacts are signed with this key, generated on first use, and its public
+# key goes to $(GATEWAY_ENV), which the compose gateways and CI read.
+BARBACANE_SIGNING_KEY ?= .barbacane/signing.pk8
+GATEWAY_ENV           := .barbacane/gateway.env
+
+$(BARBACANE_SIGNING_KEY): | $(BARBACANE_BIN)
+	@mkdir -p $(dir $@)
+	$(BARBACANE_BIN) key generate --out $@ > /dev/null
+
+gateway-compile: $(BARBACANE_BIN) $(BARBACANE_SIGNING_KEY) ## Compile and sign the Burst specs into Barbacane artifacts
+	BARBACANE_SIGNING_KEY=$(BARBACANE_SIGNING_KEY) $(BARBACANE_BIN) compile \
 		--spec specs/burst-api.yaml \
 		--manifest barbacane.yaml \
 		--output $(BURST_BCA) \
 		--allow-plaintext
 	@echo "Compiled $(BURST_BCA)"
-	$(BARBACANE_BIN) compile \
+	BARBACANE_SIGNING_KEY=$(BARBACANE_SIGNING_KEY) $(BARBACANE_BIN) compile \
 		--spec specs/burst-s3.yaml \
 		--manifest barbacane-s3.yaml \
 		--output burst-s3.bca \
 		--allow-plaintext
 	@echo "Compiled burst-s3.bca"
+	@echo "BARBACANE_TRUSTED_PUBKEY=$$($(BARBACANE_BIN) key public --key $(BARBACANE_SIGNING_KEY))" > $(GATEWAY_ENV)
+	@echo "Wrote the public key to $(GATEWAY_ENV)"
 
 gateway: $(BARBACANE_BIN) .env ## Run the Barbacane gateway, recompiling on spec changes
 	@$(LOAD_ENV) BARBACANE_ALLOW_INTERNAL_EGRESS=true $(BARBACANE_BIN) dev \
