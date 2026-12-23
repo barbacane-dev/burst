@@ -1,6 +1,6 @@
 # ADR-014: Gateway-Optional Deployment
 
-**Status:** Accepted
+**Status:** Accepted, superseded in part by [ADR-018](018-all-in-one-default-install.md) (2026-12-23): the standalone tier is withdrawn. The authentication mode, the trusted-proxies requirement and Burst's OIDC validation remain.
 **Date:** 2026-09-15
 
 ## Context

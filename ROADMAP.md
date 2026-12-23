@@ -4,22 +4,24 @@ Prioritised development roadmap for Burst.
 
 ## What ships as v1.0?
 
-v1.0 is the public release. It covers Milestones 1–9 (the messaging core, integration surface and SSO) plus Milestones 10–13: a standalone deployment tier that runs as one binary with PostgreSQL, local accounts, the remainder of the [ADR-002](adr/002-core-feature-set.md) feature set, and the public release itself. Milestones 1–9 are complete.
+v1.0 is the public release. It covers Milestones 1–9 (the messaging core, integration surface and SSO) plus Milestones 10–13: an all-in-one install of one container and PostgreSQL, local accounts, the remainder of the [ADR-002](adr/002-core-feature-set.md) feature set, and the public release itself. Milestones 1–9 are complete.
 
 **v1.0 is not a feature-complete product.** It is the smallest version that proves the core hypothesis: a focused, fully open-source messaging tool with no feature gating and no user cap beats the alternatives for teams that need reliability and operational simplicity over breadth.
 
 **v1.0 success looks like:** at least three external teams self-hosting Burst as their primary internal messaging tool within 6 months of public release, with no blocking issues caused by missing core features.
 
-**Deployment tiers at v1.0 ([ADR-014](adr/014-gateway-optional-deployment.md)):**
-- **Standalone:** `burst` + PostgreSQL. Local accounts and/or an external OIDC provider. Single-node rate limiting. Bots authenticate with API keys Burst issues.
-- **Gateway (recommended for production):** Barbacane in front of Burst. Zero-trust boundary, multi-node rate limiting, native WAF, gateway observability, bot accounts via `apikey-auth`.
+**Deployments at v1.0 ([ADR-018](adr/018-all-in-one-default-install.md)):**
+- **All-in-one (default):** one container running Barbacane and Burst, plus PostgreSQL. Local accounts and/or an external OIDC provider.
+- **Multi-service compose and the Helm chart:** the gateway, Burst and the web client as separate services, for several nodes.
+
+Every deployment has Barbacane in front of Burst, owning rate limits, body limits, security headers, CORS and the WAF. Burst run without the gateway (`auth.mode = "oidc"`) is for development and trusted networks.
 
 **Known gaps at v1.0:**
 - No LDAP auth. Teams with LDAP-only directories use an OIDC bridge (e.g., Keycloak in front of LDAP). LDAP is planned for M14.
 - No mobile push notifications. Browser notifications work only while a tab is open. Web push from an installable app is the first Milestone 14 item.
 - No link unfurling. Links are rendered as plain clickable text in v1.
-- Behind the gateway, bots have no working credential: `oidc-auth` refuses the API keys Burst issues, and the gateway configures no other bot credential. Keys authenticate only when Burst is reached directly, until the gateway items of Milestone 14's machine credentials ship.
-- Local accounts and an external IdP cannot both be active behind the gateway until the gateway supports two issuers on one route ([ADR-015](adr/015-local-accounts.md), [barbacane#497](https://github.com/barbacane-dev/barbacane/issues/497)).
+- Bots have no working credential: `oidc-auth` refuses the API keys Burst issues, and the gateway configures no other bot credential. Keys authenticate only against Burst run without the gateway, until the gateway items of Milestone 14's machine credentials ship.
+- Local accounts and an external IdP cannot both be active until the gateway supports two issuers on one route ([ADR-015](adr/015-local-accounts.md), [barbacane#497](https://github.com/barbacane-dev/barbacane/issues/497)).
 - No desktop client. The web app is the only client, so notifications stop when the tab is closed. A Tauri shell is in Milestone 14.
 - No importer. A team moving from Slack starts with an empty history until the Milestone 14 importer.
 
@@ -242,33 +244,39 @@ Bring the repository current and close the identity-header trust gap. No product
 - [x] `[auth] mode` + `trusted_proxies` — refuse `X-Auth-*` headers from unlisted peers; refuse to start in `trusted-headers` mode without a list (ADR-014)
 - [x] Fix role re-sync overwriting `PATCH /api/admin/users/{id}` on the next request (`sync_profile_from_claims`)
 - [x] Remove the dead `[auth]` section from `burst.toml.example`; default `LOGIN_LOCAL` off in `docker/env.sh` until ADR-015 gives the form a backend
-- [x] Remove the unused `tower-http` `cors` feature; M11 adds it back where the standalone tier terminates requests itself
+- [x] Remove the unused `tower-http` `cors` feature
 
 ---
 
-## Milestone 11 — Standalone Tier
+## Milestone 11 — All-in-One Install
 
-Burst runs as one binary with PostgreSQL. Barbacane becomes the recommended production topology instead of a requirement (ADR-014).
+One container running Barbacane and Burst, plus PostgreSQL, is the default install. The gateway inside it owns edge security; Burst keeps the protections that depend on its own data. PostgreSQL is the only database (ADR-018).
 
 ### Backend
 
-- [x] OIDC token validation — discovery, JWKS cache with rotation, issuer/audience/skew checks, producing the existing `AuthUser`
+- [x] OIDC token validation — discovery, JWKS cache with rotation, issuer/audience/skew checks, producing the existing `AuthUser`, for Burst run without the gateway (ADR-014)
 - [x] `/ws` accepts `?access_token=` and validates it with the same path
 - [x] SPA served from the binary with `index.html` fallback; `/env.js` rendered from config
-- [ ] CORS, request body limit and baseline security-header layers
-- [ ] Single-node per-subject rate limiter; login and upload endpoints throttled
-- [ ] Optional direct S3 storage backend (SigV4) as a third `Storage` variant
+- [ ] Uploads stop reading a file once it passes `storage.max_file_size`, and a body over a handler's read limit answers `413`
+
+### Gateway
+
+- [ ] The all-in-one image serves the web client through Burst: the gateway routes the client's paths to Burst's web router, and the image no longer uploads the client to S3
+- [ ] The all-in-one image stores files on a local volume by default; S3 through the storage sidecar stays available, and RustFS is optional
+- [ ] Rate limit on the incoming webhook endpoint, declared in the spec
+- [ ] `Referrer-Policy` and `Permissions-Policy` on every response, set by the gateway beside Barbacane's `X-Frame-Options` and `X-Content-Type-Options`
 
 ### Testing & CI
 
 - [x] OIDC-mode integration harness with a test issuer and JWKS; trusted-headers tests with and without a matching peer
-- [ ] Smoke suite runs twice, through the gateway and direct against Burst; results diffed as a contract test
+- [ ] CI builds the all-in-one image and runs the smoke suite against it
 
 ### Infrastructure & docs
 
-- [ ] Standalone compose file (two services: `burst`, `postgres`) and bare-binary quick start
-- [ ] All-in-one image stops uploading the SPA to S3; RustFS becomes optional
-- [ ] Docs restructured around the two tiers; the gateway tier documents WAF and multi-node limits
+- [ ] Compose file with two services (the all-in-one image and `postgres`) and a quick start
+- [ ] Backup and restore documented as one command each, covering the database and the files volume
+- [ ] PostgreSQL's major version pinned in the compose files, and the upgrade from one major version to the next documented
+- [ ] Docs restructured around the all-in-one install and the installs for several nodes; Burst without the gateway documented for development and trusted networks only
 
 ---
 
@@ -284,7 +292,7 @@ Sign in without an identity provider (ADR-015).
 - [ ] First-run admin bootstrap (endpoint and `burst admin create`); disabled once a user exists
 - [ ] Invitations; open self-registration as an instance setting, off by default
 - [ ] Admin password reset; session revocation on deactivation
-- [ ] Login throttling per account and per client address
+- [ ] Login throttling per account; per client address as a gateway rate limit on `/api/auth/login` (ADR-018)
 
 ### Frontend
 
@@ -321,9 +329,8 @@ Named in the feature set and carried by no earlier milestone. Promoted into v1.0
 ### Release
 
 - [x] Bump Barbacane 0.12.2 → 1.0.0. `barbacane serve` loads only signed artifacts: `make gateway-compile` signs with a key generated per checkout and writes its public key for the compose gateways and CI, and the gateway and all-in-one images sign with a key generated per build and pin it in their entrypoint. Both specs compile unchanged
-- [ ] Footprint comparison published: resident memory, process count, installed packages and cold start for standalone Burst against a Zulip install at the same daily active user count, on the same hardware ([ADR-016](adr/016-competitive-position-reassessment.md)). The deliverable is the measurement, whatever it shows
-- [ ] README rewritten around the standalone quick start and the two-tier model; positioning against user caps and SSO gating in the alternatives, and against the footprint of the fully open alternative
-- [ ] Release workflow publishes the standalone image alongside the gateway-tier images
+- [ ] Footprint comparison published: resident memory, process count, installed packages and cold start for the all-in-one install, PostgreSQL included, against a Zulip install at the same daily active user count, on the same hardware ([ADR-016](adr/016-competitive-position-reassessment.md)). The deliverable is the measurement, whatever it shows
+- [ ] README rewritten around the all-in-one quick start; positioning against user caps and SSO gating in the alternatives, and against the footprint of the fully open alternative
 - [ ] Repo made public; v1.0 tagged
 - [ ] Announcement and a place for feedback (discussions or issues templates)
 
@@ -331,7 +338,7 @@ Named in the feature set and carried by no earlier milestone. Promoted into v1.0
 
 ## Milestone 14: Adoption
 
-What a team needs before Burst can be its primary messaging tool: alerts on every device, its workspace as code, its directory, its integrations and its history. API keys come first, since the OpenTofu provider and standalone bots both need them. The installable app follows, because a primary tool that cannot reach a phone fails the v1.0 success criterion.
+What a team needs before Burst can be its primary messaging tool: alerts on every device, its workspace as code, its directory, its integrations and its history. API keys come first, since the OpenTofu provider and bots both need them. The installable app follows, because a primary tool that cannot reach a phone fails the v1.0 success criterion.
 
 ### Machine credentials
 
@@ -346,7 +353,7 @@ The existing Vite build becomes an installable web app, served by each instance 
 
 - [ ] Web app manifest and icons, maskable included; installable from desktop browsers, Android, and the iOS 16.4+ home screen
 - [ ] Service worker with `push` and `notificationclick` handlers that open the channel or thread; navigations to `/api/*`, `/ws` and the OIDC callback go to the network
-- [ ] Every serving path (nginx, the all-in-one S3 route, the standalone binary) serves `sw.js`, `manifest.webmanifest` and `env.js` with `Cache-Control: no-cache`; `env.js` is never precached
+- [ ] Every serving path (nginx, and the Burst binary, which serves the client in the all-in-one image) serves `sw.js`, `manifest.webmanifest` and `env.js` with `Cache-Control: no-cache`; `env.js` is never precached
 - [ ] A "new version available" prompt instead of a silent reload, so an update never discards a draft
 - [ ] Web push (RFC 8030, RFC 8291, RFC 8292): VAPID key pair generated on first start; `push_subscriptions` table; subscribe and unsubscribe endpoints; subscriptions answered 404 or 410 are deleted (ADR-007)
 - [ ] Delivery for direct messages, mentions, `@channel` and `@here`, honouring per-channel preferences and do-not-disturb, skipped while the user is active in a client (ADR-002, ADR-004)
@@ -379,7 +386,6 @@ Every alternative ships a desktop app, and the open-source ones wrap Electron; a
 ### Directory and integrations
 
 - [ ] LDAP, gateway tier: the Barbacane `ldap-auth` plugin; groups arrive as `x-auth-consumer-groups` like every other auth plugin, so the spec change is a middleware swap (ADR-006)
-- [ ] LDAP, standalone tier: direct bind via the `ldap3` crate (`default-features = false`, `tls-rustls-aws-lc-rs`) (ADR-014)
 - [ ] Slack-compatible incoming webhooks: accept Slack's payload (`text`, plus the fallback text of `attachments` and `blocks`) beside `content`, so a tool with a Slack target posts to Burst unchanged (ADR-007)
 - [ ] Documented recipes for GitHub Actions, Alertmanager, Grafana and Sentry, each covered by a test that posts the tool's sample payload
 
@@ -410,6 +416,8 @@ Not committed — revisit when demand or opportunity arises.
 | Link unfurling | In-scope in ADR-002 but deferred from v1. Requires an async fetch pipeline, timeout handling, and content sanitisation to do safely. Add in a post-v1 polish milestone. | ADR-002 |
 | MCP server | Barbacane 1.0 serves no MCP endpoint, so agents reach Burst through the REST API. A small MCP server in Burst (read a channel, search, post), authenticated as a bot account, would serve agents without an in-app assistant, which stays out of scope. | ADR-014 |
 | Call link button | Posts a link to a meeting on a configured service (Jitsi by default), in line with leaving calls to dedicated tools. | ADR-001 |
+| SQLite backend for the all-in-one install | One container and one data file, with no database upgrades. Costs a second SQL dialect for every query, search on FTS5 instead of `tsvector`, and a migration to PostgreSQL for teams that grow; installs for several nodes still need PostgreSQL. Decide on the Milestone 13 footprint measurement and user feedback. | ADR-018 |
+| Direct S3 storage backend | A third `Storage` variant signing S3 requests itself (SigV4), so a deployment storing files in S3 runs without the storage sidecar. | ADR-011 |
 | RobustMQ broker | Rust-native alternative to PG LISTEN/NOTIFY when production-ready | ADR-004 |
 | Barbacane websocket dispatcher | Could simplify WS proxying topology | NOTES |
 | E2E encryption | Boundary consideration from ADR-002 | ADR-002 |

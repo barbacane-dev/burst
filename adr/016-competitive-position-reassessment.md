@@ -1,6 +1,6 @@
 # ADR-016: Competitive Position Reassessment
 
-**Status:** Accepted
+**Status:** Accepted, amended by [ADR-018](018-all-in-one-default-install.md) (2026-12-23): the footprint comparison measures the all-in-one install against Zulip.
 **Date:** 2026-09-24
 
 ## Context
