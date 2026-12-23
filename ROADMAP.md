@@ -388,6 +388,9 @@ Every alternative ships a desktop app, and the open-source ones wrap Electron; a
 - [ ] LDAP, gateway tier: the Barbacane `ldap-auth` plugin; groups arrive as `x-auth-consumer-groups` like every other auth plugin, so the spec change is a middleware swap (ADR-006)
 - [ ] Slack-compatible incoming webhooks: accept Slack's payload (`text`, plus the fallback text of `attachments` and `blocks`) beside `content`, so a tool with a Slack target posts to Burst unchanged (ADR-007)
 - [ ] Documented recipes for GitHub Actions, Alertmanager, Grafana and Sentry, each covered by a test that posts the tool's sample payload
+- [ ] Slack-compatible slash commands: an integrator registers a command and its URL; each call posts Slack's form fields (`command`, `text`, `user_id`, `user_name`, `channel_id`, `channel_name`, `response_url`, `trigger_id`, `token`) signed with Slack's `X-Slack-Signature` scheme, and Burst reads Slack's reply (`response_type` of `in_channel` or `ephemeral`, and `text`). A handler written for Slack or Mattermost changes only its URL and its secret (ADR-007)
+- [ ] `response_url` for replies after the 3-second deadline, such as a job runner's result: up to five replies within 30 minutes, through a gateway route that authenticates with the token in its URL and is rate limited, like the incoming webhook endpoint
+- [ ] Composer autocomplete for registered slash commands (ADR-013)
 
 ### Migration
 
@@ -396,11 +399,9 @@ Every alternative ships a desktop app, and the open-source ones wrap Electron; a
 
 ---
 
-## Milestone 15: ChatOps & Polish
+## Milestone 15: Mattermost Import & Polish
 
-- [ ] Slash commands: an integrator registers a command and its URL; Burst posts each invocation signed like an outgoing webhook, and posts the response to the channel or as an ephemeral reply only the caller sees (ADR-007)
-- [ ] Composer autocomplete for registered slash commands (ADR-013)
-- [ ] Mattermost importer from its bulk export, sharing the Slack importer's mapping and dry run
+- [ ] Mattermost importer from its bulk export, sharing the Slack importer's mapping and dry run; its docs say that Playbooks are not imported
 - [ ] Syntax highlighting in fenced code blocks, loaded on demand (ADR-013)
 - [ ] Message retention: instance-wide and per-channel "delete messages older than N days", run by the cleanup job and recorded in the audit log (ADR-007)
 
@@ -427,6 +428,7 @@ Not committed — revisit when demand or opportunity arises.
 | i18n | English only in v1, add when community demand exists | ADR-013 |
 | Shared UI component library | Extract `@barbacane/ui` when duplication justifies it | ADR-013 |
 | OpenSpec evaluation | Evaluate for spec-driven implementation planning; deferred — revisit when workflow pain justifies it | — |
+| Message buttons | A subset of Slack's interactive messages: buttons whose click Burst posts to the integration, for confirmations such as approving a production job. Decide once slash commands ship, on demand. | ADR-007 |
 
 ---
 
@@ -443,3 +445,5 @@ Per [ADR-001](adr/001-project-vision-and-scope.md) and [ADR-002](adr/002-core-fe
 | Email integration | Different communication medium |
 | Task management | Use dedicated tools (Linear, Jira) |
 | CRM features | Out of scope entirely |
+| Runbooks and playbooks | Workflow automation, the platform creep [ADR-016](adr/016-competitive-position-reassessment.md) describes. Keep the handbook in a wiki or a Git repository, linked from a pinned message; run procedures through slash commands |
+| Slack Web API emulation | Burst matches the integration points a tool configures by URL: incoming webhooks and slash commands. Bots that call Slack's API (`chat.postMessage` and the rest) move to Burst's REST API |
