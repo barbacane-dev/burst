@@ -265,7 +265,7 @@ One container running Barbacane and Burst, plus PostgreSQL, is the default insta
 - [ ] The all-in-one image stores files on a local volume by default; S3 through the storage sidecar stays available, and RustFS is optional
 - [x] Rate limit on the incoming webhook endpoint, declared in the spec
 - [ ] The gateway's request limit and Burst's file limits agree: a file Burst accepts is never refused by the gateway, the `request-size-limit` middleware keeps every operation without uploads at 1 MiB, and the web client's composer checks the server's file limit instead of a fixed 10 MB
-- [ ] `Referrer-Policy` and `Permissions-Policy` on every response, set by the gateway beside Barbacane's `X-Frame-Options` and `X-Content-Type-Options`
+- [x] `Referrer-Policy` and `Permissions-Policy` on every response, set by the gateway beside Barbacane's `X-Frame-Options` and `X-Content-Type-Options`
 
 ### Testing & CI
 

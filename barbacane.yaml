@@ -21,6 +21,9 @@ plugins:
   s3:
     url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.0/s3.wasm
     sha256: 30cd6fa21b1954927efb558bda431297d0a08e08106d3c2ec45774b49393d5cf
+  response-transformer:
+    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.0/response-transformer.wasm
+    sha256: e5b1116364118acad3dbdd13abfa485bd5a2c19da7f766306b69b249a177f5ad
   mock:
     url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.0/mock.wasm
     sha256: 8e0aabc99f3342385a7cdf07b43700d9a40b682d0325f0d06144e4c1dbc5c88d
