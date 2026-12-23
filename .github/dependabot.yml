@@ -8,6 +8,10 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 10
+    ignore:
+      # The WebSocket tests share axum's tokio-tungstenite; move with axum.
+      - dependency-name: tokio-tungstenite
+        update-types: [version-update:semver-minor, version-update:semver-major]
     groups:
       cargo-minor-and-patch:
         update-types: [minor, patch]
