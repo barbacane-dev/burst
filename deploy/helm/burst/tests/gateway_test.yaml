@@ -86,21 +86,6 @@ tests:
           path: spec.template.spec.containers[0].args
           content: "104857600"
 
-  - it: sets every reference the API artifact resolves at startup
-    template: templates/gateway.yaml
-    documentIndex: 0
-    asserts:
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: BURST_SPA_BUCKET
-            value: unused
-      - contains:
-          path: spec.template.spec.containers[0].env
-          content:
-            name: BURST_S3_ENDPOINT
-            value: http://unused.invalid
-
   - it: runs no storage gateway with local storage
     template: templates/storage.yaml
     asserts:

@@ -2,23 +2,16 @@
 # barbacane.yaml and barbacane-s3.yaml. The compile stage needs 1.0.0 or later.
 ARG BARBACANE_VERSION=1.0.0
 
-# ── Stage 1: Build frontend ───────────────────────────────────────────────────
-# The built UI and the compiled artifacts are the same on every platform: build
-# them once, natively, and take only the barbacane binary per platform.
-FROM --platform=$BUILDPLATFORM node:26-slim AS frontend
+# The web client is compiled into bin/<arch>/burst, which serves it and renders
+# /env.js from its [web] settings.
 
-WORKDIR /ui
-COPY ui/package.json ui/package-lock.json ./
-RUN npm ci
-COPY ui/ ./
-RUN npx vite build
-
-# ── Stage 2: Extract Barbacane binary ─────────────────────────────────────────
+# ── Stage 1: Extract Barbacane binary ─────────────────────────────────────────
 FROM ghcr.io/barbacane-dev/barbacane-standalone:${BARBACANE_VERSION} AS barbacane
 
-# ── Stage 3: Compile .bca gateway artifacts ───────────────────────────────────
-# Signed with a key generated for this build; only its public key is kept, and
-# the entrypoint pins it.
+# ── Stage 2: Compile .bca gateway artifacts ───────────────────────────────────
+# The artifacts are the same on every platform, so they are compiled once,
+# natively. Signed with a key generated for this build; only its public key is
+# kept, and the entrypoint pins it.
 FROM --platform=$BUILDPLATFORM ghcr.io/barbacane-dev/barbacane-standalone:${BARBACANE_VERSION} AS compiler
 
 COPY specs/ /specs/
@@ -39,7 +32,7 @@ RUN barbacane key generate --out /tmp/signing.pk8 > /dev/null && \
     barbacane key public --key /tmp/signing.pk8 > /workspace/trusted.pub && \
     rm /tmp/signing.pk8
 
-# ── Stage 4: Runtime ──────────────────────────────────────────────────────────
+# ── Stage 3: Runtime ──────────────────────────────────────────────────────────
 FROM debian:trixie-slim
 
 ARG TARGETARCH
@@ -57,18 +50,13 @@ COPY --from=compiler /workspace/burst-api.bca /etc/barbacane/burst-api.bca
 COPY --from=compiler /workspace/burst-s3.bca /etc/barbacane/burst-s3.bca
 COPY --from=compiler /workspace/trusted.pub /etc/barbacane/trusted.pub
 
-# ── Copy frontend static files (staged for upload to S3 at startup) ──────────
-COPY --from=frontend /ui/dist /usr/share/burst/html
-
 # ── Copy Burst config ────────────────────────────────────────────────────────
 COPY docker/all-in-one/burst.toml /etc/burst/burst.toml
 
 # ── Copy scripts ─────────────────────────────────────────────────────────────
-COPY docker/env.sh /etc/burst/env.sh
-COPY docker/all-in-one/upload-spa.sh /etc/burst/upload-spa.sh
 COPY docker/create-bucket.sh /etc/burst/create-bucket.sh
 COPY docker/all-in-one/entrypoint.sh /entrypoint.sh
-RUN chmod +x /etc/burst/env.sh /etc/burst/upload-spa.sh /etc/burst/create-bucket.sh /entrypoint.sh
+RUN chmod +x /etc/burst/create-bucket.sh /entrypoint.sh
 
 # ── Internal wiring (not user-configurable) ──────────────────────────────────
 ENV BURST_UPSTREAM_URL=http://127.0.0.1:3000 \

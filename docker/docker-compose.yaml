@@ -97,15 +97,6 @@ services:
       # Upstreams are on the private compose network; the plugin SSRF guard
       # blocks that egress unless this is set.
       BARBACANE_ALLOW_INTERNAL_EGRESS: "true"
-      # The API artifact also carries the all-in-one image's route serving the
-      # SPA from S3, which this topology does not use: nginx serves the SPA.
-      # The gateway resolves every reference at startup, so these name
-      # nothing real.
-      BURST_SPA_BUCKET: unused
-      BURST_S3_ENDPOINT: http://unused.invalid
-      BURST_S3_REGION: unused
-      BURST_S3_ACCESS_KEY_ID: unused
-      BURST_S3_SECRET_ACCESS_KEY: unused
     command: >
       serve
       --artifact /config/burst-api.bca
