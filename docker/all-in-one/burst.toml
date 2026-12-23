@@ -9,6 +9,9 @@ admin_listen = "0.0.0.0:3001"
 url = "overridden-by-BURST_DATABASE_URL"
 max_connections = 20
 
+# Files on the image's volume. BURST_STORAGE_BACKEND=gateway sends them to S3
+# through the storage sidecar the entrypoint then starts on gateway_url.
 [storage]
-backend = "gateway"
+backend = "local"
+local_path = "/var/lib/burst/uploads"
 gateway_url = "http://127.0.0.1:8081"

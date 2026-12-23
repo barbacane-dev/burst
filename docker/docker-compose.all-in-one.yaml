@@ -1,8 +1,5 @@
-# All-in-one Burst deployment — single container with Barbacane gateway and Burst API.
-#
-# Only PostgreSQL and RustFS remain as external services.
-# No need for `make gateway-compile` — .bca artifacts are baked into the image.
-# Burst serves the web client compiled into its binary, through the gateway.
+# All-in-one Burst: one container with the Barbacane gateway and Burst, and
+# PostgreSQL. Files are kept on the burstdata volume.
 #
 # Usage:
 #   cp docker/.env.example docker/.env   # Fill in secrets
@@ -12,11 +9,13 @@
 # `pull` fetches the released image; `up --build` builds it from this checkout
 # instead, once bin/<arch>/burst is built (docs/guide/docker.md).
 #
+# Files in S3 instead: add docker/docker-compose.all-in-one.s3.yaml, which
+# runs RustFS, or point it at your own bucket.
+#
 # Architecture:
 #   Browser → Barbacane API (:8080) ─┬─ /api/* → Burst (:3000) → PostgreSQL
 #                                    ├─ /ws    → Burst (:3000) [WebSocket]
 #                                    └─ /*     → Burst (:3000) [web client]
-#                                    Barbacane S3 (:8081) → RustFS (file storage)
 
 services:
   postgres:
@@ -32,15 +31,6 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
-
-  rustfs:
-    image: rustfs/rustfs:latest
-    environment:
-      RUSTFS_ROOT_USER: burst
-      RUSTFS_ROOT_PASSWORD: ${RUSTFS_ROOT_PASSWORD:?Set RUSTFS_ROOT_PASSWORD in .env}
-    command: server /data --console-address ":9001"
-    volumes:
-      - rustfsdata:/data
 
   burst:
     image: ghcr.io/barbacane-dev/burst-aio:0.3.1  # x-release-please-version
@@ -66,13 +56,6 @@ services:
       BURST_OIDC_ISSUER_URL: ${BURST_OIDC_ISSUER_URL:?Set BURST_OIDC_ISSUER_URL in .env}
       BURST_OIDC_ISSUER_OVERRIDE: ${BURST_OIDC_ISSUER_OVERRIDE:-${BURST_OIDC_ISSUER_URL}}
       BURST_OIDC_GROUPS_CLAIM: ${BURST_OIDC_GROUPS_CLAIM:-roles}
-      # S3 file storage
-      BURST_S3_REGION: us-east-1
-      BURST_S3_BUCKET: burst-files
-      BURST_S3_ACCESS_KEY_ID: burst
-      BURST_S3_SECRET_ACCESS_KEY: ${RUSTFS_ROOT_PASSWORD}
-      BURST_S3_ENDPOINT: http://rustfs:9000
-      BURST_S3_API_KEY: ${S3_API_KEY:-burst-internal-key}
       # The web client's sign-in, rendered into /env.js by Burst. The client
       # ID is the one the identity provider issued for Burst's web client; the
       # authority is the issuer the browser signs in with: the one tokens carry
@@ -81,12 +64,10 @@ services:
       BURST_WEB_OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:?Set OIDC_CLIENT_ID in .env, the web client's ID at the identity provider}
       BURST_WEB_OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-}
       BURST_WEB_OIDC_SCOPE: ${OIDC_SCOPE:-}
-      # Storage gateway (internal wiring)
-      BURST_STORAGE_BACKEND: gateway
-      BURST_STORAGE_GATEWAY_URL: http://127.0.0.1:8081
-      BURST_STORAGE_GATEWAY_API_KEY: ${S3_API_KEY:-burst-internal-key}
       # Largest export archive; the image's gateways follow it.
       BURST_STORAGE_MAX_EXPORT_SIZE: ${BURST_STORAGE_MAX_EXPORT_SIZE:-104857600}
+    volumes:
+      - burstdata:/var/lib/burst
     depends_on:
       postgres:
         condition: service_healthy
@@ -99,4 +80,4 @@ services:
 
 volumes:
   pgdata:
-  rustfsdata:
+  burstdata:
