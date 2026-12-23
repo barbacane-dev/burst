@@ -473,6 +473,25 @@ jobs:
             nc -z 127.0.0.1 "$port" || { echo "::error::port-forward on $port did not come up"; exit 1; }
           done
 
+      - name: The web client's files carry the security headers
+        run: |
+          check() {
+            headers=$(curl -fsS -D - -o /dev/null "$GATEWAY_URL$1" | tr -d '\r')
+            for expected in \
+              'x-frame-options: DENY' \
+              'x-content-type-options: nosniff' \
+              'referrer-policy: strict-origin-when-cross-origin' \
+              'permissions-policy: camera=(), microphone=(), geolocation=()'; do
+              printf '%s\n' "$headers" | grep -qiFx "$expected" \
+                || { echo "::error::$1 is served without '$expected'"; printf '%s\n' "$headers"; exit 1; }
+            done
+          }
+          check /
+          check /channels/general
+          asset=$(curl -fsS "$GATEWAY_URL/" | grep -oE '/assets/[^"]+[.]js' | head -n 1)
+          test -n "$asset" || { echo "::error::index.html names no script under /assets/"; exit 1; }
+          check "$asset"
+
       - name: Seed the database
         run: |
           chmod +x ci-bin/examples/seed
