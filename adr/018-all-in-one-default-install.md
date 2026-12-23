@@ -21,6 +21,8 @@ The all-in-one image plus PostgreSQL is the default install: one container runni
 
 The all-in-one image serves the web client through Burst: the gateway routes the client's paths to Burst's web router, and the image no longer uploads the client to S3. Files go to a local volume by default; S3 through the storage sidecar remains available. RustFS is optional.
 
+PostgreSQL is the only database. The install pins its major version and documents backup, restore and the upgrade from one major version to the next. A SQLite backend would remove the second service, at the cost of a second SQL dialect for every query, while installs for several nodes still need PostgreSQL; it is a future consideration, decided on the footprint measurement and user feedback.
+
 ### Who owns which protection
 
 The gateway owns HTTP and WebSocket edge security, declared in the spec: token validation for the requests it admits, response security headers, request body limits, CORS, request rate limits and the WAF. Burst does not reimplement them.

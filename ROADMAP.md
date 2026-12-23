@@ -250,7 +250,7 @@ Bring the repository current and close the identity-header trust gap. No product
 
 ## Milestone 11 — All-in-One Install
 
-One container running Barbacane and Burst, plus PostgreSQL, is the default install. The gateway inside it owns edge security; Burst keeps the protections that depend on its own data (ADR-018).
+One container running Barbacane and Burst, plus PostgreSQL, is the default install. The gateway inside it owns edge security; Burst keeps the protections that depend on its own data. PostgreSQL is the only database (ADR-018).
 
 ### Backend
 
@@ -274,6 +274,8 @@ One container running Barbacane and Burst, plus PostgreSQL, is the default insta
 ### Infrastructure & docs
 
 - [ ] Compose file with two services (the all-in-one image and `postgres`) and a quick start
+- [ ] Backup and restore documented as one command each, covering the database and the files volume
+- [ ] PostgreSQL's major version pinned in the compose files, and the upgrade from one major version to the next documented
 - [ ] Docs restructured around the all-in-one install and the installs for several nodes; Burst without the gateway documented for development and trusted networks only
 
 ---
@@ -327,7 +329,7 @@ Named in the feature set and carried by no earlier milestone. Promoted into v1.0
 ### Release
 
 - [x] Bump Barbacane 0.12.2 → 1.0.0. `barbacane serve` loads only signed artifacts: `make gateway-compile` signs with a key generated per checkout and writes its public key for the compose gateways and CI, and the gateway and all-in-one images sign with a key generated per build and pin it in their entrypoint. Both specs compile unchanged
-- [ ] Footprint comparison published: resident memory, process count, installed packages and cold start for the all-in-one install against a Zulip install at the same daily active user count, on the same hardware ([ADR-016](adr/016-competitive-position-reassessment.md)). The deliverable is the measurement, whatever it shows
+- [ ] Footprint comparison published: resident memory, process count, installed packages and cold start for the all-in-one install, PostgreSQL included, against a Zulip install at the same daily active user count, on the same hardware ([ADR-016](adr/016-competitive-position-reassessment.md)). The deliverable is the measurement, whatever it shows
 - [ ] README rewritten around the all-in-one quick start; positioning against user caps and SSO gating in the alternatives, and against the footprint of the fully open alternative
 - [ ] Repo made public; v1.0 tagged
 - [ ] Announcement and a place for feedback (discussions or issues templates)
@@ -414,6 +416,7 @@ Not committed — revisit when demand or opportunity arises.
 | Link unfurling | In-scope in ADR-002 but deferred from v1. Requires an async fetch pipeline, timeout handling, and content sanitisation to do safely. Add in a post-v1 polish milestone. | ADR-002 |
 | MCP server | Barbacane 1.0 serves no MCP endpoint, so agents reach Burst through the REST API. A small MCP server in Burst (read a channel, search, post), authenticated as a bot account, would serve agents without an in-app assistant, which stays out of scope. | ADR-014 |
 | Call link button | Posts a link to a meeting on a configured service (Jitsi by default), in line with leaving calls to dedicated tools. | ADR-001 |
+| SQLite backend for the all-in-one install | One container and one data file, with no database upgrades. Costs a second SQL dialect for every query, search on FTS5 instead of `tsvector`, and a migration to PostgreSQL for teams that grow; installs for several nodes still need PostgreSQL. Decide on the Milestone 13 footprint measurement and user feedback. | ADR-018 |
 | Direct S3 storage backend | A third `Storage` variant signing S3 requests itself (SigV4), so a deployment storing files in S3 runs without the storage sidecar. | ADR-011 |
 | RobustMQ broker | Rust-native alternative to PG LISTEN/NOTIFY when production-ready | ADR-004 |
 | Barbacane websocket dispatcher | Could simplify WS proxying topology | NOTES |
