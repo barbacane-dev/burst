@@ -634,6 +634,18 @@ export function smoke() {
       "DM is idempotent": (r) => r.json().id === dmId,
     });
 
+    // The sidebar starts a group DM with userIds; one ID in it is the 1-to-1 DM.
+    const byIds = http.post(
+      `${GATEWAY}/api/dms`,
+      JSON.stringify({ userIds: [bobId] }),
+      jsonAuthHeaders(aliceToken),
+    );
+    check(byIds, {
+      "DM by userIds → 200": (r) => r.status === 200,
+      "userIds with one ID is the same DM": (r) =>
+        r.status === 200 && r.json().id === dmId,
+    });
+
     // Send a message in the DM
     const msg = http.post(
       `${GATEWAY}/api/channels/${dmId}/messages`,
