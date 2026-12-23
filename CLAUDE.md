@@ -79,6 +79,6 @@ Two deployment options:
 - `groups_claim: "roles"` maps JWT roles to `x-auth-consumer-groups`
 - Admin routes have gateway-level ACL (`allow: [admin]`) + backend `AdminUser` extractor
 - Integration routes (webhooks, bots) use ACL (`allow: [admin, integrator]`) + `IntegrationUser` extractor
-- Incoming webhook trigger endpoint uses `x-barbacane-middlewares: []` to bypass OIDC (token-based auth)
+- Incoming webhook trigger endpoint drops the global `oidc-auth` with `enabled: false` (token-based auth) and runs its own `rate-limit`, 60 calls a minute per client address
 - SPA served via S3 dispatcher with `fallback_key: index.html` (all-in-one)
 - OIDC configuration is runtime-injected via `/env.js` (no rebuild to change provider)
