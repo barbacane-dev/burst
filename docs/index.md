@@ -12,13 +12,16 @@ Burst takes a different path:
 
 - **Messaging only** — channels, DMs, threads, search, file sharing. Nothing else.
 - **Fully open-source** — Apache-2.0, no enterprise edition, no feature gating.
-- **Simple ops** — single binary, PostgreSQL, optional S3. Runs on a $5 VPS.
+- **Simple ops** — one container and PostgreSQL, files on a volume or in S3. Runs on a $5 VPS.
 - **Barbacane-native** — uses the [Barbacane API gateway](https://barbacane.dev) for auth, rate limiting, and S3 proxying.
 
 ## Quick Start
 
+To run Burst, follow the [Quick Start](guide/quick-start.md): the all-in-one image and PostgreSQL, signed in through your identity provider.
+
+To work on Burst, start the development stack from a checkout:
+
 ```bash
-# Clone and start
 git clone https://github.com/barbacane-dev/burst
 cd burst
 
@@ -37,22 +40,15 @@ make ui         # Vite on :5173
 
 Open [http://localhost:5173](http://localhost:5173) and sign in with `alice` (any password).
 
-Or with Docker:
-
-```bash
-make gateway-compile
-docker compose -f docker/docker-compose.yaml up --build
-```
-
 ## Architecture
 
 ```
 Browser → Barbacane (:8080) → Burst (:3000) → PostgreSQL
                ↑                    ↓
-          OIDC Provider        Barbacane S3 → RustFS [optional]
+          OIDC Provider        files: a volume, or S3 through Barbacane
 ```
 
-Barbacane handles authentication (OIDC/JWT), rate limiting, and S3 storage proxying. Burst handles messaging, WebSocket connections, and business logic. PostgreSQL stores everything.
+Barbacane handles authentication (OIDC/JWT), rate limiting, request validation and security headers, and holds the S3 credentials when files go to S3. Burst handles messaging, WebSocket connections, the web client and business logic. PostgreSQL stores everything else. The all-in-one image runs Barbacane and Burst in one container; the [installs for several nodes](guide/multi-node.md) run them apart.
 
 ## What's in the box
 

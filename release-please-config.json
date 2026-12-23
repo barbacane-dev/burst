@@ -73,6 +73,10 @@
         {
           "type": "generic",
           "path": "deploy/helm/burst/Chart.yaml"
+        },
+        {
+          "type": "generic",
+          "path": "docs/guide/quick-start.md"
         }
       ]
     }
