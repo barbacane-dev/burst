@@ -198,15 +198,18 @@ version while a local run is ahead of it.
 ## Gateway Manifest
 
 `barbacane.yaml` declares the plugins Burst needs, each pinned to a release
-asset by URL and checksum, so a compile fetches exactly the reviewed binary:
+asset by URL and checksums, its `.wasm` and the `plugin.toml` that declares its
+capabilities, so a compile fetches exactly the reviewed plugin and reuses its
+cached copy:
 
 ```yaml
 plugins:
   oidc-auth:
-    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.0/oidc-auth.wasm
-    sha256: 836ab7c359ec53cd52e1912cb2cb13f0fb02f7b261b706d75d8c0899aa3ea193
+    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.1-rc.2/oidc-auth.wasm
+    sha256: e11864fcb9e7c8c8f509b4ee574135898e5c1078717a0c2600927643c8ed749a
+    plugin_toml_sha256: ca88532d79b45eb4487c4f1a4118c505834ec6a579904d3a1780c860dc7f5f0e
   rate-limit:
-    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.0/rate-limit.wasm
+    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.1-rc.2/rate-limit.wasm
     sha256: ...
 ```
 

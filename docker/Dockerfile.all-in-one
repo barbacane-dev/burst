@@ -1,6 +1,6 @@
 # Keep in step with BARBACANE_VERSION in the Makefile and the plugin URLs in
 # barbacane.yaml and barbacane-s3.yaml. The compile stage needs 1.0.0 or later.
-ARG BARBACANE_VERSION=1.0.0
+ARG BARBACANE_VERSION=1.0.1-rc.2
 
 # ── Stage 1: Build frontend ───────────────────────────────────────────────────
 # The built UI and the compiled artifacts are the same on every platform: build

@@ -1,29 +1,37 @@
 # Barbacane manifest for Burst
 # Declares the gateway plugins required by specs/burst-api.yaml
-# Checksums: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.0/plugin-checksums.txt
+# Checksums: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.1-rc.2/plugin-checksums.txt
 
 plugins:
   http-upstream:
-    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.0/http-upstream.wasm
-    sha256: 9436c470f057f102013a62eae1adf6376f0c4879f36edda6cde8034b1e0afff5
+    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.1-rc.2/http-upstream.wasm
+    sha256: 011ccacc2f07558e4d1fdb90dcb7bd39122fed5e903d203a9cf21124598efa0f
+    plugin_toml_sha256: 84cf541e1df6d699de6780f3dda1ac617c86809d19fe6fa36f0971bde6f5aa0b
   ws-upstream:
-    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.0/ws-upstream.wasm
-    sha256: dde7bbcf8ac223f8be1144ff0e71836de5c30071ab7fb8389be5e1da5f203444
+    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.1-rc.2/ws-upstream.wasm
+    sha256: 3ffdb3c52c9fa2660afc44a7e8e5df65c92844fa78d10e66062263e2ac3c5622
+    plugin_toml_sha256: a1d17d7b9851937d4c85b793e53c7257ab4f82a7c0a6eac164901646917cd7c2
   oidc-auth:
-    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.0/oidc-auth.wasm
-    sha256: 836ab7c359ec53cd52e1912cb2cb13f0fb02f7b261b706d75d8c0899aa3ea193
+    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.1-rc.2/oidc-auth.wasm
+    sha256: e11864fcb9e7c8c8f509b4ee574135898e5c1078717a0c2600927643c8ed749a
+    plugin_toml_sha256: ca88532d79b45eb4487c4f1a4118c505834ec6a579904d3a1780c860dc7f5f0e
   acl:
-    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.0/acl.wasm
-    sha256: 8669bd5a9b8a253dbea402eda0f760995bdd00cbd4c8fd65c6058859b5697097
+    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.1-rc.2/acl.wasm
+    sha256: 41d65917c9557d8e82fbb0d84082c933d8a1c1f80e2e60bed011e750460a70a1
+    plugin_toml_sha256: 087f2c426dae23a275a91230a9e69a4a6f81a2b9b2bde7bab1181826f00abbf9
   rate-limit:
-    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.0/rate-limit.wasm
-    sha256: 661efb97085b2c46708ddbef4051c09e689ea2117d48b6c4b3ed668a9f5840b5
+    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.1-rc.2/rate-limit.wasm
+    sha256: 7ccaabb078ba82987cee8f39d7fac23113c229a60601ac6053008b1cf78d0e94
+    plugin_toml_sha256: 90cdd45512a17970150c6db9ba02b0baa88fd2e9d58b2eed44236ed47d71e02d
   s3:
-    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.0/s3.wasm
-    sha256: 30cd6fa21b1954927efb558bda431297d0a08e08106d3c2ec45774b49393d5cf
+    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.1-rc.2/s3.wasm
+    sha256: b087d09fcf0c4558cb9eea3c1b3fe365621853c503c543d023acf2828b293364
+    plugin_toml_sha256: 10448da205ff97104ce8f398b4ea844bf53b4d5cb821ca77d9cf6ea16f21ba0f
   response-transformer:
-    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.0/response-transformer.wasm
-    sha256: e5b1116364118acad3dbdd13abfa485bd5a2c19da7f766306b69b249a177f5ad
+    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.1-rc.2/response-transformer.wasm
+    sha256: 2c08061f0a9cf724064bc61331e88b23d857c43e42e6d8c4661c9b190675584a
+    plugin_toml_sha256: 9d39acd56bd4e9f4c7b28d9bbce65cc7a896f3474f9aee875b9e0d941681f51c
   mock:
-    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.0/mock.wasm
-    sha256: 8e0aabc99f3342385a7cdf07b43700d9a40b682d0325f0d06144e4c1dbc5c88d
+    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.1-rc.2/mock.wasm
+    sha256: 6b1d6251c64cb078ed0d656c24e4d42d44124957f97836dcd11787ed65f1a326
+    plugin_toml_sha256: bc605df93ef5456feaae26fb1421e7466e44b315935272750e38424e189058a2
