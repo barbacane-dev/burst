@@ -4694,8 +4694,8 @@ paths:
         operation: create
       summary: Create a bot user
       description: >-
-        Creates a new bot user account. Bot credentials are managed in the
-        Barbacane gateway (apikey-auth plugin), not in Burst.
+        Creates a new bot user account. The bot authenticates with API keys
+        Burst issues to it (`POST /api/admin/bots/{botId}/keys`).
       tags:
         - Bots
       security:
