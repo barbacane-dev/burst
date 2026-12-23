@@ -123,6 +123,14 @@ services:
       dockerfile: docker/Dockerfile.nginx
     ports:
       - "8080:8080"
+    environment:
+      # The web client's sign-in, rendered into /env.js. The client ID is the
+      # one the identity provider issued for Burst's web client; the authority
+      # is the issuer the browser signs in with: the one tokens carry by default.
+      OIDC_AUTHORITY: ${OIDC_AUTHORITY:-${BURST_OIDC_ISSUER_OVERRIDE:-${BURST_OIDC_ISSUER_URL}}}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:?Set OIDC_CLIENT_ID in .env, the web client's ID at the identity provider}
+      OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-}
+      OIDC_SCOPE: ${OIDC_SCOPE:-}
     depends_on:
       - barbacane
 

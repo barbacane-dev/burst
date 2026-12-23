@@ -57,6 +57,17 @@ BURST_OIDC_ISSUER_URL=http://host.docker.internal:9099/burst
 BARBACANE_ALLOW_INTERNAL_EGRESS=true
 ```
 
+The web client signs in with the identity provider directly. Register it there as a public client with the redirect URI `https://<your host>/callback`, and set its client ID in `docker/.env`:
+
+```bash
+OIDC_CLIENT_ID=burst
+# Only when the browser signs in at another issuer address than the one tokens
+# carry (BURST_OIDC_ISSUER_OVERRIDE, else BURST_OIDC_ISSUER_URL)
+OIDC_AUTHORITY=https://id.example.com/realms/burst
+```
+
+`OIDC_REDIRECT_URI` and `OIDC_SCOPE` are optional. Compose refuses to start without `OIDC_CLIENT_ID`: without it the web client has no way to sign in.
+
 See [Environment Variables](../reference/environment-variables.md) for the complete list.
 
 ## Memory Footprint
