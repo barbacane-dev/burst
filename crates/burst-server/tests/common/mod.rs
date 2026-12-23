@@ -113,6 +113,14 @@ impl TestApp {
         }
     }
 
+    /// Rebuilds the routers after `configure` changes the storage settings.
+    pub fn with_storage(mut self, configure: impl FnOnce(&mut StorageConfig)) -> Self {
+        configure(&mut self.state.config.storage);
+        self.router = app_router(self.state.clone());
+        self.admin = admin_router(self.state.clone());
+        self
+    }
+
     /// POST `uri` with a JSON body, authenticated via external_id.
     pub async fn post(
         &self,

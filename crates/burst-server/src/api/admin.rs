@@ -894,6 +894,18 @@ async fn list_emojis_admin(
     }))
 }
 
+/// Largest custom emoji image, in bytes.
+const EMOJI_MAX_BYTES: u64 = 256 * 1024;
+
+/// Read limits for an emoji form: the image up to `EMOJI_MAX_BYTES`, the
+/// shortcode and any other field up to 1 KiB.
+fn emoji_form_limits() -> multer::SizeLimit {
+    multer::SizeLimit::new()
+        .whole_stream(EMOJI_MAX_BYTES + 64 * 1024)
+        .per_field(1024)
+        .for_field("image", EMOJI_MAX_BYTES)
+}
+
 async fn create_emoji(
     admin: AdminUser,
     State(state): State<AppState>,
@@ -912,7 +924,8 @@ async fn create_emoji(
     let boundary = multer::parse_boundary(content_type)
         .map_err(|_| ApiError::BadRequest("missing multipart boundary".into()))?;
     let stream = body.into_data_stream();
-    let mut multipart = multer::Multipart::new(stream, boundary);
+    let constraints = multer::Constraints::new().size_limit(emoji_form_limits());
+    let mut multipart = multer::Multipart::with_constraints(stream, boundary, constraints);
 
     let mut shortcode = String::new();
     let mut image_data: Option<Bytes> = None;
@@ -921,7 +934,7 @@ async fn create_emoji(
     while let Some(field) = multipart
         .next_field()
         .await
-        .map_err(|e| ApiError::BadRequest(format!("multipart error: {e}")))?
+        .map_err(|e| ApiError::from_multipart("multipart error", e))?
     {
         let name = field.name().unwrap_or("").to_string();
         match name.as_str() {
@@ -929,19 +942,19 @@ async fn create_emoji(
                 shortcode = field
                     .text()
                     .await
-                    .map_err(|e| ApiError::BadRequest(format!("invalid shortcode: {e}")))?;
+                    .map_err(|e| ApiError::from_multipart("invalid shortcode", e))?;
             }
             "image" => {
                 image_ct = field
                     .content_type()
                     .map(|ct| ct.to_string())
                     .unwrap_or_else(|| "image/png".into());
-                image_data = Some(
-                    field
-                        .bytes()
-                        .await
-                        .map_err(|e| ApiError::BadRequest(format!("failed to read image: {e}")))?,
-                );
+                image_data = Some(field.bytes().await.map_err(|e| match e {
+                    multer::Error::FieldSizeExceeded { .. } => {
+                        ApiError::PayloadTooLarge("emoji image must be under 256 KB".into())
+                    }
+                    e => ApiError::from_multipart("failed to read image", e),
+                })?);
             }
             _ => {}
         }
@@ -968,11 +981,6 @@ async fn create_emoji(
     if !image_ct.starts_with("image/") {
         return Err(ApiError::BadRequest(
             "image must have an image/* content type".into(),
-        ));
-    }
-    if data.len() > 256 * 1024 {
-        return Err(ApiError::PayloadTooLarge(
-            "emoji image must be under 256 KB".into(),
         ));
     }
 
