@@ -17,8 +17,11 @@ make gateway-compile
 ## Starting
 
 ```bash
-docker compose -f docker/docker-compose.yaml up --build
+docker compose -f docker/docker-compose.yaml pull
+docker compose -f docker/docker-compose.yaml up -d
 ```
+
+`pull` fetches the images of the release the checkout is at (`ghcr.io/barbacane-dev/burst`, `burst-nginx` and `burst-aio`); to run your own build instead, see [Building from Source](#building-from-source).
 
 This starts four services:
 
@@ -82,13 +85,17 @@ See [Environment Variables](../reference/environment-variables.md) for the compl
 
 The full stack runs comfortably on a 512 MB VPS.
 
-## Building the Image Separately
+## Building from Source
+
+The Burst images copy a binary built beforehand, as the release workflow does, from `bin/<arch>/burst`:
 
 ```bash
-docker build -t burst .
+cargo build --release
+mkdir -p bin/amd64 && cp target/release/burst bin/amd64/   # bin/arm64 on ARM
+docker compose -f docker/docker-compose.yaml up -d --build
 ```
 
-The Dockerfile uses a multi-stage build: Rust builder on `rust:1-bookworm`, runtime on `debian:bookworm-slim`. The final image is ~173 MB.
+`--build` builds every image the compose file names from the checkout; the nginx image builds the web client itself.
 
 ## Stopping
 

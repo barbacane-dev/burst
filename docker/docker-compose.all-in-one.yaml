@@ -6,7 +6,11 @@
 #
 # Usage:
 #   cp docker/.env.example docker/.env   # Fill in secrets
-#   docker compose -f docker/docker-compose.all-in-one.yaml up --build
+#   docker compose -f docker/docker-compose.all-in-one.yaml pull
+#   docker compose -f docker/docker-compose.all-in-one.yaml up -d
+#
+# `pull` fetches the released image; `up --build` builds it from this checkout
+# instead, once bin/<arch>/burst is built (docs/guide/docker.md).
 #
 # Architecture:
 #   Browser → Barbacane API (:8080) ─┬─ /api/* → Burst (:3000) → PostgreSQL
@@ -39,6 +43,7 @@ services:
       - rustfsdata:/data
 
   burst:
+    image: ghcr.io/barbacane-dev/burst-aio:0.3.0  # x-release-please-version
     build:
       context: ..
       dockerfile: docker/Dockerfile.all-in-one
