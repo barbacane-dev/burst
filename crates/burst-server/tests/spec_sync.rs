@@ -281,6 +281,16 @@ fn search_result_response_matches_spec() {
     );
 }
 
+#[test]
+fn limits_response_matches_spec() {
+    let example = burst_server::api::limits::LimitsResponse {
+        max_file_size: 20 * 1024 * 1024,
+        max_files_per_message: 10,
+        max_message_size: 25 * 1024 * 1024,
+    };
+    assert_fields_match("LimitsResponse", "Limits", &example);
+}
+
 /// `GET /api/version` reports the API this build implements; it must be the
 /// spec's own version, or a client checking compatibility is told wrong.
 #[test]

@@ -48,7 +48,7 @@ spec:
             # Upstreams are in-cluster Services over plain HTTP.
             - --allow-plaintext-upstream
             - --max-body-size
-            - {{ int64 .Values.gateway.maxBodySize | quote }}
+            - {{ int64 .Values.uploads.maxMessageSize | quote }}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

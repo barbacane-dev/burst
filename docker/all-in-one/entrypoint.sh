@@ -64,5 +64,5 @@ exec /usr/local/bin/barbacane serve \
   --listen 0.0.0.0:8080 \
   --admin-bind off \
   --allow-plaintext-upstream \
-  --max-body-size 10485760 \
+  --max-body-size "${BURST_STORAGE_MAX_MESSAGE_SIZE:-26214400}" \
   "$@"

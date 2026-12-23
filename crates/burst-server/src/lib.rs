@@ -95,7 +95,8 @@ pub fn app_router(state: AppState) -> Router {
         .merge(api::attachments::router())
         .merge(api::admin::router())
         .merge(api::webhooks::router())
-        .merge(api::version::router());
+        .merge(api::version::router())
+        .merge(api::limits::router());
 
     Router::new()
         .nest("/api", api_routes)

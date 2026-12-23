@@ -74,6 +74,8 @@ services:
       BURST_STORAGE_GATEWAY_API_KEY: ${S3_API_KEY:?Set S3_API_KEY in .env}
       BURST_STORAGE_LOCAL_PATH: /var/lib/burst/uploads
       BURST_STORAGE_MAX_EXPORT_SIZE: ${BURST_STORAGE_MAX_EXPORT_SIZE:-104857600}
+      # The largest message; the gateway and nginx limits below follow it.
+      BURST_STORAGE_MAX_MESSAGE_SIZE: ${BURST_STORAGE_MAX_MESSAGE_SIZE:-26214400}
     depends_on:
       postgres:
         condition: service_healthy
@@ -113,7 +115,7 @@ services:
       --artifact /config/burst-api.bca
       --listen 0.0.0.0:8080
       --allow-plaintext-upstream
-      --max-body-size 10485760
+      --max-body-size ${BURST_STORAGE_MAX_MESSAGE_SIZE:-26214400}
     depends_on:
       burst:
         condition: service_healthy
@@ -134,6 +136,7 @@ services:
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:?Set OIDC_CLIENT_ID in .env, the web client's ID at the identity provider}
       OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-}
       OIDC_SCOPE: ${OIDC_SCOPE:-}
+      BURST_STORAGE_MAX_MESSAGE_SIZE: ${BURST_STORAGE_MAX_MESSAGE_SIZE:-26214400}
     depends_on:
       - barbacane
 

@@ -68,6 +68,9 @@ services:
       BURST_WEB_OIDC_SCOPE: ${OIDC_SCOPE:-}
       # Largest export archive; the image's gateways follow it.
       BURST_STORAGE_MAX_EXPORT_SIZE: ${BURST_STORAGE_MAX_EXPORT_SIZE:-104857600}
+      # The largest message, files and text together; the image's gateway
+      # follows it.
+      BURST_STORAGE_MAX_MESSAGE_SIZE: ${BURST_STORAGE_MAX_MESSAGE_SIZE:-26214400}
     volumes:
       - burstdata:/var/lib/burst
       # HTTPS: a directory holding tls.crt and tls.key, then publish port 443

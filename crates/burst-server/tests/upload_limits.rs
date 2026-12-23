@@ -15,6 +15,7 @@ use axum::{
 use tower::ServiceExt;
 
 const MAX_FILE: u64 = 64 * 1024;
+const MAX_MESSAGE: u64 = 160 * 1024;
 const CHUNK: usize = 16 * 1024;
 const BOUNDARY: &str = "----UploadLimits";
 
@@ -89,6 +90,7 @@ async fn channel_app(pool: &sqlx::PgPool, max_files: usize) -> (common::TestApp,
     let app = common::TestApp::new(pool.clone()).with_storage(|s| {
         s.max_file_size = MAX_FILE;
         s.max_files_per_message = max_files;
+        s.max_message_size = MAX_MESSAGE;
     });
     let alice = common::seed_user(pool, "alice").await;
     let ch = common::seed_channel(pool, "general", alice.id).await;
@@ -157,15 +159,63 @@ async fn a_file_past_max_file_size_is_refused_while_it_streams(pool: sqlx::PgPoo
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn a_form_past_its_whole_limit_is_413(pool: sqlx::PgPool) {
-    // One file of 64 KiB allowed: the form may carry 64 KiB plus 2 MiB.
-    let (app, uri) = channel_app(&pool, 1).await;
-    let filler = vec![b'x'; 1024 * 1024 - 1024];
+async fn files_within_max_message_size_are_accepted_together(pool: sqlx::PgPool) {
+    let (app, uri) = channel_app(&pool, 10).await;
+    let file = vec![7; 60 * 1024];
     let body = form(&[
-        ("content", None, None, b"padded".to_vec()),
-        ("padding1", None, None, filler.clone()),
-        ("padding2", None, None, filler.clone()),
-        ("padding3", None, None, filler),
+        ("content", None, None, b"two files".to_vec()),
+        (
+            "files",
+            Some("a.bin"),
+            Some("application/octet-stream"),
+            file.clone(),
+        ),
+        (
+            "files",
+            Some("b.bin"),
+            Some("application/octet-stream"),
+            file,
+        ),
+    ]);
+
+    let (status, msg) = post(
+        &app,
+        &uri,
+        "alice@test.example",
+        &multipart(),
+        Body::from(body),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::CREATED, "{msg}");
+    assert_eq!(msg["attachments"].as_array().map(Vec::len), Some(2));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn files_past_max_message_size_together_are_refused_while_they_stream(pool: sqlx::PgPool) {
+    // Each file is within max_file_size; the three pass max_message_size.
+    let (app, uri) = channel_app(&pool, 10).await;
+    let file = vec![7; 60 * 1024];
+    let body = form(&[
+        ("content", None, None, b"three files".to_vec()),
+        (
+            "files",
+            Some("a.bin"),
+            Some("application/octet-stream"),
+            file.clone(),
+        ),
+        (
+            "files",
+            Some("b.bin"),
+            Some("application/octet-stream"),
+            file.clone(),
+        ),
+        (
+            "files",
+            Some("c.bin"),
+            Some("application/octet-stream"),
+            file,
+        ),
     ]);
     let pulled = Arc::new(AtomicUsize::new(0));
 
@@ -179,12 +229,28 @@ async fn a_form_past_its_whole_limit_is_413(pool: sqlx::PgPool) {
     .await;
 
     assert_eq!(status, StatusCode::PAYLOAD_TOO_LARGE, "{problem}");
-    let limit = MAX_FILE + 2 * 1024 * 1024;
     assert_eq!(
         problem["detail"],
-        format!("the request body exceeds {limit} bytes")
+        format!("the request body exceeds {MAX_MESSAGE} bytes")
     );
-    assert!(pulled.load(Ordering::SeqCst) <= limit as usize + CHUNK);
+    assert!(pulled.load(Ordering::SeqCst) <= MAX_MESSAGE as usize + CHUNK);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_limits_endpoint_reports_the_storage_settings(pool: sqlx::PgPool) {
+    let (app, _uri) = channel_app(&pool, 4).await;
+
+    let (status, limits) = app.get("/api/limits", "alice@test.example").await;
+
+    assert_eq!(status, StatusCode::OK, "{limits}");
+    assert_eq!(
+        limits,
+        serde_json::json!({
+            "maxFileSize": MAX_FILE,
+            "maxFilesPerMessage": 4,
+            "maxMessageSize": MAX_MESSAGE,
+        })
+    );
 }
 
 #[sqlx::test(migrations = "../../migrations")]

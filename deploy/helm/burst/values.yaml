@@ -52,8 +52,6 @@ gateway:
     tag: ""
     pullPolicy: IfNotPresent
   replicas: 1
-  # Largest request body, in bytes. Uploads go through the gateway.
-  maxBodySize: 10485760
   extraEnv: []
   resources:
     requests:
@@ -124,6 +122,15 @@ postgresql:
       memory: 128Mi
     limits:
       memory: 512Mi
+
+# ── Uploads ───────────────────────────────────────────────────────────────────
+# The limits on a message's attachments, in bytes. The server applies them, and
+# the gateway's request limit is maxMessageSize.
+uploads:
+  maxFileSize: 20971520
+  maxFilesPerMessage: 10
+  # A message's files and text together; at least maxFileSize.
+  maxMessageSize: 26214400
 
 # ── File storage ──────────────────────────────────────────────────────────────
 storage:
