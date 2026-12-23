@@ -15,7 +15,12 @@ export BARBACANE_TRUSTED_PUBKEY
 # ── 2. Upload SPA to S3 (directly to RustFS) ────────────────────────────────
 /etc/burst/upload-spa.sh
 
-# ── 3. Start background services ────────────────────────────────────────────
+# ── 3. Create the file bucket when files go to S3 through the sidecar ───────
+if [ "${BURST_STORAGE_BACKEND:-gateway}" = gateway ]; then
+  /etc/burst/create-bucket.sh
+fi
+
+# ── 4. Start background services ────────────────────────────────────────────
 /usr/local/bin/barbacane serve \
   --artifact /etc/barbacane/burst-s3.bca \
   --listen 127.0.0.1:8081 \
@@ -25,13 +30,13 @@ export BARBACANE_TRUSTED_PUBKEY
 
 RUST_LOG="${RUST_LOG:-info}" /usr/local/bin/burst /etc/burst/burst.toml &
 
-# ── 4. Wait for Burst to be ready before starting the public gateway ────────
+# ── 5. Wait for Burst to be ready before starting the public gateway ────────
 echo "Waiting for Burst API..."
 until curl -sf http://127.0.0.1:3001/health/live >/dev/null 2>&1; do
   sleep 1
 done
 
-# ── 5. Start public gateway (PID 1, receives signals) ──────────────────────
+# ── 6. Start public gateway (PID 1, receives signals) ──────────────────────
 exec /usr/local/bin/barbacane serve \
   --artifact /etc/barbacane/burst-api.bca \
   --listen 0.0.0.0:8080 \

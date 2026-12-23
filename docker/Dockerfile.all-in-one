@@ -66,8 +66,9 @@ COPY docker/all-in-one/burst.toml /etc/burst/burst.toml
 # ── Copy scripts ─────────────────────────────────────────────────────────────
 COPY docker/env.sh /etc/burst/env.sh
 COPY docker/all-in-one/upload-spa.sh /etc/burst/upload-spa.sh
+COPY docker/create-bucket.sh /etc/burst/create-bucket.sh
 COPY docker/all-in-one/entrypoint.sh /entrypoint.sh
-RUN chmod +x /etc/burst/env.sh /etc/burst/upload-spa.sh /entrypoint.sh
+RUN chmod +x /etc/burst/env.sh /etc/burst/upload-spa.sh /etc/burst/create-bucket.sh /entrypoint.sh
 
 # ── Internal wiring (not user-configurable) ──────────────────────────────────
 ENV BURST_UPSTREAM_URL=http://127.0.0.1:3000 \
