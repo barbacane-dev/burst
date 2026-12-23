@@ -39,16 +39,16 @@ cargo test
 # 4. Security audit
 cargo deny check advisories
 
-# 5. Lint OpenAPI spec (MUST pass — CI gate)
-vacuum lint -f specs/functions specs/burst-api.yaml -r specs/.vacuum.yaml
+# 5. Lint OpenAPI spec (MUST pass — CI gate; vacuum 0.43.2, as CI pins it)
+vacuum lint -f specs/functions specs/burst-api.yaml -r specs/.vacuum.yaml --ignore-file specs/.vacuum-ignore.yaml --fail-severity warn --min-score 95
 ```
 
-The vacuum lint step is a **hard gate** in CI. Any errors will fail the pipeline.
+The vacuum lint step is a **hard gate** in CI. Any warning or error fails the pipeline, and so does a score below 95. When a rule does not describe an operation, list the finding in `specs/.vacuum-ignore.yaml` with the reason.
 
-To debug vacuum errors, use details mode and filter for error markers:
+To debug vacuum findings, use details mode and filter for error and warning markers:
 
 ```bash
-vacuum lint -f specs/functions specs/burst-api.yaml -r specs/.vacuum.yaml --no-banner -d -q 2>&1 | grep "✗"
+vacuum lint -f specs/functions specs/burst-api.yaml -r specs/.vacuum.yaml --ignore-file specs/.vacuum-ignore.yaml --no-banner -d -q 2>&1 | grep -E "✗|▲"
 ```
 
 ## OpenAPI Spec
