@@ -73,6 +73,14 @@
         {
           "type": "generic",
           "path": "deploy/helm/burst/Chart.yaml"
+        },
+        {
+          "type": "generic",
+          "path": "docker/docker-compose.yaml"
+        },
+        {
+          "type": "generic",
+          "path": "docker/docker-compose.all-in-one.yaml"
         }
       ]
     }

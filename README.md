@@ -85,7 +85,8 @@ Barbacane validates JWTs (oidc-auth plugin) and sets `X-Auth-Consumer` / `X-Auth
 
 ```bash
 cp docker/.env.example docker/.env   # Configure secrets + OIDC
-docker compose -f docker/docker-compose.all-in-one.yaml up --build
+docker compose -f docker/docker-compose.all-in-one.yaml pull
+docker compose -f docker/docker-compose.all-in-one.yaml up -d
 ```
 
 **Multi-service** (zero-trust topology with nginx):
@@ -93,7 +94,8 @@ docker compose -f docker/docker-compose.all-in-one.yaml up --build
 ```bash
 cp docker/.env.example docker/.env   # Configure secrets
 make gateway-compile                  # Compile Barbacane artifacts
-docker compose -f docker/docker-compose.yaml up --build
+docker compose -f docker/docker-compose.yaml pull
+docker compose -f docker/docker-compose.yaml up -d
 ```
 
 ## Make targets

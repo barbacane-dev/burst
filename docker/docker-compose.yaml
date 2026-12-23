@@ -5,7 +5,11 @@
 #   cp .env.example .env    # Fill in secrets before first run
 #
 # Usage:
-#   docker compose -f docker/docker-compose.yaml up --build
+#   docker compose -f docker/docker-compose.yaml pull
+#   docker compose -f docker/docker-compose.yaml up -d
+#
+# `pull` fetches the released images; `up --build` builds them from this
+# checkout instead, once bin/<arch>/burst is built (docs/guide/docker.md).
 #
 # Architecture (zero trust):
 #   Browser → nginx (:8080) ─┬─ SPA static files (served directly)
@@ -42,6 +46,7 @@ services:
       - rustfsdata:/data
 
   burst:
+    image: ghcr.io/barbacane-dev/burst:0.3.0  # x-release-please-version
     build:
       context: ..
       dockerfile: Dockerfile
@@ -118,6 +123,7 @@ services:
 
   # nginx — serves SPA static files, proxies /api and /ws to Barbacane
   nginx:
+    image: ghcr.io/barbacane-dev/burst-nginx:0.3.0  # x-release-please-version
     build:
       context: ..
       dockerfile: docker/Dockerfile.nginx
