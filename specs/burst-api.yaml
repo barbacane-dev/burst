@@ -5870,9 +5870,10 @@ components:
 
     CreateDmRequest:
       type: object
-      description: Request body for creating or retrieving a DM channel.
-      required:
-        - userId
+      description: >-
+        Request body for creating or retrieving a DM channel: `userId` for a DM
+        with one user, or `userIds` for a group DM. With both, `userIds` counts.
+      minProperties: 1
       properties:
         userId:
           type: string
@@ -5880,6 +5881,20 @@ components:
           maxLength: 40
           description: ID of the user to open a DM with.
           example: "usr_0193a5e0-7c1a-7000-8000-000000000002"
+        userIds:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: >-
+            IDs of the users to open a group DM with, the caller aside. One ID
+            opens the DM with that user.
+          items:
+            type: string
+            pattern: "^(usr_)?[0-9a-f-]{36}$"
+            maxLength: 40
+          example:
+            - "usr_0193a5e0-7c1a-7000-8000-000000000002"
+            - "usr_0193a5e0-7c1a-7000-8000-000000000003"
 
     SearchResult:
       type: object
