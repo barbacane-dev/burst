@@ -97,6 +97,15 @@ services:
       # Upstreams are on the private compose network; the plugin SSRF guard
       # blocks that egress unless this is set.
       BARBACANE_ALLOW_INTERNAL_EGRESS: "true"
+      # The API artifact also carries the all-in-one image's route serving the
+      # SPA from S3, which this topology does not use: nginx serves the SPA.
+      # The gateway resolves every reference at startup, so these name
+      # nothing real.
+      BURST_SPA_BUCKET: unused
+      BURST_S3_ENDPOINT: http://unused.invalid
+      BURST_S3_REGION: unused
+      BURST_S3_ACCESS_KEY_ID: unused
+      BURST_S3_SECRET_ACCESS_KEY: unused
     command: >
       serve
       --artifact /config/burst-api.bca
@@ -140,6 +149,21 @@ services:
       --listen 0.0.0.0:8081
       --allow-plaintext-upstream
       --max-body-size 104857600
+
+  # Creates the file bucket on first start and exits; finds it on later ones.
+  bucket:
+    image: curlimages/curl:8.24.0
+    volumes:
+      - ./create-bucket.sh:/create-bucket.sh:ro
+    environment:
+      BURST_S3_REGION: us-east-1
+      BURST_S3_BUCKET: burst-files
+      BURST_S3_ACCESS_KEY_ID: burst
+      BURST_S3_SECRET_ACCESS_KEY: ${RUSTFS_ROOT_PASSWORD}
+      BURST_S3_ENDPOINT: http://rustfs:9000
+    entrypoint: ["sh", "/create-bucket.sh"]
+    depends_on:
+      - rustfs
 
 volumes:
   pgdata:
