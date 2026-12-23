@@ -2,7 +2,7 @@
 #
 # Only PostgreSQL and RustFS remain as external services.
 # No need for `make gateway-compile` — .bca artifacts are baked into the image.
-# SPA is uploaded to RustFS at startup and served via Barbacane's S3 dispatcher.
+# Burst serves the web client compiled into its binary, through the gateway.
 #
 # Usage:
 #   cp docker/.env.example docker/.env   # Fill in secrets
@@ -11,7 +11,7 @@
 # Architecture:
 #   Browser → Barbacane API (:8080) ─┬─ /api/* → Burst (:3000) → PostgreSQL
 #                                    ├─ /ws    → Burst (:3000) [WebSocket]
-#                                    └─ /*     → RustFS (SPA via S3 dispatcher)
+#                                    └─ /*     → Burst (:3000) [web client]
 #                                    Barbacane S3 (:8081) → RustFS (file storage)
 
 services:
@@ -61,19 +61,18 @@ services:
       BURST_OIDC_ISSUER_URL: ${BURST_OIDC_ISSUER_URL:?Set BURST_OIDC_ISSUER_URL in .env}
       BURST_OIDC_ISSUER_OVERRIDE: ${BURST_OIDC_ISSUER_OVERRIDE:-${BURST_OIDC_ISSUER_URL}}
       BURST_OIDC_GROUPS_CLAIM: ${BURST_OIDC_GROUPS_CLAIM:-roles}
-      # S3 — shared credentials for file storage and SPA buckets
+      # S3 file storage
       BURST_S3_REGION: us-east-1
       BURST_S3_BUCKET: burst-files
-      BURST_SPA_BUCKET: burst-spa
       BURST_S3_ACCESS_KEY_ID: burst
       BURST_S3_SECRET_ACCESS_KEY: ${RUSTFS_ROOT_PASSWORD}
       BURST_S3_ENDPOINT: http://rustfs:9000
       BURST_S3_API_KEY: ${S3_API_KEY:-burst-internal-key}
-      # Frontend OIDC (runtime /env.js injection)
-      OIDC_AUTHORITY: ${OIDC_AUTHORITY:-}
-      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
-      OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-}
-      OIDC_SCOPE: ${OIDC_SCOPE:-}
+      # The web client's sign-in, rendered into /env.js by Burst
+      BURST_WEB_OIDC_AUTHORITY: ${OIDC_AUTHORITY:-}
+      BURST_WEB_OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
+      BURST_WEB_OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-}
+      BURST_WEB_OIDC_SCOPE: ${OIDC_SCOPE:-}
       # Storage gateway (internal wiring)
       BURST_STORAGE_BACKEND: gateway
       BURST_STORAGE_GATEWAY_URL: http://127.0.0.1:8081

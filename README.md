@@ -53,12 +53,12 @@ Browser (:5173) → Vite ─┬─ /api/* → Barbacane (:8080) → Burst (:3000
                                     Mock OIDC (:9099)    Barbacane-S3 (:8081) → RustFS (:9000)
 ```
 
-**Production — all-in-one** (single container, SPA served from S3):
+**Production — all-in-one** (single container, Burst serving the web client):
 
 ```
 Browser → Barbacane API (:8080) ─┬─ /api/* → Burst (:3000) → PostgreSQL
                                  ├─ /ws    → Burst (:3000)
-                                 └─ /*     → RustFS (SPA via S3 dispatcher)
+                                 └─ /*     → Burst (:3000) (web client)
                                  Barbacane S3 (:8081) → RustFS (file storage)
 ```
 
@@ -74,7 +74,7 @@ Browser → nginx (:8080) ─┬─ /*     → SPA static files
 
 Two Barbacane instances in both topologies (zero-trust, minimal attack surface):
 
-- **Public gateway** — oidc-auth, acl, rate-limit, response-transformer, http-upstream, ws-upstream, s3. Handles all API, WebSocket, and SPA traffic.
+- **Public gateway** — oidc-auth, acl, rate-limit, response-transformer, http-upstream, ws-upstream. Handles all API, WebSocket, and web client traffic.
 - **S3 sidecar** — s3, apikey-auth only. Internal, serves Burst's file storage operations.
 
 Barbacane validates JWTs (oidc-auth plugin) and sets `X-Auth-Consumer` / `X-Auth-Consumer-Groups` before forwarding to Burst. JIT user provisioning maps `preferred_username`, `name`, `email` from OIDC claims, and `admin` group to admin role. WebSocket auth uses `?access_token=` query param (RFC 6750 §2.3).

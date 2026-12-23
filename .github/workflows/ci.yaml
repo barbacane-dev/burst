@@ -75,7 +75,7 @@ jobs:
         working-directory: ui
     steps:
       - uses: actions/checkout@v7
-      # The node major the web and all-in-one images build the UI with.
+      # The node major the web image and the release binaries build the UI with.
       - uses: actions/setup-node@v7
         with:
           node-version: 26
@@ -172,6 +172,17 @@ jobs:
 
       - name: Lint
         run: cargo clippy --workspace --all-targets -- -D warnings
+
+      # Release builds compile the web client in (rust-embed reads ui/dist); the
+      # all-in-one image serves the one in its binary.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: Build the web client
+        working-directory: ui
+        run: npm ci && npm run build
 
       - name: Build release binary and seed example
         env:
@@ -335,12 +346,6 @@ jobs:
           BURST_OIDC_ISSUER_URL: http://127.0.0.1:9099/burst
           BURST_OIDC_ISSUER_OVERRIDE: http://localhost:9099/burst
           BURST_OIDC_GROUPS_CLAIM: roles
-          BURST_S3_REGION: us-east-1
-          BURST_S3_BUCKET: burst-ci
-          BURST_S3_ACCESS_KEY_ID: ci-key
-          BURST_S3_SECRET_ACCESS_KEY: ci-secret
-          BURST_S3_ENDPOINT: http://localhost:9000
-          BURST_SPA_BUCKET: burst-ci-spa
           # Burst and the mock IdP are loopback upstreams; the plugin SSRF
           # guard blocks loopback egress unless this is set.
           BARBACANE_ALLOW_INTERNAL_EGRESS: "true"
@@ -490,7 +495,6 @@ jobs:
             -e BURST_OIDC_GROUPS_CLAIM=roles \
             -e BURST_S3_REGION=us-east-1 \
             -e BURST_S3_BUCKET=burst-files \
-            -e BURST_SPA_BUCKET=burst-spa \
             -e BURST_S3_ACCESS_KEY_ID=burst \
             -e BURST_S3_SECRET_ACCESS_KEY=burst-e2e-secret \
             -e BURST_S3_ENDPOINT=http://127.0.0.1:9000 \

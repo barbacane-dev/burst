@@ -76,20 +76,6 @@ spec:
             # and the upstreams are cluster Services.
             - name: BARBACANE_ALLOW_INTERNAL_EGRESS
               value: "true"
-            # The API artifact also carries a route serving the SPA from S3,
-            # which this chart does not use: web serves the SPA and the route
-            # sends only /api and /ws here. The gateway resolves every
-            # reference at startup, so these name nothing real.
-            - name: BURST_SPA_BUCKET
-              value: unused
-            - name: BURST_S3_ENDPOINT
-              value: http://unused.invalid
-            - name: BURST_S3_REGION
-              value: unused
-            - name: BURST_S3_ACCESS_KEY_ID
-              value: unused
-            - name: BURST_S3_SECRET_ACCESS_KEY
-              value: unused
             {{- with .Values.gateway.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
