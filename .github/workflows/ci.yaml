@@ -412,6 +412,12 @@ jobs:
       needs.build.result == 'success' &&
       !contains(needs.*.result, 'failure')
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # local: the image's own volume, the default. gateway: S3 through the
+        # image's storage sidecar, to RustFS.
+        storage: [local, gateway]
     services:
       postgres:
         image: postgres:17
@@ -472,6 +478,7 @@ jobs:
           docker build -t localhost/burst-aio:e2e -f docker/Dockerfile.all-in-one .
 
       - name: Start RustFS
+        if: matrix.storage == 'gateway'
         run: |
           docker run -d --name rustfs --network host \
             -e RUSTFS_ROOT_USER=burst -e RUSTFS_ROOT_PASSWORD=burst-e2e-secret \
@@ -483,25 +490,34 @@ jobs:
           ci-bin/examples/seed "$DATABASE_URL"
 
       # Host networking stands in for the compose network: PostgreSQL, RustFS
-      # and the identity provider are on localhost.
+      # and the identity provider are on localhost. The S3 settings are those
+      # of docker/docker-compose.all-in-one.s3.yaml.
       - name: Start the all-in-one container
+        env:
+          STORAGE: ${{ matrix.storage }}
         run: |
+          set --
+          if [ "$STORAGE" = gateway ]; then
+            set -- \
+              -e BURST_S3_REGION=us-east-1 \
+              -e BURST_S3_BUCKET=burst-files \
+              -e BURST_S3_ACCESS_KEY_ID=burst \
+              -e BURST_S3_SECRET_ACCESS_KEY=burst-e2e-secret \
+              -e BURST_S3_ENDPOINT=http://127.0.0.1:9000 \
+              -e BURST_S3_API_KEY=burst-e2e-key \
+              -e BURST_STORAGE_BACKEND=gateway \
+              -e BURST_STORAGE_GATEWAY_URL=http://127.0.0.1:8081 \
+              -e BURST_STORAGE_GATEWAY_API_KEY=burst-e2e-key
+          fi
           docker run -d --name burst --network host \
+            -v burst-data:/var/lib/burst \
             -e BURST_DATABASE_URL="$DATABASE_URL" \
             -e BURST_AUTH_MODE=trusted-headers \
             -e BURST_AUTH_TRUSTED_PROXIES=127.0.0.1/32 \
             -e BURST_OIDC_ISSUER_URL=http://127.0.0.1:9099/burst \
             -e BURST_OIDC_ISSUER_OVERRIDE=http://localhost:9099/burst \
             -e BURST_OIDC_GROUPS_CLAIM=roles \
-            -e BURST_S3_REGION=us-east-1 \
-            -e BURST_S3_BUCKET=burst-files \
-            -e BURST_S3_ACCESS_KEY_ID=burst \
-            -e BURST_S3_SECRET_ACCESS_KEY=burst-e2e-secret \
-            -e BURST_S3_ENDPOINT=http://127.0.0.1:9000 \
-            -e BURST_S3_API_KEY=burst-e2e-key \
-            -e BURST_STORAGE_BACKEND=gateway \
-            -e BURST_STORAGE_GATEWAY_URL=http://127.0.0.1:8081 \
-            -e BURST_STORAGE_GATEWAY_API_KEY=burst-e2e-key \
+            "$@" \
             localhost/burst-aio:e2e
           for i in $(seq 1 60); do
             code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/channels 2>/dev/null) || true
@@ -541,6 +557,19 @@ jobs:
           asset=$(curl -fsS "$GATEWAY_URL/channels/general" | grep -oE '/assets/[^"]+[.]js' | head -n 1)
           test -n "$asset" || { echo "::error::index.html names no script under /assets/"; exit 1; }
           check "$asset"
+
+      - name: Files are where the storage setting puts them
+        env:
+          STORAGE: ${{ matrix.storage }}
+        run: |
+          count=$(docker run --rm -v burst-data:/data debian:trixie-slim \
+            find /data/uploads -type f | wc -l)
+          if [ "$STORAGE" = local ]; then
+            test "$count" -gt 0 || { echo "::error::no file on the volume after the smoke tests"; exit 1; }
+          else
+            test "$count" -eq 0 || { echo "::error::$count files on the volume with S3 storage"; exit 1; }
+          fi
+          echo "$count files on the volume ($STORAGE storage)"
 
       - name: Show container logs
         if: failure()

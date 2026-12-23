@@ -9,19 +9,22 @@ export BARBACANE_ALLOW_INTERNAL_EGRESS=true
 : "${BARBACANE_TRUSTED_PUBKEY:=$(cat /etc/barbacane/trusted.pub)}"
 export BARBACANE_TRUSTED_PUBKEY
 
-# ── 1. Create the file bucket when files go to S3 through the sidecar ───────
-if [ "${BURST_STORAGE_BACKEND:-gateway}" = gateway ]; then
+# Files go to the volume at /var/lib/burst unless BURST_STORAGE_BACKEND is
+# gateway: then to S3, through the storage sidecar. Matches burst.toml.
+STORAGE_BACKEND="${BURST_STORAGE_BACKEND:-local}"
+
+# ── 1. With S3 storage: create the bucket, start the storage sidecar ────────
+if [ "$STORAGE_BACKEND" = gateway ]; then
   /etc/burst/create-bucket.sh
+  /usr/local/bin/barbacane serve \
+    --artifact /etc/barbacane/burst-s3.bca \
+    --listen 127.0.0.1:8081 \
+    --admin-bind off \
+    --allow-plaintext-upstream \
+    --max-body-size 104857600 &
 fi
 
-# ── 2. Start background services ────────────────────────────────────────────
-/usr/local/bin/barbacane serve \
-  --artifact /etc/barbacane/burst-s3.bca \
-  --listen 127.0.0.1:8081 \
-  --admin-bind off \
-  --allow-plaintext-upstream \
-  --max-body-size 104857600 &
-
+# ── 2. Start Burst ──────────────────────────────────────────────────────────
 RUST_LOG="${RUST_LOG:-info}" /usr/local/bin/burst /etc/burst/burst.toml &
 
 # ── 3. Wait for Burst to be ready before starting the public gateway ────────

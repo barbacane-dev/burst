@@ -58,6 +58,12 @@ COPY docker/create-bucket.sh /etc/burst/create-bucket.sh
 COPY docker/all-in-one/entrypoint.sh /entrypoint.sh
 RUN chmod +x /etc/burst/create-bucket.sh /entrypoint.sh
 
+# ── File storage ─────────────────────────────────────────────────────────────
+# Uploads, emoji and export archives, unless files go to S3. Mount a volume
+# here to keep them across container replacements.
+RUN mkdir -p /var/lib/burst/uploads
+VOLUME /var/lib/burst
+
 # ── Internal wiring (not user-configurable) ──────────────────────────────────
 ENV BURST_UPSTREAM_URL=http://127.0.0.1:3000 \
     BURST_UPSTREAM_WS_URL=ws://127.0.0.1:3000
