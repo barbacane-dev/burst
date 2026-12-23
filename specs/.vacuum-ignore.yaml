@@ -19,9 +19,6 @@ owasp-define-error-validation:
   - $.paths['/{path+}'].get.responses
 
 owasp-define-error-responses-429:
-  # The incoming webhook opts out of the global chain (`x-barbacane-middlewares: []`)
-  # so oidc-auth does not run: rate-limit does not run either.
-  - $.paths['/api/webhooks/{webhookId}/trigger'].post.responses
   # Frontend routes, as above.
   - $.paths['/'].get.responses
   - $.paths['/api/{path+}'].get.responses
@@ -29,10 +26,13 @@ owasp-define-error-responses-429:
 
 owasp-rate-limit:
   # No rate-limit middleware on these routes, so no rate-limit headers.
-  - $.paths['/api/webhooks/{webhookId}/trigger'].post.responses['201']
   - $.paths['/api/{path+}'].get.responses['404']
   - $.paths['/{path+}'].get.responses['200']
   - $.paths['/{path+}'].get.responses['404']
+
+barbacane-global-auth-disabled:
+  # The incoming webhook authenticates with its own bearer token, which Burst checks.
+  - $.paths['/api/webhooks/{webhookId}/trigger'].post
 
 owasp-define-error-responses-500:
   # Frontend routes, as above: answered by the gateway's mock and s3 dispatchers.

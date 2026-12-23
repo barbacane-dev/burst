@@ -4566,7 +4566,8 @@ paths:
       summary: Trigger an incoming webhook
       description: >-
         Posts a message to the channel associated with this incoming webhook.
-        Authenticates via the webhook's bearer token, not OIDC.
+        Authenticates via the webhook's bearer token, not OIDC. Each client
+        address may call it 60 times a minute.
       tags:
         - Webhooks
       security:
@@ -4575,7 +4576,15 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares: []
+      x-barbacane-middlewares:
+        - name: oidc-auth
+          enabled: false
+        - name: rate-limit
+          config:
+            quota: 60
+            window: 60
+            policy_name: incoming-webhook
+            partition_key: client_ip
       parameters:
         - $ref: "#/components/parameters/WebhookId"
       requestBody:
@@ -4588,6 +4597,15 @@ paths:
       responses:
         "201":
           description: Message created
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
           content:
             application/json:
               schema:
@@ -4598,6 +4616,8 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
         "500":
           $ref: "#/components/responses/InternalError"
 

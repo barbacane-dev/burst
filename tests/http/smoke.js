@@ -927,6 +927,7 @@ export function smoke() {
       "Trigger incoming webhook → 201": (r) => r.status === 201,
       "Message has content": (r) => r.json().content === "Hello from k6 smoke test!",
       "Message has channelId": (r) => r.json().channelId === channelId,
+      "Incoming webhook limited to 60 a minute": (r) => r.headers["X-Ratelimit-Limit"] === "60",
     });
 
     // Trigger with bad token → 401

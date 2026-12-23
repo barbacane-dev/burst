@@ -39,7 +39,8 @@ Every operation in `specs/burst-api.yaml` carries two Barbacane extensions:
   (e.g., `http-upstream` to the Burst server, or `ws-upstream` for WebSocket).
 - **`x-barbacane-middlewares`** — lists the plugins that run before dispatch
   (e.g., `oidc-auth`, `acl`, `rate-limit`). An empty array `[]` disables
-  all global middlewares for that operation.
+  all global middlewares for that operation; an entry with `enabled: false`
+  drops one global middleware and keeps the rest.
 
 Example from the spec:
 
@@ -211,9 +212,10 @@ operation admits reach the upstream. Two consequences for these specs:
 
 - `specs/burst-s3.yaml` declares a `StorageKey` `apiKey` scheme naming
   `X-Storage-Key`, the header its `apikey-auth` middleware reads.
-- `POST /api/webhooks/{webhookId}/trigger` opts out of the OIDC chain and is
-  authenticated by Burst against the webhook's own token, so it declares a
-  `WebhookToken` bearer scheme. Without it the gateway would strip the
+- `POST /api/webhooks/{webhookId}/trigger` drops the global `oidc-auth`
+  (`enabled: false`), runs its own `rate-limit` (60 calls a minute per client
+  address) and is authenticated by Burst against the webhook's own token, so it
+  declares a `WebhookToken` bearer scheme. Without it the gateway would strip the
   `Authorization` header and the webhook would fail with nothing logged.
 
 Headers a plugin's own configuration names, such as the `rate-limit` partition
