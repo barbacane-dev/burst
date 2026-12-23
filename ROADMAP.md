@@ -275,8 +275,8 @@ One container running Barbacane and Burst, plus PostgreSQL, is the default insta
 ### Infrastructure & docs
 
 - [ ] Compose file with two services (the all-in-one image and `postgres`) and a quick start
-- [ ] Backup and restore documented as one command each, covering the database and the files volume
-- [ ] PostgreSQL's major version pinned in the compose files, and the upgrade from one major version to the next documented
+- [x] Backup and restore documented as one command each, covering the database and the files volume
+- [x] PostgreSQL's major version pinned in the compose files, and the upgrade from one major version to the next documented
 - [ ] Docs restructured around the all-in-one install and the installs for several nodes; Burst without the gateway documented for development and trusted networks only
 
 ---
