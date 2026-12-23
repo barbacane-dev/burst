@@ -5,6 +5,12 @@ set -e
 # the plugin SSRF guard blocks that egress unless this is set.
 export BARBACANE_ALLOW_INTERNAL_EGRESS=true
 
+# Barbacane holds a relayed response whole, up to this many bytes, so it must
+# fit the largest export Burst builds; the storage sidecar's request limit
+# must fit it too, since exports are stored through it.
+MAX_EXPORT_SIZE="${BURST_STORAGE_MAX_EXPORT_SIZE:-104857600}"
+export BARBACANE_MAX_UPSTREAM_RESPONSE_BYTES="$MAX_EXPORT_SIZE"
+
 # The key the image's artifacts were signed with, unless one is set.
 : "${BARBACANE_TRUSTED_PUBKEY:=$(cat /etc/barbacane/trusted.pub)}"
 export BARBACANE_TRUSTED_PUBKEY
@@ -26,7 +32,7 @@ fi
   --listen 127.0.0.1:8081 \
   --admin-bind off \
   --allow-plaintext-upstream \
-  --max-body-size 104857600 &
+  --max-body-size "$MAX_EXPORT_SIZE" &
 
 RUST_LOG="${RUST_LOG:-info}" /usr/local/bin/burst /etc/burst/burst.toml &
 

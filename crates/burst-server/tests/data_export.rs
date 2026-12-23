@@ -599,3 +599,73 @@ async fn a_long_channel_is_exported_whole(pool: sqlx::PgPool) {
     assert_eq!(contents[500], "message 501");
     assert_eq!(contents[1200], "message 1201");
 }
+
+/// The temporary files an export leaves in the temp folder.
+fn leftovers(export_id: &str) -> Vec<std::path::PathBuf> {
+    let id = burst_core::id::parse_prefixed_id(export_id, "exp_").expect("export id");
+    let stem = burst_server::services::export::temp_path(id)
+        .file_stem()
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    std::fs::read_dir(std::env::temp_dir())
+        .unwrap()
+        .filter_map(|entry| entry.ok().map(|e| e.path()))
+        .filter(|path| path.to_string_lossy().contains(&stem))
+        .collect()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_archive_over_the_export_limit_fails_with_the_reason(pool: sqlx::PgPool) {
+    let mut w = world(&pool).await;
+    w.app = w.app.with_storage(|s| s.max_export_size = 8 * 1024);
+    // Random text, so the archive's compression cannot bring it under.
+    sqlx::query(
+        "INSERT INTO messages (id, channel_id, user_id, content, created_at) \
+         SELECT gen_random_uuid(), $1, $2, \
+                (SELECT string_agg(md5(random()::text || n || g), '') \
+                 FROM generate_series(1, 8) AS g), now() \
+         FROM generate_series(1, 200) AS n",
+    )
+    .bind(w.general)
+    .bind(w.alice)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let export = w.export(json!({})).await;
+    assert_eq!(export["status"], "failed", "{export}");
+    let error = export["error"].as_str().unwrap();
+    assert!(
+        error.contains("export limit of 8192 bytes") && error.contains("storage.max_export_size"),
+        "{error}"
+    );
+    let id = export["id"].as_str().unwrap();
+    assert_eq!(leftovers(id), Vec::<std::path::PathBuf>::new());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_file_that_cannot_fit_fails_the_export_before_it_is_read(pool: sqlx::PgPool) {
+    let mut w = world(&pool).await;
+    w.app = w.app.with_storage(|s| s.max_export_size = 4 * 1024);
+    let msg = w
+        .message(w.general, w.alice, "big file", "2026-09-01T10:00:00Z")
+        .await;
+    // Recorded but not stored: reading it would end in a missing file, so a
+    // failed export shows the size was checked first.
+    w.attach(msg, "big.bin", &[b'x'; 5000], false).await;
+
+    let export = w.export(json!({})).await;
+    assert_eq!(export["status"], "failed", "{export}");
+    assert!(
+        export["error"]
+            .as_str()
+            .unwrap()
+            .contains("export limit of 4096 bytes"),
+        "{export}"
+    );
+    assert_eq!(
+        leftovers(export["id"].as_str().unwrap()),
+        Vec::<std::path::PathBuf>::new()
+    );
+}
