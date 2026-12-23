@@ -286,6 +286,34 @@ export function smoke() {
       authHeaders(aliceToken),
     );
     check(single, { "Get single message → 200": (r) => r.status === 200 });
+
+    // Shift+Enter in the composer puts newlines in a message.
+    const multiline = http.post(
+      `${GATEWAY}/api/channels/${channelId}/messages`,
+      JSON.stringify({ content: "Line one\nLine two" }),
+      jsonAuthHeaders(aliceToken),
+    );
+    check(multiline, {
+      "Send multi-line message → 201": (r) => r.status === 201,
+      "Multi-line content kept": (r) =>
+        r.status === 201 && r.json().content === "Line one\nLine two",
+    });
+
+    const multilineEdit = http.patch(
+      `${GATEWAY}/api/channels/${channelId}/messages/${multiline.json().id}`,
+      JSON.stringify({ content: "Line one\nLine two\nLine three" }),
+      jsonAuthHeaders(aliceToken),
+    );
+    check(multilineEdit, {
+      "Edit to multi-line message → 200": (r) => r.status === 200,
+    });
+
+    const blank = http.post(
+      `${GATEWAY}/api/channels/${channelId}/messages`,
+      JSON.stringify({ content: " \n " }),
+      jsonAuthHeaders(aliceToken),
+    );
+    check(blank, { "Blank message → 400": (r) => r.status === 400 });
   });
 
   // ── 6. Reactions ────────────────────────────────────────────────────────
@@ -375,6 +403,31 @@ export function smoke() {
     check(txtDownload, {
       "Download text file → 200": (r) => r.status === 200,
       "Text file integrity OK": (r) => r.body === HELLO_TXT,
+    });
+
+    // A file sent without text: the composer sends an empty content field.
+    const fileOnly = http.post(
+      `${GATEWAY}/api/channels/${channelId}/messages`,
+      {
+        content: "",
+        files: http.file(HELLO_TXT, "only-a-file.txt", "text/plain"),
+      },
+      { headers: { Authorization: `Bearer ${aliceToken}`, Accept: "application/json" } },
+    );
+    check(fileOnly, {
+      "Upload file without text → 201": (r) => r.status === 201,
+    });
+
+    const multilineUpload = http.post(
+      `${GATEWAY}/api/channels/${channelId}/messages`,
+      {
+        content: "Two lines\nwith a file",
+        files: http.file(HELLO_TXT, "with-text.txt", "text/plain"),
+      },
+      { headers: { Authorization: `Bearer ${aliceToken}`, Accept: "application/json" } },
+    );
+    check(multilineUpload, {
+      "Upload file with multi-line text → 201": (r) => r.status === 201,
     });
 
     // Auth guard
@@ -536,6 +589,18 @@ export function smoke() {
       "At least 2 users": (r) => r.json().items.length >= 2,
     });
 
+    const firstPage = http.get(`${GATEWAY}/api/users?limit=1`, authHeaders(aliceToken));
+    const secondPage = http.get(
+      `${GATEWAY}/api/users?limit=1&cursor=${firstPage.json().cursor}`,
+      authHeaders(aliceToken),
+    );
+    check(secondPage, {
+      "Users page 2 by cursor → 200": (r) => r.status === 200,
+      "Page 2 starts after page 1": (r) =>
+        r.status === 200 &&
+        r.json().items[0].id !== firstPage.json().items[0].id,
+    });
+
     const getUser = http.get(
       `${GATEWAY}/api/users/${bobId}`,
       authHeaders(aliceToken),
@@ -567,6 +632,18 @@ export function smoke() {
     );
     check(dm2, {
       "DM is idempotent": (r) => r.json().id === dmId,
+    });
+
+    // The sidebar starts a group DM with userIds; one ID in it is the 1-to-1 DM.
+    const byIds = http.post(
+      `${GATEWAY}/api/dms`,
+      JSON.stringify({ userIds: [bobId] }),
+      jsonAuthHeaders(aliceToken),
+    );
+    check(byIds, {
+      "DM by userIds → 200": (r) => r.status === 200,
+      "userIds with one ID is the same DM": (r) =>
+        r.status === 200 && r.json().id === dmId,
     });
 
     // Send a message in the DM

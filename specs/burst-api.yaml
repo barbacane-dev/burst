@@ -129,9 +129,9 @@ paths:
           description: Pagination cursor (opaque token from previous response)
           schema:
             type: string
-            pattern: "^ch_[0-9a-f-]{36}$"
-            maxLength: 39
-            example: "ch_0193a5e0-7c1a-7000-8000-000000000001"
+            pattern: "^usr_[0-9a-f-]{36}$"
+            maxLength: 40
+            example: "usr_0193a5e0-7c1a-7000-8000-000000000001"
         - name: limit
           in: query
           description: Number of results per page
@@ -5656,9 +5656,9 @@ components:
       properties:
         content:
           type: string
-          pattern: "^.+$"
+          pattern: "^[\\s\\S]*\\S[\\s\\S]*$"
           maxLength: 4000
-          description: Message text content.
+          description: Message text content, on one or more lines; not blank.
           example: "Hello, world!"
         threadId:
           type: string
@@ -5675,9 +5675,9 @@ components:
       properties:
         content:
           type: string
-          pattern: "^.+$"
+          pattern: "^[\\s\\S]*$"
           maxLength: 4000
-          description: Message text content.
+          description: Message text content, on one or more lines; empty when the message is only files.
         threadId:
           type: string
           maxLength: 40
@@ -5699,9 +5699,9 @@ components:
       properties:
         content:
           type: string
-          pattern: "^.+$"
+          pattern: "^[\\s\\S]*\\S[\\s\\S]*$"
           maxLength: 4000
-          description: Updated message text content.
+          description: Updated message text content, on one or more lines; not blank.
           example: "Hello, world! (edited)"
 
     ReactionCount:
@@ -5870,9 +5870,10 @@ components:
 
     CreateDmRequest:
       type: object
-      description: Request body for creating or retrieving a DM channel.
-      required:
-        - userId
+      description: >-
+        Request body for creating or retrieving a DM channel: `userId` for a DM
+        with one user, or `userIds` for a group DM. With both, `userIds` counts.
+      minProperties: 1
       properties:
         userId:
           type: string
@@ -5880,6 +5881,20 @@ components:
           maxLength: 40
           description: ID of the user to open a DM with.
           example: "usr_0193a5e0-7c1a-7000-8000-000000000002"
+        userIds:
+          type: array
+          minItems: 1
+          maxItems: 100
+          description: >-
+            IDs of the users to open a group DM with, the caller aside. One ID
+            opens the DM with that user.
+          items:
+            type: string
+            pattern: "^(usr_)?[0-9a-f-]{36}$"
+            maxLength: 40
+          example:
+            - "usr_0193a5e0-7c1a-7000-8000-000000000002"
+            - "usr_0193a5e0-7c1a-7000-8000-000000000003"
 
     SearchResult:
       type: object
@@ -5956,8 +5971,8 @@ components:
             $ref: "#/components/schemas/SearchResult"
         cursor:
           type: string
-          maxLength: 40
-          pattern: "^msg_[0-9a-f-]{36}$"
+          maxLength: 64
+          pattern: "^[0-9.]+_[0-9a-f-]{36}$"
           description: Cursor for next page, absent if no more results.
 
     Attachment:
