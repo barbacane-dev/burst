@@ -27,6 +27,10 @@ x-barbacane-middlewares:
         set:
           Referrer-Policy: strict-origin-when-cross-origin
           Permissions-Policy: camera=(), microphone=(), geolocation=()
+  # Every request body but a message's stays within 1 MiB.
+  - name: request-size-limit
+    config:
+      max_bytes: 1048576
   - name: oidc-auth
     config:
       issuer_url: "env://BURST_OIDC_ISSUER_URL"
@@ -559,6 +563,44 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/VersionInfo"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/limits:
+    get:
+      operationId: getLimits
+      summary: Upload limits
+      description: >-
+        The limits this server applies to a message's attachments, so a client
+        can check a message before sending it.
+      tags:
+        - Users
+      security:
+        - BearerAuth: []
+      x-barbacane-dispatch:
+        name: http-upstream
+        config:
+          url: "env://BURST_UPSTREAM_URL"
+      responses:
+        "200":
+          description: The limits
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Limits"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "429":
@@ -1274,6 +1316,11 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
+      # A message with attachments may reach the gateway's --max-body-size,
+      # which each install sets to storage.max_message_size.
+      x-barbacane-middlewares:
+        - name: request-size-limit
+          enabled: false
       parameters:
         - $ref: "#/components/parameters/ChannelId"
       requestBody:
@@ -1921,7 +1968,6 @@ paths:
               schema:
                 type: string
                 format: binary
-                maxLength: 10485760
         "400":
           $ref: "#/components/responses/MalformedRequest"
         "401":
@@ -6291,9 +6337,11 @@ components:
           items:
             type: string
             format: binary
-            maxLength: 10485760
-          maxItems: 10
-          description: File attachments (max 10 files, 10 MB each).
+          maxItems: 100
+          description: >-
+            File attachments. Burst takes up to `storage.max_files_per_message`
+            files of up to `storage.max_file_size` each, within
+            `storage.max_message_size` for the whole message (`GET /api/limits`).
 
     EditMessageRequest:
       type: object
@@ -6493,6 +6541,38 @@ components:
           pattern: "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$"
           description: "`info.version` of the OpenAPI document this server implements."
           example: "0.1.0"
+
+    Limits:
+      type: object
+      description: The limits on a message's attachments.
+      required:
+        - maxFileSize
+        - maxFilesPerMessage
+        - maxMessageSize
+      properties:
+        maxFileSize:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9223372036854775807
+          description: Largest file, in bytes (`storage.max_file_size`).
+          example: 20971520
+        maxFilesPerMessage:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9223372036854775807
+          description: Most files one message carries (`storage.max_files_per_message`).
+          example: 10
+        maxMessageSize:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9223372036854775807
+          description: >-
+            Largest message, its files and text together, in bytes
+            (`storage.max_message_size`).
+          example: 26214400
 
     CreateDmRequest:
       type: object

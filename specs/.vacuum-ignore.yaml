@@ -8,6 +8,7 @@ owasp-define-error-validation:
   - $.paths['/api/users/me/status'].delete.responses
   - $.paths['/api/users/me/do-not-disturb'].get.responses
   - $.paths['/api/version'].get.responses
+  - $.paths['/api/limits'].get.responses
   - $.paths['/api/emojis'].get.responses
   - $.paths['/api/admin/exports'].get.responses
   - $.paths['/api/admin/emojis'].get.responses
@@ -49,6 +50,11 @@ operation-success-response:
   - $.paths['/ws'].get.responses
   # The /api catch-all exists to answer 404 for a path no operation matches.
   - $.paths['/api/{path+}'].get.responses
+
+owasp-string-limit:
+  # A file's size limit is a setting, storage.max_file_size, which Burst
+  # applies while it reads; the gateway's --max-body-size bounds the request.
+  - $.components.schemas['SendMessageMultipart'].properties['files'].items
 
 owasp-string-restricted:
   # Catch-all path parameters: any path, up to maxLength.

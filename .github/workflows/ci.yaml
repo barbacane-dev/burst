@@ -352,7 +352,7 @@ jobs:
             --listen 0.0.0.0:8080 \
             --dev \
             --allow-plaintext-upstream \
-            --max-body-size 10485760 > /tmp/barbacane.log 2>&1 &
+            --max-body-size 26214400 > /tmp/barbacane.log 2>&1 &
           echo $! > /tmp/barbacane.pid
           for i in $(seq 1 30); do
             code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/channels 2>/dev/null) || true

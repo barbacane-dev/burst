@@ -66,6 +66,8 @@ services:
       BURST_STORAGE_GATEWAY_URL: http://barbacane-s3:8081
       BURST_STORAGE_GATEWAY_API_KEY: ${S3_API_KEY:?Set S3_API_KEY in .env}
       BURST_STORAGE_LOCAL_PATH: /var/lib/burst/uploads
+      # The largest message; the gateway and nginx limits below follow it.
+      BURST_STORAGE_MAX_MESSAGE_SIZE: ${BURST_STORAGE_MAX_MESSAGE_SIZE:-26214400}
     depends_on:
       postgres:
         condition: service_healthy
@@ -111,7 +113,7 @@ services:
       --artifact /config/burst-api.bca
       --listen 0.0.0.0:8080
       --allow-plaintext-upstream
-      --max-body-size 10485760
+      --max-body-size ${BURST_STORAGE_MAX_MESSAGE_SIZE:-26214400}
     depends_on:
       burst:
         condition: service_healthy
@@ -123,6 +125,8 @@ services:
       dockerfile: docker/Dockerfile.nginx
     ports:
       - "8080:8080"
+    environment:
+      BURST_STORAGE_MAX_MESSAGE_SIZE: ${BURST_STORAGE_MAX_MESSAGE_SIZE:-26214400}
     depends_on:
       - barbacane
 

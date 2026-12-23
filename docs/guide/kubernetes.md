@@ -74,7 +74,7 @@ With more than one server replica the chart switches the event broker to Postgre
 
 ## Values
 
-The chart refuses combinations that would install but not work: no OIDC issuer, no database, local storage with several replicas, S3 without an endpoint or credentials, a route with no Gateway to attach to. See `deploy/helm/burst/values.yaml` for every value, each with its default and what it does.
+The chart refuses combinations that would install but not work: no OIDC issuer, no database, local storage with several replicas, S3 without an endpoint or credentials, a route with no Gateway to attach to, a message limit below the file limit. `uploads.*` sets the limits on a message's attachments, and the gateway's request limit is `uploads.maxMessageSize`. See `deploy/helm/burst/values.yaml` for every value, each with its default and what it does.
 
 ## Rolling updates
 

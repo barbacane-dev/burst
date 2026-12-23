@@ -19,6 +19,7 @@ Handles all client-facing traffic — REST API calls and WebSocket connections.
 | `acl` | Enforces role-based access (admin, moderator, member, guest) |
 | `rate-limit` | Throttles requests per consumer |
 | `response-transformer` | Sets `Referrer-Policy` and `Permissions-Policy` on every response |
+| `request-size-limit` | Holds every request body to 1 MiB, except a message's |
 | `http-upstream` | Proxies REST requests to the Burst server |
 | `ws-upstream` | Proxies WebSocket connections to the Burst server |
 
@@ -156,15 +157,16 @@ and the all-in-one entrypoint do:
 export BARBACANE_TRUSTED_PUBKEY=$(barbacane key public --key .barbacane/signing.pk8)
 
 barbacane serve --artifact burst-api.bca --listen 0.0.0.0:8080 \
-  --allow-plaintext-upstream --max-body-size 10485760
+  --allow-plaintext-upstream --max-body-size 26214400
 
 barbacane serve --artifact burst-s3.bca --listen 0.0.0.0:8081 \
   --allow-plaintext-upstream --max-body-size 104857600
 ```
 
-`--max-body-size` differs by instance: the public gateway's caps each request a
-client sends, a message with its files included; the S3 sidecar's caps each file
-Burst stores.
+`--max-body-size` differs by instance. The public gateway's is the largest
+message, `storage.max_message_size` (25 MiB by default): `sendMessage` drops the
+global `request-size-limit`, which holds every other request body to 1 MiB. The
+S3 sidecar's caps each file and export Burst stores.
 Both read `env://` values from the process environment; in development use a
 `.env` file or `direnv`.
 

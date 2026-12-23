@@ -165,7 +165,7 @@ gateway: $(BARBACANE_BIN) .env ## Run the Barbacane gateway, recompiling on spec
 		--spec specs/burst-api.yaml \
 		--manifest barbacane.yaml \
 		--listen 0.0.0.0:8080 \
-		--max-body-size 10485760 \
+		--max-body-size 26214400 \
 		--log-format pretty
 
 # ── Dev Services ──────────────────────────────────────────────────────────

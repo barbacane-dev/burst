@@ -15,7 +15,7 @@ You can attach up to **10 files per message** (configurable by the admin). Add o
 
 The default maximum file size is **20 MB** per file. This is configurable by the server administrator via the `storage.max_file_size` setting.
 
-Burst stops reading a file once it passes that size and answers `413`. A message as a whole may carry its maximum number of files at the maximum size, plus 2 MiB for its text. Behind the Barbacane gateway, the gateway's request limit applies first: 10 MiB per message in the installs Burst ships (`--max-body-size`).
+A message as a whole, its files and text together, is limited to **25 MB** by default (`storage.max_message_size`), so several large files may need more than one message. The gateway applies the same limit to the request, and the composer checks both limits before sending. Burst stops reading a file or a message once it passes its limit and answers `413`.
 
 ## Supported Files
 

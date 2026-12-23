@@ -12,8 +12,8 @@ server {
     gzip_types text/plain text/css application/json application/javascript text/xml image/svg+xml;
     gzip_min_length 256;
 
-    # ── Request size limit (matches Barbacane --max-body-size) ────────────────
-    client_max_body_size 10m;
+    # ── Request size limit (the gateway's --max-body-size, the largest message)
+    client_max_body_size ${BURST_STORAGE_MAX_MESSAGE_SIZE};
 
     # Hashed assets (e.g. /assets/main-abc123.js) — immutable, cache forever.
     location /assets/ {

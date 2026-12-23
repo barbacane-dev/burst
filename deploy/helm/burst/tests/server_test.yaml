@@ -160,3 +160,27 @@ tests:
           value:
             path: /health/ready
             port: admin
+
+  - it: gives the server the upload limits
+    template: templates/server.yaml
+    documentIndex: 0
+    set:
+      uploads.maxFileSize: 1048576
+      uploads.maxFilesPerMessage: 3
+      uploads.maxMessageSize: 4194304
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: BURST_STORAGE_MAX_FILE_SIZE
+            value: "1048576"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: BURST_STORAGE_MAX_FILES_PER_MESSAGE
+            value: "3"
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: BURST_STORAGE_MAX_MESSAGE_SIZE
+            value: "4194304"

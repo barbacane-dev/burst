@@ -22,6 +22,13 @@ export interface User {
   createdAt: string;
 }
 
+/** The limits on a message's attachments (`GET /api/limits`), in bytes. */
+export interface Limits {
+  maxFileSize: number;
+  maxFilesPerMessage: number;
+  maxMessageSize: number;
+}
+
 export interface PaginatedResponse<T> {
   items: T[];
   cursor?: string;

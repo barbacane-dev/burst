@@ -107,6 +107,9 @@ key: storage-api-key
 {{- if and .Values.httpRoute.enabled (not .Values.httpRoute.parentRefs) }}
 {{- fail "httpRoute.parentRefs must name the Gateway the route attaches to, or set httpRoute.enabled=false" }}
 {{- end }}
+{{- if lt (int64 .Values.uploads.maxMessageSize) (int64 .Values.uploads.maxFileSize) }}
+{{- fail "uploads.maxMessageSize must be at least uploads.maxFileSize: no message could carry a file of the maximum size" }}
+{{- end }}
 {{- end }}
 
 {{/*

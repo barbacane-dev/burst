@@ -2,8 +2,14 @@
 export const WS_HEARTBEAT_INTERVAL_MS = 20_000;
 
 // ── File uploads ─────────────────────────────────────────────────────────────
-export const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB (matches backend)
-export const MAX_FILES_PER_MESSAGE = 10;
+/** Burst's default limits, used until `GET /api/limits` answers. */
+export const DEFAULT_LIMITS = {
+  maxFileSize: 20 * 1024 * 1024,
+  maxFilesPerMessage: 10,
+  maxMessageSize: 25 * 1024 * 1024,
+} as const;
+/** Room kept within the message limit for the text and the form's framing. */
+export const MESSAGE_FORM_ALLOWANCE = 64 * 1024;
 
 // ── Storage keys ─────────────────────────────────────────────────────────────
 export const STORAGE_KEY_THEME = "burst-theme";
