@@ -53,14 +53,15 @@ Browser (:5173) → Vite ─┬─ /api/* → Barbacane (:8080) → Burst (:3000
                                     Mock OIDC (:9099)    Barbacane-S3 (:8081) → RustFS (:9000)
 ```
 
-**Production — all-in-one** (single container, Burst serving the web client):
+**Production — all-in-one** (one container beside PostgreSQL, Burst serving the web client, files on a volume):
 
 ```
 Browser → Barbacane API (:8080) ─┬─ /api/* → Burst (:3000) → PostgreSQL
-                                 ├─ /ws    → Burst (:3000)
+                                 ├─ /ws    → Burst (:3000)    files: /var/lib/burst
                                  └─ /*     → Burst (:3000) (web client)
-                                 Barbacane S3 (:8081) → RustFS (file storage)
 ```
+
+With files in S3, the image also runs its storage sidecar: Burst → Barbacane S3 (:8081) → the bucket.
 
 **Production — multi-service** (nginx + separate containers):
 
@@ -72,7 +73,7 @@ Browser → nginx (:8080) ─┬─ /*     → SPA static files
                                    Barbacane S3 (internal) → RustFS
 ```
 
-Two Barbacane instances in both topologies (zero-trust, minimal attack surface):
+Two Barbacane instances wherever files go to S3 (zero-trust, minimal attack surface):
 
 - **Public gateway** — oidc-auth, acl, rate-limit, response-transformer, http-upstream, ws-upstream. Handles all API, WebSocket, and web client traffic.
 - **S3 sidecar** — s3, apikey-auth only. Internal, serves Burst's file storage operations.
@@ -81,12 +82,14 @@ Barbacane validates JWTs (oidc-auth plugin) and sets `X-Auth-Consumer` / `X-Auth
 
 ### Production deployment
 
-**All-in-one** (recommended — no gateway compilation needed):
+**All-in-one** (recommended: two services, the image and PostgreSQL; no gateway compilation needed):
 
 ```bash
 cp docker/.env.example docker/.env   # Configure secrets + OIDC
 docker compose -f docker/docker-compose.all-in-one.yaml up --build
 ```
+
+Files are kept on the `burstdata` volume. To keep them in S3 instead, add `-f docker/docker-compose.all-in-one.s3.yaml`, which runs RustFS (or point its `BURST_S3_*` settings at your own bucket).
 
 **Multi-service** (zero-trust topology with nginx):
 
