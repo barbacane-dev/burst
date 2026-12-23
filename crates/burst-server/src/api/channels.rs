@@ -745,9 +745,9 @@ async fn send_message(
     let (content, thread_id_str, files) = if content_type.starts_with("multipart/form-data") {
         parse_multipart_message(body, headers, &state).await?
     } else {
-        let bytes = axum::body::to_bytes(body, 1024 * 1024)
+        let bytes = axum::body::to_bytes(body, MESSAGE_TEXT_LIMIT as usize)
             .await
-            .map_err(|_| ApiError::BadRequest("invalid request body".into()))?;
+            .map_err(|e| ApiError::from_body_read("invalid request body", e))?;
         let req: SendMessageRequest =
             serde_json::from_slice(&bytes).map_err(|e| ApiError::BadRequest(e.to_string()))?;
         (req.content, req.thread_id, vec![])
@@ -841,6 +841,22 @@ async fn send_message(
     Ok((axum::http::StatusCode::CREATED, Json(response)))
 }
 
+/// Read limit for a JSON message body and for each text field of a message form.
+const MESSAGE_TEXT_LIMIT: u64 = 1024 * 1024;
+
+/// Read limits for a message form: each file up to `max_file_size`, other
+/// fields up to `MESSAGE_TEXT_LIMIT`, and the whole form up to the largest
+/// message the storage settings allow.
+fn message_form_limits(storage: &crate::config::StorageConfig) -> multer::SizeLimit {
+    let files = storage
+        .max_file_size
+        .saturating_mul(storage.max_files_per_message as u64);
+    multer::SizeLimit::new()
+        .whole_stream(files.saturating_add(2 * MESSAGE_TEXT_LIMIT))
+        .per_field(MESSAGE_TEXT_LIMIT)
+        .for_field("files", storage.max_file_size)
+}
+
 /// Parse a multipart/form-data request into (content, thread_id, files).
 async fn parse_multipart_message(
     body: axum::body::Body,
@@ -853,10 +869,11 @@ async fn parse_multipart_message(
         .and_then(|ct| multer::parse_boundary(ct).ok())
         .ok_or_else(|| ApiError::BadRequest("missing multipart boundary".into()))?;
 
-    let stream = body.into_data_stream();
-    let mut multipart = multer::Multipart::new(stream, boundary);
-
     let storage_config = &state.config.storage;
+    let stream = body.into_data_stream();
+    let constraints = multer::Constraints::new().size_limit(message_form_limits(storage_config));
+    let mut multipart = multer::Multipart::with_constraints(stream, boundary, constraints);
+
     let mut content = String::new();
     let mut thread_id = None;
     let mut files: Vec<(String, Bytes, String)> = Vec::new();
@@ -864,7 +881,7 @@ async fn parse_multipart_message(
     while let Some(field) = multipart
         .next_field()
         .await
-        .map_err(|e| ApiError::BadRequest(format!("multipart error: {e}")))?
+        .map_err(|e| ApiError::from_multipart("multipart error", e))?
     {
         let field_name = field.name().unwrap_or("").to_string();
         match field_name.as_str() {
@@ -872,13 +889,15 @@ async fn parse_multipart_message(
                 content = field
                     .text()
                     .await
-                    .map_err(|e| ApiError::BadRequest(format!("invalid content field: {e}")))?;
+                    .map_err(|e| ApiError::from_multipart("invalid content field", e))?;
             }
             "threadId" => {
-                thread_id =
-                    Some(field.text().await.map_err(|e| {
-                        ApiError::BadRequest(format!("invalid threadId field: {e}"))
-                    })?);
+                thread_id = Some(
+                    field
+                        .text()
+                        .await
+                        .map_err(|e| ApiError::from_multipart("invalid threadId field", e))?,
+                );
             }
             "files" => {
                 if files.len() >= storage_config.max_files_per_message {
@@ -913,17 +932,13 @@ async fn parse_multipart_message(
                             .to_string()
                     });
 
-                let data = field
-                    .bytes()
-                    .await
-                    .map_err(|e| ApiError::BadRequest(format!("failed to read file: {e}")))?;
-
-                if data.len() as u64 > storage_config.max_file_size {
-                    return Err(ApiError::PayloadTooLarge(format!(
+                let data = field.bytes().await.map_err(|e| match e {
+                    multer::Error::FieldSizeExceeded { .. } => ApiError::PayloadTooLarge(format!(
                         "file exceeds maximum size of {} bytes",
                         storage_config.max_file_size
-                    )));
-                }
+                    )),
+                    e => ApiError::from_multipart("failed to read file", e),
+                })?;
 
                 files.push((file_name, data, file_ct));
             }

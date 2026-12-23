@@ -47,6 +47,38 @@ pub enum ApiError {
     Internal(String),
 }
 
+impl ApiError {
+    /// A multipart read error: a field or the whole form past its read limit
+    /// answers `413`, anything else `400`.
+    pub fn from_multipart(context: &str, error: multer::Error) -> Self {
+        match error {
+            multer::Error::FieldSizeExceeded { limit, field_name } => {
+                ApiError::PayloadTooLarge(format!(
+                    "the {} field exceeds {limit} bytes",
+                    field_name.as_deref().unwrap_or("unnamed")
+                ))
+            }
+            multer::Error::StreamSizeExceeded { limit } => {
+                ApiError::PayloadTooLarge(format!("the request body exceeds {limit} bytes"))
+            }
+            error => ApiError::BadRequest(format!("{context}: {error}")),
+        }
+    }
+
+    /// An error from reading a body with a limit: past the limit answers
+    /// `413`, anything else `400`.
+    pub fn from_body_read(context: &str, error: axum::Error) -> Self {
+        let mut source: Option<&(dyn std::error::Error + 'static)> = Some(&error);
+        while let Some(e) = source {
+            if e.is::<http_body_util::LengthLimitError>() {
+                return ApiError::PayloadTooLarge(format!("{context}: {e}"));
+            }
+            source = e.source();
+        }
+        ApiError::BadRequest(format!("{context}: {error}"))
+    }
+}
+
 impl From<sqlx::Error> for ApiError {
     fn from(err: sqlx::Error) -> Self {
         if let sqlx::Error::Database(ref db_err) = err {

@@ -151,7 +151,9 @@ barbacane serve --artifact burst-s3.bca --listen 0.0.0.0:8081 \
   --allow-plaintext-upstream --max-body-size 104857600
 ```
 
-`--max-body-size` differs by instance: the S3 sidecar carries file uploads.
+`--max-body-size` differs by instance: the public gateway's caps each request a
+client sends, a message with its files included; the S3 sidecar's caps each file
+Burst stores.
 Both read `env://` values from the process environment; in development use a
 `.env` file or `direnv`.
 

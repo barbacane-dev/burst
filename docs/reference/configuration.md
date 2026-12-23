@@ -17,8 +17,8 @@ Controls the HTTP server that handles API requests and WebSocket connections.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `listen` | string | `"127.0.0.1:3000"` | Address and port for the main server |
-| `admin_listen` | string | `"127.0.0.1:3001"` | Address and port for the admin server (health, metrics) |
+| `listen` | string | `"0.0.0.0:3000"` | Address and port for the main server |
+| `admin_listen` | string | `"0.0.0.0:3001"` | Address and port for the admin server (health, metrics) |
 | `shutdown_timeout_secs` | integer | `30` | Seconds to wait for in-flight requests during graceful shutdown |
 
 Example:
@@ -40,7 +40,7 @@ Configures the PostgreSQL connection pool.
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `url` | string | *required* | PostgreSQL connection string |
-| `max_connections` | integer | `10` | Maximum number of connections in the pool |
+| `max_connections` | integer | `20` | Maximum number of connections in the pool |
 
 Example:
 
@@ -119,9 +119,9 @@ Controls file storage for attachments.
 | `local_path` | string | `"./uploads"` | Directory for local file storage (only when `backend = "local"`) |
 | `gateway_url` | string | *none* | URL of the Barbacane S3 sidecar (only when `backend = "gateway"`) |
 | `gateway_api_key` | string | *none* | API key to authenticate with the S3 sidecar |
-| `max_file_size` | string | `"50MB"` | Maximum size per uploaded file |
+| `max_file_size` | integer | `20971520` | Maximum size per uploaded file, in bytes. Burst stops reading a larger file and answers `413` |
 | `max_files_per_message` | integer | `10` | Maximum number of files attached to a single message |
-| `blocked_extensions` | array | `["exe", "bat", "cmd", "scr", "ps1"]` | File extensions rejected on upload |
+| `blocked_extensions` | array | `["exe", "bat", "sh", "msi", "cmd", "ps1"]` | File extensions rejected on upload |
 | `cleanup_interval_secs` | integer | `3600` | How often the background cleanup task runs (seconds) |
 | `cleanup_retention_days` | integer | `30` | Days to keep soft-deleted files before permanent removal |
 
@@ -131,7 +131,7 @@ Controls file storage for attachments.
 [storage]
 backend = "local"
 local_path = "/var/lib/burst/uploads"
-max_file_size = "100MB"
+max_file_size = 104857600
 ```
 
 ### S3 via Barbacane sidecar
@@ -141,7 +141,7 @@ max_file_size = "100MB"
 backend = "gateway"
 gateway_url = "http://127.0.0.1:8081"
 gateway_api_key = "a-long-random-secret"
-max_file_size = "100MB"
+max_file_size = 104857600
 ```
 
 When using the `gateway` backend, `local_path` is ignored. The `gateway_url`
@@ -155,7 +155,7 @@ Tunes WebSocket event broadcasting.
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `broadcast_capacity` | integer | `1024` | Channel capacity for broadcasting events to connected clients |
-| `event_buffer_capacity` | integer | `256` | Per-connection buffer for outgoing events |
+| `event_buffer_capacity` | integer | `500` | Per-connection buffer for outgoing events |
 
 Example:
 
@@ -196,7 +196,7 @@ Configures the event broker for multi-node deployments.
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `backend` | string | `"local"` | Broker backend: `"local"` or `"pg_notify"` |
+| `backend` | string | `"in_process"` | Broker backend: `"in_process"` or `"pg_notify"` |
 
 Example:
 
@@ -262,7 +262,7 @@ max_connections = 15
 backend = "gateway"
 gateway_url = "http://127.0.0.1:8081"
 gateway_api_key = "a-long-random-secret"
-max_file_size = "100MB"
+max_file_size = 104857600
 max_files_per_message = 10
 blocked_extensions = ["exe", "bat", "cmd", "scr", "ps1", "msi"]
 cleanup_interval_secs = 3600

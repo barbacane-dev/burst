@@ -257,13 +257,14 @@ One container running Barbacane and Burst, plus PostgreSQL, is the default insta
 - [x] OIDC token validation — discovery, JWKS cache with rotation, issuer/audience/skew checks, producing the existing `AuthUser`, for Burst run without the gateway (ADR-014)
 - [x] `/ws` accepts `?access_token=` and validates it with the same path
 - [x] SPA served from the binary with `index.html` fallback; `/env.js` rendered from config
-- [ ] Uploads stop reading a file once it passes `storage.max_file_size`, and a body over a handler's read limit answers `413`
+- [x] Uploads stop reading a file once it passes `storage.max_file_size`, and a body over a handler's read limit answers `413`
 
 ### Gateway
 
 - [ ] The all-in-one image serves the web client through Burst: the gateway routes the client's paths to Burst's web router, and the image no longer uploads the client to S3
 - [ ] The all-in-one image stores files on a local volume by default; S3 through the storage sidecar stays available, and RustFS is optional
 - [ ] Rate limit on the incoming webhook endpoint, declared in the spec
+- [ ] The gateway's request limit and Burst's file limits agree: a file Burst accepts is never refused by the gateway, the `request-size-limit` middleware keeps every operation without uploads at 1 MiB, and the web client's composer checks the server's file limit instead of a fixed 10 MB
 - [ ] `Referrer-Policy` and `Permissions-Policy` on every response, set by the gateway beside Barbacane's `X-Frame-Options` and `X-Content-Type-Options`
 
 ### Testing & CI
