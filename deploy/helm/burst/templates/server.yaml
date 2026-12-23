@@ -104,6 +104,12 @@ spec:
             - name: BURST_STORAGE_LOCAL_PATH
               value: /var/lib/burst/uploads
             {{- end }}
+            - name: BURST_STORAGE_MAX_FILE_SIZE
+              value: {{ int64 .Values.uploads.maxFileSize | quote }}
+            - name: BURST_STORAGE_MAX_FILES_PER_MESSAGE
+              value: {{ int64 .Values.uploads.maxFilesPerMessage | quote }}
+            - name: BURST_STORAGE_MAX_MESSAGE_SIZE
+              value: {{ int64 .Values.uploads.maxMessageSize | quote }}
             {{- with .Values.server.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

@@ -845,14 +845,11 @@ async fn send_message(
 const MESSAGE_TEXT_LIMIT: u64 = 1024 * 1024;
 
 /// Read limits for a message form: each file up to `max_file_size`, other
-/// fields up to `MESSAGE_TEXT_LIMIT`, and the whole form up to the largest
-/// message the storage settings allow.
+/// fields up to `MESSAGE_TEXT_LIMIT`, and the whole form up to
+/// `max_message_size`.
 fn message_form_limits(storage: &crate::config::StorageConfig) -> multer::SizeLimit {
-    let files = storage
-        .max_file_size
-        .saturating_mul(storage.max_files_per_message as u64);
     multer::SizeLimit::new()
-        .whole_stream(files.saturating_add(2 * MESSAGE_TEXT_LIMIT))
+        .whole_stream(storage.max_message_size)
         .per_field(MESSAGE_TEXT_LIMIT)
         .for_field("files", storage.max_file_size)
 }

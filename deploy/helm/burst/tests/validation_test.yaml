@@ -17,6 +17,14 @@ tests:
       - failedTemplate:
           errorPattern: "oidc.issuerUrl is required"
 
+  - it: needs room in a message for a file of the maximum size
+    set:
+      uploads.maxFileSize: 2097152
+      uploads.maxMessageSize: 1048576
+    asserts:
+      - failedTemplate:
+          errorPattern: "uploads.maxMessageSize must be at least uploads.maxFileSize"
+
   - it: needs a database
     set:
       postgresql.enabled: false

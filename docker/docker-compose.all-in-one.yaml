@@ -78,6 +78,9 @@ services:
       BURST_STORAGE_BACKEND: gateway
       BURST_STORAGE_GATEWAY_URL: http://127.0.0.1:8081
       BURST_STORAGE_GATEWAY_API_KEY: ${S3_API_KEY:-burst-internal-key}
+      # The largest message, files and text together; the image's gateway
+      # follows it.
+      BURST_STORAGE_MAX_MESSAGE_SIZE: ${BURST_STORAGE_MAX_MESSAGE_SIZE:-26214400}
     depends_on:
       postgres:
         condition: service_healthy

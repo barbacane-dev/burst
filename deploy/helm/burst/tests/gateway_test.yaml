@@ -72,7 +72,7 @@ tests:
     asserts:
       - contains:
           path: spec.template.spec.containers[0].args
-          content: "10485760"
+          content: "26214400"
 
   - it: passes the storage body size limit as a whole number
     template: templates/storage.yaml
@@ -134,3 +134,13 @@ tests:
               secretKeyRef:
                 name: chat-burst
                 key: storage-api-key
+
+  - it: limits a request to the largest message the server takes
+    template: templates/gateway.yaml
+    documentIndex: 0
+    set:
+      uploads.maxMessageSize: 52428800
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: "52428800"
