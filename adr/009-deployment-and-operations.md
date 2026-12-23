@@ -1,6 +1,6 @@
 # ADR-009: Deployment & Operations
 
-**Status:** Accepted, amended by [ADR-014](014-gateway-optional-deployment.md) (2026-09-15): the minimum deployment is the Burst binary plus PostgreSQL (standalone tier); the Barbacane topologies below describe the gateway tier.
+**Status:** Accepted, amended by [ADR-014](014-gateway-optional-deployment.md) (2026-09-15): the minimum deployment is the Burst binary plus PostgreSQL (standalone tier); the Barbacane topologies below describe the gateway tier. Amended by [ADR-018](018-all-in-one-default-install.md) (2026-12-23): the default install is the all-in-one image plus PostgreSQL, and every supported deployment includes the gateway.
 **Date:** 2026-03-06
 
 ## Context

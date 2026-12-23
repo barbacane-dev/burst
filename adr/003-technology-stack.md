@@ -1,6 +1,6 @@
 # ADR-003: Technology Stack
 
-**Status:** Accepted, amended by [ADR-014](014-gateway-optional-deployment.md) (2026-09-15): authentication is delegated to Barbacane in the gateway tier only; the standalone tier validates tokens and serves the SPA from the Burst binary.
+**Status:** Accepted, amended by [ADR-014](014-gateway-optional-deployment.md) (2026-09-15): authentication is delegated to Barbacane in the gateway tier only; the standalone tier validates tokens and serves the SPA from the Burst binary. Amended by [ADR-018](018-all-in-one-default-install.md) (2026-12-23): every supported deployment leaves edge security to Barbacane; Burst validates tokens itself only when run without the gateway, in development and on trusted networks.
 **Date:** 2026-03-06
 
 ## Context

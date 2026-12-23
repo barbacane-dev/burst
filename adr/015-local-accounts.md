@@ -1,6 +1,6 @@
 # ADR-015: Local Accounts
 
-**Status:** Accepted
+**Status:** Accepted, amended by [ADR-018](018-all-in-one-default-install.md) (2026-12-23): login throttling per client address is a gateway rate limit on `/api/auth/login`; throttling per account stays in Burst.
 **Date:** 2026-09-15
 
 ## Context
