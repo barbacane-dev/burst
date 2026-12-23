@@ -167,6 +167,14 @@ pub struct ServerConfig {
     pub admin_listen: String,
     #[serde(default = "default_shutdown_timeout")]
     pub shutdown_timeout_secs: u64,
+    /// The largest request body accepted, in bytes. Unset, see
+    /// [`Config::max_body_size`].
+    #[serde(default)]
+    pub max_body_size: Option<u64>,
+    /// Origins whose scripts may call the API from a browser, such as
+    /// `https://tools.example.com`. Empty, Burst sends no CORS headers.
+    #[serde(default)]
+    pub cors_allowed_origins: Vec<String>,
 }
 
 impl Default for ServerConfig {
@@ -175,8 +183,21 @@ impl Default for ServerConfig {
             listen: default_listen(),
             admin_listen: default_admin_listen(),
             shutdown_timeout_secs: default_shutdown_timeout(),
+            max_body_size: None,
+            cors_allowed_origins: Vec::new(),
         }
     }
+}
+
+/// Room for a form's other fields beside one file of `storage.max_file_size`.
+const FORM_ALLOWANCE: u64 = 1024 * 1024;
+
+/// Whether `value` is an origin as a browser sends it in `Origin`: `http` or
+/// `https`, a host, a port only when not the default, nothing after.
+pub fn is_origin(value: &str) -> bool {
+    reqwest::Url::parse(value).is_ok_and(|url| {
+        matches!(url.scheme(), "http" | "https") && url.origin().ascii_serialization() == value
+    })
 }
 
 fn default_shutdown_timeout() -> u64 {
@@ -433,7 +454,29 @@ impl Config {
                 )));
             }
         }
+        if self.server.max_body_size == Some(0) {
+            return Err(ConfigError::Invalid(
+                "server.max_body_size must be at least 1 byte".into(),
+            ));
+        }
+        for entry in &self.server.cors_allowed_origins {
+            if !is_origin(entry) {
+                return Err(ConfigError::Invalid(format!(
+                    "server.cors_allowed_origins entry '{entry}' is not an origin as browsers \
+                     send it: a scheme, a host and a port only when not the default, with no \
+                     path or trailing slash, such as https://tools.example.com"
+                )));
+            }
+        }
         Ok(())
+    }
+
+    /// The largest request body accepted: `server.max_body_size`, or else one
+    /// file of `storage.max_file_size` and 1 MiB for the rest of the form.
+    pub fn max_body_size(&self) -> u64 {
+        self.server
+            .max_body_size
+            .unwrap_or_else(|| self.storage.max_file_size.saturating_add(FORM_ALLOWANCE))
     }
 
     pub fn app_config(&self) -> AppConfig {
@@ -480,6 +523,20 @@ fn apply_overrides(
         var("BURST_SERVER_SHUTDOWN_TIMEOUT_SECS"),
     )? {
         config.server.shutdown_timeout_secs = n;
+    }
+    if let Some(n) = parsed(
+        "BURST_SERVER_MAX_BODY_SIZE",
+        var("BURST_SERVER_MAX_BODY_SIZE"),
+    )? {
+        config.server.max_body_size = Some(n);
+    }
+    if let Some(v) = var("BURST_SERVER_CORS_ALLOWED_ORIGINS") {
+        config.server.cors_allowed_origins = v
+            .split(',')
+            .map(str::trim)
+            .filter(|e| !e.is_empty())
+            .map(str::to_string)
+            .collect();
     }
     if let Some(v) = var("BURST_DATABASE_URL") {
         config.database.url = v;
@@ -877,5 +934,67 @@ mod tests {
             vec!["10.0.0.0/8", "192.168.0.0/16"]
         );
         assert_eq!(config.storage.backend, "gateway");
+    }
+
+    #[test]
+    fn the_body_limit_defaults_to_one_file_and_room_for_the_form() {
+        let mut config = base();
+        assert_eq!(config.max_body_size(), 21 * 1024 * 1024);
+        config.storage.max_file_size = 5 * 1024 * 1024;
+        assert_eq!(config.max_body_size(), 6 * 1024 * 1024);
+        config.server.max_body_size = Some(4096);
+        assert_eq!(config.max_body_size(), 4096);
+    }
+
+    #[test]
+    fn the_edge_settings_can_come_from_the_environment() {
+        let config = with(&[
+            ("BURST_SERVER_MAX_BODY_SIZE", "5000"),
+            (
+                "BURST_SERVER_CORS_ALLOWED_ORIGINS",
+                "https://tools.example.com, http://localhost:5173,",
+            ),
+        ]);
+        assert_eq!(config.server.max_body_size, Some(5000));
+        assert_eq!(
+            config.server.cors_allowed_origins,
+            vec!["https://tools.example.com", "http://localhost:5173"]
+        );
+        assert!(config.validate().is_ok());
+    }
+
+    #[test]
+    fn an_allowed_origin_must_be_one_a_browser_sends() {
+        for origin in [
+            "https://tools.example.com",
+            "http://localhost:5173",
+            "https://[::1]:8443",
+        ] {
+            assert!(is_origin(origin), "{origin}");
+        }
+        for entry in [
+            "https://tools.example.com/",
+            "https://tools.example.com/app",
+            "https://tools.example.com:443",
+            "https://Tools.example.com",
+            "*",
+            "tools.example.com",
+            "ftp://tools.example.com",
+            "",
+        ] {
+            assert!(!is_origin(entry), "{entry:?}");
+            let mut config = base();
+            config.server.cors_allowed_origins = vec![entry.to_string()];
+            let err = config.validate().expect_err("not an origin");
+            assert!(err.to_string().contains("cors_allowed_origins"), "{err}");
+        }
+    }
+
+    #[test]
+    fn a_zero_body_limit_is_refused() {
+        let mut config = base();
+        config.server.max_body_size = Some(0);
+        let err = config.validate().expect_err("zero limit");
+        assert!(err.to_string().contains("max_body_size"), "{err}");
     }
 }

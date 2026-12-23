@@ -15,6 +15,8 @@ You can attach up to **10 files per message** (configurable by the admin). Add o
 
 The default maximum file size is **20 MB** per file. This is configurable by the server administrator via the `storage.max_file_size` setting.
 
+A message's request is limited as a whole too: by default to one file of the maximum size plus 1 MiB (`server.max_body_size`), so several large files may need separate messages. Behind the Barbacane gateway, the gateway's request size limit (10 MiB by default) applies first.
+
 ## Supported Files
 
 Most file types are allowed. The following extensions are **blocked** by default for security:

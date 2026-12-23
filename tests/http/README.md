@@ -19,19 +19,19 @@ make gateway                 # Barbacane gateway on :8080
 ## Running
 
 ```bash
-make smoke                   # Core API smoke test (156 checks)
+make smoke                   # Core API smoke test (157 checks)
 make smoke-s3                # S3 storage smoke test (7 checks, requires RustFS)
 ```
 
 ## Core Smoke Test (`smoke.js`)
 
-Single-iteration test (1 VU). All 156 checks must pass.
+Single-iteration test (1 VU). All 157 checks must pass.
 
 | # | Section | What it covers |
 |---|---------|----------------|
 | 0 | Health checks | OIDC discovery, Burst server reachable |
 | 1 | Authentication | Obtain JWT tokens for Alice and Bob |
-| 2 | Gateway auth | Reject no-auth, bad-auth; pass valid tokens |
+| 2 | Gateway auth | Reject no-auth, bad-auth; pass valid tokens; security headers on responses |
 | 3 | Channels | Create, get, update, list, duplicate slug conflict |
 | 4 | Membership | Join, list members |
 | 5 | Messages | Send, reply (thread), list, edit, get single, multi-line, blank refused |

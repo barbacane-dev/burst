@@ -146,6 +146,11 @@ export function smoke() {
     const goodAuth = http.get(`${GATEWAY}/api/channels`, authHeaders(aliceToken));
     check(goodAuth, {
       "Valid token passes gateway → 200": (r) => r.status === 200,
+      "Burst's security headers pass the gateway": (r) =>
+        r.headers["X-Frame-Options"] === "DENY" &&
+        r.headers["X-Content-Type-Options"] === "nosniff" &&
+        r.headers["Referrer-Policy"] === "strict-origin-when-cross-origin" &&
+        r.headers["Permissions-Policy"] === "camera=(), microphone=(), geolocation=()",
     });
   });
 

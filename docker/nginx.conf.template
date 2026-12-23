@@ -4,12 +4,9 @@ server {
     index index.html;
 
     # ── Security headers ──────────────────────────────────────────────────────
-    # A location with its own add_header inherits none from the server, so each
-    # location serving files repeats them.
-    add_header X-Frame-Options "DENY" always;
-    add_header X-Content-Type-Options "nosniff" always;
-    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
-    add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+    # Burst sets them on /api/ and /ws responses. A location with its own
+    # add_header inherits none from the server, so each location serving files
+    # lists them all.
 
     # ── Gzip compression ─────────────────────────────────────────────────────
     gzip on;

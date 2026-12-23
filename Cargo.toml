@@ -17,8 +17,8 @@ tokio = { version = "1", features = ["full"] }
 # Web
 axum = { version = "0.8", features = ["ws"] }
 tower = "0.5"
-# `cors` is added back in M11, where the standalone tier terminates requests
-# itself; today every request arrives through the gateway, which handles CORS.
+tower-http = { version = "0.6", default-features = false, features = ["cors"] }
+http-body-util = "0.1"
 
 # Database
 sqlx = { version = "0.9", features = ["runtime-tokio", "tls-rustls-ring", "postgres", "uuid", "migrate"] }

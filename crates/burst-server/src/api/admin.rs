@@ -921,7 +921,7 @@ async fn create_emoji(
     while let Some(field) = multipart
         .next_field()
         .await
-        .map_err(|e| ApiError::BadRequest(format!("multipart error: {e}")))?
+        .map_err(|e| crate::edge::body_read_error("multipart error", e))?
     {
         let name = field.name().unwrap_or("").to_string();
         match name.as_str() {
@@ -929,7 +929,7 @@ async fn create_emoji(
                 shortcode = field
                     .text()
                     .await
-                    .map_err(|e| ApiError::BadRequest(format!("invalid shortcode: {e}")))?;
+                    .map_err(|e| crate::edge::body_read_error("invalid shortcode", e))?;
             }
             "image" => {
                 image_ct = field
@@ -940,7 +940,7 @@ async fn create_emoji(
                     field
                         .bytes()
                         .await
-                        .map_err(|e| ApiError::BadRequest(format!("failed to read image: {e}")))?,
+                        .map_err(|e| crate::edge::body_read_error("failed to read image", e))?,
                 );
             }
             _ => {}

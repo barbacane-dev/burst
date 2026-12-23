@@ -747,7 +747,7 @@ async fn send_message(
     } else {
         let bytes = axum::body::to_bytes(body, 1024 * 1024)
             .await
-            .map_err(|_| ApiError::BadRequest("invalid request body".into()))?;
+            .map_err(|e| crate::edge::body_read_error("invalid request body", e))?;
         let req: SendMessageRequest =
             serde_json::from_slice(&bytes).map_err(|e| ApiError::BadRequest(e.to_string()))?;
         (req.content, req.thread_id, vec![])
@@ -864,7 +864,7 @@ async fn parse_multipart_message(
     while let Some(field) = multipart
         .next_field()
         .await
-        .map_err(|e| ApiError::BadRequest(format!("multipart error: {e}")))?
+        .map_err(|e| crate::edge::body_read_error("multipart error", e))?
     {
         let field_name = field.name().unwrap_or("").to_string();
         match field_name.as_str() {
@@ -872,13 +872,15 @@ async fn parse_multipart_message(
                 content = field
                     .text()
                     .await
-                    .map_err(|e| ApiError::BadRequest(format!("invalid content field: {e}")))?;
+                    .map_err(|e| crate::edge::body_read_error("invalid content field", e))?;
             }
             "threadId" => {
-                thread_id =
-                    Some(field.text().await.map_err(|e| {
-                        ApiError::BadRequest(format!("invalid threadId field: {e}"))
-                    })?);
+                thread_id = Some(
+                    field
+                        .text()
+                        .await
+                        .map_err(|e| crate::edge::body_read_error("invalid threadId field", e))?,
+                );
             }
             "files" => {
                 if files.len() >= storage_config.max_files_per_message {
@@ -916,7 +918,7 @@ async fn parse_multipart_message(
                 let data = field
                     .bytes()
                     .await
-                    .map_err(|e| ApiError::BadRequest(format!("failed to read file: {e}")))?;
+                    .map_err(|e| crate::edge::body_read_error("failed to read file", e))?;
 
                 if data.len() as u64 > storage_config.max_file_size {
                     return Err(ApiError::PayloadTooLarge(format!(

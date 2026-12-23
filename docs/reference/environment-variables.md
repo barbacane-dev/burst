@@ -15,10 +15,12 @@ key in `burst.toml` (see [Configuration Reference](./configuration.md)).
 | Variable | Config equivalent | Default | Description |
 |----------|------------------|---------|-------------|
 | `BURST_DATABASE_URL` | `database.url` | *required* | PostgreSQL connection string |
-| `BURST_DATABASE_MAX_CONNECTIONS` | `database.max_connections` | `10` | Maximum pool connections |
-| `BURST_SERVER_LISTEN` | `server.listen` | `127.0.0.1:3000` | Main server listen address |
-| `BURST_SERVER_ADMIN_LISTEN` | `server.admin_listen` | `127.0.0.1:3001` | Admin server listen address |
+| `BURST_DATABASE_MAX_CONNECTIONS` | `database.max_connections` | `20` | Maximum pool connections |
+| `BURST_SERVER_LISTEN` | `server.listen` | `0.0.0.0:3000` | Main server listen address |
+| `BURST_SERVER_ADMIN_LISTEN` | `server.admin_listen` | `0.0.0.0:3001` | Admin server listen address |
 | `BURST_SERVER_SHUTDOWN_TIMEOUT_SECS` | `server.shutdown_timeout_secs` | `30` | Graceful shutdown timeout |
+| `BURST_SERVER_MAX_BODY_SIZE` | `server.max_body_size` | `storage.max_file_size` + 1 MiB | Largest request body, in bytes |
+| `BURST_SERVER_CORS_ALLOWED_ORIGINS` | `server.cors_allowed_origins` | *none* | Comma-separated origins allowed to call the API from a browser |
 | `BURST_AUTH_MODE` | `auth.mode` | `oidc` | `oidc` or `trusted-headers` |
 | `BURST_AUTH_TRUSTED_PROXIES` | `auth.trusted_proxies` | *none* | Comma-separated addresses or CIDR ranges; required in `trusted-headers` mode |
 | `BURST_AUTH_OIDC_ISSUER_URL` | `auth.oidc.issuer_url` | *none* | OIDC issuer; required in `oidc` mode |
@@ -38,10 +40,10 @@ key in `burst.toml` (see [Configuration Reference](./configuration.md)).
 | `BURST_STORAGE_CLEANUP_INTERVAL_SECS` | `storage.cleanup_interval_secs` | `3600` | Cleanup task interval |
 | `BURST_STORAGE_CLEANUP_RETENTION_DAYS` | `storage.cleanup_retention_days` | `30` | Soft-delete retention |
 | `BURST_WEBSOCKET_BROADCAST_CAPACITY` | `websocket.broadcast_capacity` | `1024` | Broadcast channel capacity |
-| `BURST_WEBSOCKET_EVENT_BUFFER_CAPACITY` | `websocket.event_buffer_capacity` | `256` | Per-connection event buffer |
+| `BURST_WEBSOCKET_EVENT_BUFFER_CAPACITY` | `websocket.event_buffer_capacity` | `500` | Per-connection event buffer |
 | `BURST_TELEMETRY_OTLP_ENDPOINT` | `telemetry.otlp_endpoint` | *none* | OTLP gRPC endpoint |
 | `BURST_TELEMETRY_TRACE_SAMPLE_RATE` | `telemetry.trace_sample_rate` | `1.0` | Trace sampling rate |
-| `BURST_BROKER_BACKEND` | `broker.backend` | `local` | Broker: `local` or `pg_notify` |
+| `BURST_BROKER_BACKEND` | `broker.backend` | `in_process` | Broker: `in_process` or `pg_notify` |
 | `BURST_WEB_ROOT` | `web.root` | *none* | Directory of a built web client, served instead of the compiled-in one |
 | `BURST_WEB_OIDC_AUTHORITY` | `web.oidc_authority` | *none* | Identity provider the web client signs in with |
 | `BURST_WEB_OIDC_CLIENT_ID` | `web.oidc_client_id` | *none* | The web client's ID at the identity provider |

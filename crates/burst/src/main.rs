@@ -186,7 +186,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         tracing::info!("no web client in this build: serving the API only");
     }
-    let app = app_router(state.clone()).merge(burst_server::web::router(web));
+    let edge = burst_server::edge::Edge::from_config(&config);
+    if edge.max_body_size < config.storage.max_file_size {
+        tracing::warn!(
+            max_body_size = edge.max_body_size,
+            max_file_size = config.storage.max_file_size,
+            "server.max_body_size is below storage.max_file_size: files between the two are \
+             refused"
+        );
+    }
+    let app = burst_server::edge::apply(
+        app_router(state.clone()).merge(burst_server::web::router(web)),
+        &edge,
+    );
     let main_listener = TcpListener::bind(&config.server.listen).await?;
     tracing::info!(addr = %config.server.listen, "listening");
 
