@@ -1,0 +1,64 @@
+# Findings vacuum reports where its rule does not describe the operation.
+# Each entry names the rule and the JSON path vacuum reports; the comment above
+# a group says why the rule does not apply there.
+
+owasp-define-error-validation:
+  # No parameters and no body: neither the gateway nor Burst has input to refuse.
+  - $.paths['/api/users/me'].get.responses
+  - $.paths['/api/users/me/status'].delete.responses
+  - $.paths['/api/users/me/do-not-disturb'].get.responses
+  - $.paths['/api/version'].get.responses
+  - $.paths['/api/emojis'].get.responses
+  - $.paths['/api/admin/exports'].get.responses
+  - $.paths['/api/admin/emojis'].get.responses
+  - $.paths['/api/admin/bots'].get.responses
+  # Frontend routes: static files, the root redirect and the /api catch-all
+  # opt out of the global middleware chain and answer anyone.
+  - $.paths['/'].get.responses
+  - $.paths['/api/{path+}'].get.responses
+  - $.paths['/{path+}'].get.responses
+
+owasp-define-error-responses-429:
+  # The incoming webhook opts out of the global chain (`x-barbacane-middlewares: []`)
+  # so oidc-auth does not run: rate-limit does not run either.
+  - $.paths['/api/webhooks/{webhookId}/trigger'].post.responses
+  # Frontend routes, as above.
+  - $.paths['/'].get.responses
+  - $.paths['/api/{path+}'].get.responses
+  - $.paths['/{path+}'].get.responses
+
+owasp-rate-limit:
+  # No rate-limit middleware on these routes, so no rate-limit headers.
+  - $.paths['/api/webhooks/{webhookId}/trigger'].post.responses['201']
+  - $.paths['/api/{path+}'].get.responses['404']
+  - $.paths['/{path+}'].get.responses['200']
+  - $.paths['/{path+}'].get.responses['404']
+
+owasp-define-error-responses-500:
+  # Frontend routes, as above: answered by the gateway's mock and s3 dispatchers.
+  - $.paths['/'].get.responses
+  - $.paths['/api/{path+}'].get.responses
+  - $.paths['/{path+}'].get.responses
+
+operation-success-response:
+  # A WebSocket upgrade succeeds with 101 Switching Protocols.
+  - $.paths['/ws'].get.responses
+  # The /api catch-all exists to answer 404 for a path no operation matches.
+  - $.paths['/api/{path+}'].get.responses
+
+owasp-string-restricted:
+  # Catch-all path parameters: any path, up to maxLength.
+  - $.paths['/api/{path+}'].get.parameters[0].schema
+  - $.paths['/{path+}'].get.parameters[0].schema
+
+oas3-missing-example:
+  # File parts of multipart bodies: their value is the file's bytes.
+  - $.paths['/api/channels/{channelId}/messages'].post.requestBody.content['multipart/form-data']
+  - $.paths['/api/admin/emojis'].post.requestBody.content['multipart/form-data']
+  - $.paths['/api/admin/emojis'].post.requestBody.content['multipart/form-data'].schema.properties['image']
+  - $.components.schemas['SendMessageMultipart'].properties['files']
+
+owasp-no-additionalProperties:
+  # Integrations post incoming webhook payloads with fields of their own;
+  # Burst reads `content` and ignores the rest.
+  - $.components.schemas['IncomingWebhookPayload']

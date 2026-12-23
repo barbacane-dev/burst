@@ -551,8 +551,10 @@ jobs:
         run: |
           docker run --rm -v "$GITHUB_WORKSPACE":/work:ro \
             -v /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro \
-            dshanley/vacuum:latest lint \
+            dshanley/vacuum:v0.43.2 lint \
             --functions /work/specs/functions \
             --ruleset /work/specs/.vacuum.yaml \
-            --fail-severity error \
+            --ignore-file /work/specs/.vacuum-ignore.yaml \
+            --fail-severity warn \
+            --min-score 95 \
             /work/specs/burst-api.yaml

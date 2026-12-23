@@ -205,7 +205,7 @@ barbacane-functions:
 	done
 
 lint-spec: barbacane-functions ## Lint OpenAPI spec with vacuum
-	vacuum lint -f specs/functions specs/burst-api.yaml -r specs/.vacuum.yaml
+	vacuum lint -f specs/functions specs/burst-api.yaml -r specs/.vacuum.yaml --ignore-file specs/.vacuum-ignore.yaml --fail-severity warn --min-score 95
 
 # ── Quality ────────────────────────────────────────────────────────────────────
 check: ## Run fmt, clippy, and tests
