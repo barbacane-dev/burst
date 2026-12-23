@@ -35,7 +35,7 @@ Send it as a bearer token:
 curl https://chat.example/api/users/me -H "Authorization: Bearer burst_..."
 ```
 
-The request acts as the bot, with the bot's role. Burst checks keys itself in both authentication modes, from any peer, since a key is one of its own records rather than a header a gateway sets. Behind Barbacane, the gateway's `oidc-auth` middleware rejects keys until the spec declares them as a second security scheme (Milestone 14), so for now keys serve the standalone tier.
+The request acts as the bot, with the bot's role. Burst checks keys itself in both authentication modes, from any peer, since a key is one of its own records rather than a header a gateway sets. Behind Barbacane, the gateway accepts only tokens from the identity provider and refuses keys, so keys serve the standalone tier.
 
 A key stops working when:
 

@@ -18,7 +18,7 @@ v1.0 is the public release. It covers Milestones 1–9 (the messaging core, inte
 - No LDAP auth. Teams with LDAP-only directories use an OIDC bridge (e.g., Keycloak in front of LDAP). LDAP is planned for M14.
 - No mobile push notifications. Browser notifications work only while a tab is open. Web push from an installable app is the first Milestone 14 item.
 - No link unfurling. Links are rendered as plain clickable text in v1.
-- Behind the gateway, bots use keys from the gateway's `apikey-auth` configuration: the API keys Burst issues authenticate only when Burst is reached directly, until the gateway items of Milestone 14's machine credentials ship.
+- Behind the gateway, bots have no working credential: `oidc-auth` refuses the API keys Burst issues, and the gateway configures no other bot credential. Keys authenticate only when Burst is reached directly, until the gateway items of Milestone 14's machine credentials ship.
 - Local accounts and an external IdP cannot both be active behind the gateway until the gateway supports two issuers on one route ([ADR-015](adr/015-local-accounts.md), [barbacane#497](https://github.com/barbacane-dev/barbacane/issues/497)).
 - No desktop client. The web app is the only client, so notifications stop when the tab is closed. A Tauri shell is in Milestone 14.
 - No importer. A team moving from Slack starts with an empty history until the Milestone 14 importer.
@@ -336,8 +336,9 @@ What a team needs before Burst can be its primary messaging tool: alerts on ever
 ### Machine credentials
 
 - [x] API keys issued and hashed in Burst, each bound to a role (`admin` or `integrator`) and validated by the ADR-014 auth path, so bots and the OpenTofu provider work without the gateway; issuance, rotation and revocation endpoints and admin UI; the audit log names the key that acted (ADR-017)
-- [ ] RFC 7662 introspection endpoint for API keys: the keys stay in Burst's database, so the gateway's `oauth2-auth` verifies one by asking Burst (ADR-017)
-- [ ] Gateway tier: the key declared as a second security scheme beside `oidc-auth` and verified by `oauth2-auth` against that endpoint, once Barbacane admits a request that satisfies any one of an operation's security requirements ([barbacane#587](https://github.com/barbacane-dev/barbacane/issues/587)) (ADR-015, ADR-017)
+- [ ] RFC 7662 introspection endpoint for API keys: the keys stay in Burst's database, so the gateway verifies one by asking Burst (ADR-017)
+- [ ] Keys also read from an `X-API-Key` header, their place in the gateway tier: the gateway tells security alternatives apart by where each credential travels, so a key cannot share `Authorization: Bearer` with the identity provider's token there ([barbacane#587](https://github.com/barbacane-dev/barbacane/issues/587)). `Authorization: Bearer` keeps working when Burst is reached directly; the OpenTofu provider sends the header, which works in both tiers (ADR-017)
+- [ ] Gateway tier: the spec offers the key as an `apiKey` scheme in that header, as an alternative to the identity provider's token, verified against the introspection endpoint. Needs two Barbacane features: admitting a request that satisfies any one of an operation's security requirements ([barbacane#587](https://github.com/barbacane-dev/barbacane/issues/587)), and a middleware that verifies a key read from a header by introspection, since `oauth2-auth` reads only `Authorization: Bearer` (ADR-017)
 
 ### Installable app and web push
 

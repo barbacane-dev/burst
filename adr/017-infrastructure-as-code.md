@@ -37,7 +37,7 @@ Initial resources: `burst_channel`, `burst_channel_member`, `burst_channel_group
 
 ### 3. Machine credentials are Burst API keys
 
-The standalone bot credentials of Milestone 14 become its first item: API keys issued by Burst, stored hashed, each bound to a role (`admin` or `integrator`), with rotation and revocation, and the audit log naming the key that acted. They are validated by the [ADR-014](014-gateway-optional-deployment.md) authentication path in both modes. In the gateway tier the spec declares the key as a second security scheme beside `oidc-auth`; whether one Barbacane route can accept either is settled with the implementation, as [ADR-015](015-local-accounts.md) records for a second issuer.
+The standalone bot credentials of Milestone 14 become its first item: API keys issued by Burst, stored hashed, each bound to a role (`admin` or `integrator`), with rotation and revocation, and the audit log naming the key that acted. They are validated by the [ADR-014](014-gateway-optional-deployment.md) authentication path in both modes. In the gateway tier the key travels in its own header, an `apiKey` scheme the spec offers as an alternative to the identity provider's token: the gateway tells alternatives apart by where each credential travels, so a key cannot share `Authorization: Bearer` with that token ([barbacane#587](https://github.com/barbacane-dev/barbacane/issues/587)).
 
 Until keys ship, the provider also accepts a bearer token, such as a client-credentials token from the identity provider in `oidc` mode.
 
