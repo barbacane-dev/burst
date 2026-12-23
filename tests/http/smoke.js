@@ -14,7 +14,7 @@
  */
 
 import http from "k6/http";
-import { check, group } from "k6";
+import { check, group, sleep } from "k6";
 import { sha256 } from "k6/crypto";
 
 const GATEWAY = __ENV.GATEWAY_URL || "http://localhost:8080";
@@ -42,6 +42,15 @@ export const options = {
       // Start after the smoke scenario finishes to avoid polluting its
       // rate-limit window (global quota is 300 req / 60 s per consumer).
       startTime: "10s",
+    },
+    largeExport: {
+      executor: "per-vu-iterations",
+      vus: 1,
+      iterations: 1,
+      exec: "largeExport",
+      // Alice only, on a channel of its own: it shares nothing the other
+      // scenarios count or clean up.
+      startTime: "0s",
     },
   },
   thresholds: {
@@ -1125,4 +1134,78 @@ export function rateLimit() {
     "Rate limit triggers 429": () => got429,
     "429 includes Retry-After header": () => hasRetryAfter,
   });
+}
+
+// ── Large export scenario ────────────────────────────────────────────────────
+// Two 9 MiB files make an export over Barbacane's default 16 MiB limit on a
+// relayed response. The gateways hold responses up to the export limit, so it
+// downloads whole.
+
+const EXPORT_FILE = "x".repeat(9 * 1024 * 1024);
+const MIB = 1024 * 1024;
+
+export function largeExport() {
+  const token = getToken("alice");
+  const headers = { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } };
+
+  const list = http.get(`${GATEWAY}/api/admin/channels`, authHeaders(token));
+  const stale = (list.json().items || []).find((ch) => ch.slug === "smoke-export");
+  if (stale) {
+    http.del(`${GATEWAY}/api/admin/channels/${stale.id}`, null, authHeaders(token));
+  }
+
+  const channel = http.post(
+    `${GATEWAY}/api/channels`,
+    JSON.stringify({ name: "Smoke Export", slug: "smoke-export", kind: "public" }),
+    jsonAuthHeaders(token),
+  );
+  check(channel, { "Export channel created → 201": (r) => r.status === 201 });
+  const channelId = channel.json().id;
+
+  for (const name of ["first.bin", "second.bin"]) {
+    const upload = http.post(
+      `${GATEWAY}/api/channels/${channelId}/messages`,
+      { content: name, files: http.file(EXPORT_FILE, name, "application/octet-stream") },
+      headers,
+    );
+    check(upload, { [`Upload 9 MiB ${name} → 201`]: (r) => r.status === 201 });
+  }
+
+  const created = http.post(
+    `${GATEWAY}/api/admin/exports`,
+    JSON.stringify({ channelId }),
+    jsonAuthHeaders(token),
+  );
+  check(created, { "Export requested → 202": (r) => r.status === 202 });
+  const exportId = created.json().id;
+
+  let finished = null;
+  for (let i = 0; i < 60 && !finished; i++) {
+    const res = http.get(`${GATEWAY}/api/admin/exports/${exportId}`, authHeaders(token));
+    const status = res.status === 200 ? res.json().status : null;
+    if (status === "completed" || status === "failed") {
+      finished = res.json();
+    } else {
+      sleep(1);
+    }
+  }
+  check(finished, {
+    "Export completed": (e) => e !== null && e.status === "completed",
+    "Export is over 16 MiB": (e) => e !== null && e.sizeBytes > 16 * MIB,
+  });
+
+  const download = http.get(`${GATEWAY}/api/admin/exports/${exportId}/download`, {
+    headers: { Authorization: `Bearer ${token}` },
+    responseType: "binary",
+  });
+  check(download, {
+    "Download export over 16 MiB → 200": (r) => r.status === 200,
+    "Downloaded export is whole": (r) =>
+      finished !== null && r.body !== null && r.body.byteLength === finished.sizeBytes,
+  });
+
+  const removed = http.del(`${GATEWAY}/api/admin/exports/${exportId}`, null, authHeaders(token));
+  check(removed, { "Delete export → 204": (r) => r.status === 204 });
+  const dropped = http.del(`${GATEWAY}/api/admin/channels/${channelId}`, null, authHeaders(token));
+  check(dropped, { "Delete export channel → 204": (r) => r.status === 204 });
 }

@@ -71,6 +71,7 @@ services:
       BURST_STORAGE_GATEWAY_URL: http://barbacane-s3:8081
       BURST_STORAGE_GATEWAY_API_KEY: ${S3_API_KEY:?Set S3_API_KEY in .env}
       BURST_STORAGE_LOCAL_PATH: /var/lib/burst/uploads
+      BURST_STORAGE_MAX_EXPORT_SIZE: ${BURST_STORAGE_MAX_EXPORT_SIZE:-104857600}
     depends_on:
       postgres:
         condition: service_healthy
@@ -102,6 +103,9 @@ services:
       # Upstreams are on the private compose network; the plugin SSRF guard
       # blocks that egress unless this is set.
       BARBACANE_ALLOW_INTERNAL_EGRESS: "true"
+      # A relayed response is held whole, up to this many bytes: the largest
+      # export must fit.
+      BARBACANE_MAX_UPSTREAM_RESPONSE_BYTES: ${BURST_STORAGE_MAX_EXPORT_SIZE:-104857600}
       # The API artifact also carries the all-in-one image's route serving the
       # SPA from S3, which this topology does not use: nginx serves the SPA.
       # The gateway resolves every reference at startup, so these name
@@ -157,12 +161,14 @@ services:
       BURST_S3_ENDPOINT: http://rustfs:9000
       BURST_S3_API_KEY: ${S3_API_KEY}
       BARBACANE_ALLOW_INTERNAL_EGRESS: "true"
+      # Exports are stored and read back through this gateway.
+      BARBACANE_MAX_UPSTREAM_RESPONSE_BYTES: ${BURST_STORAGE_MAX_EXPORT_SIZE:-104857600}
     command: >
       serve
       --artifact /config/burst-s3.bca
       --listen 0.0.0.0:8081
       --allow-plaintext-upstream
-      --max-body-size 104857600
+      --max-body-size ${BURST_STORAGE_MAX_EXPORT_SIZE:-104857600}
 
   # Creates the file bucket on first start and exits; finds it on later ones.
   bucket:

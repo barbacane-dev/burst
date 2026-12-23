@@ -86,6 +86,34 @@ tests:
           path: spec.template.spec.containers[0].args
           content: "104857600"
 
+  - it: relays responses up to the export limit, from both gateways
+    set:
+      storage.backend: s3
+      storage.s3.endpoint: https://s3.example
+      storage.s3.existingSecret: bucket
+      storage.maxBodySize: 314572800
+      storage.maxExportSize: 314572800
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: BARBACANE_MAX_UPSTREAM_RESPONSE_BYTES
+            value: "314572800"
+        template: templates/gateway.yaml
+        documentIndex: 0
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: BARBACANE_MAX_UPSTREAM_RESPONSE_BYTES
+            value: "314572800"
+        template: templates/storage.yaml
+        documentIndex: 0
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: "314572800"
+        template: templates/storage.yaml
+        documentIndex: 0
+
   - it: sets every reference the API artifact resolves at startup
     template: templates/gateway.yaml
     documentIndex: 0

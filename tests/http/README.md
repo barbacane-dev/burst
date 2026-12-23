@@ -19,13 +19,13 @@ make gateway                 # Barbacane gateway on :8080
 ## Running
 
 ```bash
-make smoke                   # Core API smoke test (158 checks)
+make smoke                   # Core API smoke test (170 checks)
 make smoke-s3                # S3 storage smoke test (7 checks, requires RustFS)
 ```
 
 ## Core Smoke Test (`smoke.js`)
 
-Single-iteration test (1 VU). All 158 checks must pass.
+Single-iteration test (1 VU) and two scenarios beside it: the rate limit, and an export over 16 MiB downloaded through the gateway. All 170 checks must pass.
 
 | # | Section | What it covers |
 |---|---------|----------------|

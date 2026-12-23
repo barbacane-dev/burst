@@ -298,6 +298,10 @@ pub struct StorageConfig {
     pub max_file_size: u64,
     #[serde(default = "default_max_files_per_message")]
     pub max_files_per_message: usize,
+    /// Largest export archive, in bytes. Behind the gateway it is also the
+    /// largest response the gateway relays, so a finished export downloads.
+    #[serde(default = "default_max_export_size")]
+    pub max_export_size: u64,
     #[serde(default = "default_blocked_extensions")]
     pub blocked_extensions: Vec<String>,
     /// Interval in seconds between cleanup runs for soft-deleted attachments.
@@ -317,6 +321,7 @@ impl Default for StorageConfig {
             gateway_api_key: None,
             max_file_size: default_max_file_size(),
             max_files_per_message: default_max_files_per_message(),
+            max_export_size: default_max_export_size(),
             blocked_extensions: default_blocked_extensions(),
             cleanup_interval_secs: default_cleanup_interval(),
             cleanup_retention_days: default_cleanup_retention(),
@@ -346,6 +351,10 @@ fn default_max_file_size() -> u64 {
 
 fn default_max_files_per_message() -> usize {
     10
+}
+
+fn default_max_export_size() -> u64 {
+    100 * 1024 * 1024
 }
 
 fn default_blocked_extensions() -> Vec<String> {
@@ -424,6 +433,13 @@ impl Config {
             return Err(ConfigError::Invalid(format!(
                 "broker.backend '{}' is not in_process or pg_notify",
                 self.broker.backend
+            )));
+        }
+        if self.storage.max_export_size < self.storage.max_file_size {
+            return Err(ConfigError::Invalid(format!(
+                "storage.max_export_size ({}) is below storage.max_file_size ({}): an export \
+                 holding one file of the largest size could never finish",
+                self.storage.max_export_size, self.storage.max_file_size
             )));
         }
         for entry in &self.auth.trusted_proxies {
@@ -530,6 +546,12 @@ fn apply_overrides(
         var("BURST_STORAGE_MAX_FILES_PER_MESSAGE"),
     )? {
         config.storage.max_files_per_message = n;
+    }
+    if let Some(n) = parsed(
+        "BURST_STORAGE_MAX_EXPORT_SIZE",
+        var("BURST_STORAGE_MAX_EXPORT_SIZE"),
+    )? {
+        config.storage.max_export_size = n;
     }
     if let Some(n) = parsed(
         "BURST_STORAGE_CLEANUP_INTERVAL_SECS",
@@ -825,11 +847,32 @@ mod tests {
     }
 
     #[test]
+    fn an_export_limit_below_the_file_limit_is_refused() {
+        let config = with(&[
+            ("BURST_STORAGE_MAX_FILE_SIZE", "2097152"),
+            ("BURST_STORAGE_MAX_EXPORT_SIZE", "1048576"),
+        ]);
+        let err = config
+            .validate()
+            .expect_err("export limit below file limit");
+        assert!(err.to_string().contains("storage.max_export_size"), "{err}");
+        assert!(
+            with(&[
+                ("BURST_STORAGE_MAX_FILE_SIZE", "1048576"),
+                ("BURST_STORAGE_MAX_EXPORT_SIZE", "1048576"),
+            ])
+            .validate()
+            .is_ok()
+        );
+    }
+
+    #[test]
     fn every_documented_setting_can_come_from_the_environment() {
         let config = with(&[
             ("BURST_SERVER_SHUTDOWN_TIMEOUT_SECS", "12"),
             ("BURST_STORAGE_MAX_FILE_SIZE", "1048576"),
             ("BURST_STORAGE_MAX_FILES_PER_MESSAGE", "3"),
+            ("BURST_STORAGE_MAX_EXPORT_SIZE", "2097152"),
             ("BURST_STORAGE_CLEANUP_INTERVAL_SECS", "60"),
             ("BURST_STORAGE_CLEANUP_RETENTION_DAYS", "7"),
             ("BURST_WEBSOCKET_BROADCAST_CAPACITY", "2048"),
@@ -840,6 +883,7 @@ mod tests {
         assert_eq!(config.server.shutdown_timeout_secs, 12);
         assert_eq!(config.storage.max_file_size, 1_048_576);
         assert_eq!(config.storage.max_files_per_message, 3);
+        assert_eq!(config.storage.max_export_size, 2_097_152);
         assert_eq!(config.storage.cleanup_interval_secs, 60);
         assert_eq!(config.storage.cleanup_retention_days, 7);
         assert_eq!(config.websocket.broadcast_capacity, 2048);

@@ -344,6 +344,8 @@ jobs:
           # Burst and the mock IdP are loopback upstreams; the plugin SSRF
           # guard blocks loopback egress unless this is set.
           BARBACANE_ALLOW_INTERNAL_EGRESS: "true"
+          # Burst's default export limit: the largest response relayed whole.
+          BARBACANE_MAX_UPSTREAM_RESPONSE_BYTES: "104857600"
         run: |
           # Pins the key `make gateway-compile` signed the artifact with.
           set -a; . .barbacane/gateway.env; set +a
