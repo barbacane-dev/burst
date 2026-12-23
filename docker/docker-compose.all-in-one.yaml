@@ -19,6 +19,8 @@
 
 services:
   postgres:
+    # The major version is pinned: moving to another is a backup and a
+    # restore, see docs/guide/backup.md.
     image: postgres:17
     environment:
       POSTGRES_USER: burst
