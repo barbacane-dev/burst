@@ -19,6 +19,14 @@ servers:
 # ── Barbacane gateway configuration ──
 
 x-barbacane-middlewares:
+  # First in the chain, so its response step covers the answers of the
+  # middlewares after it (a 401, a 429) as well as Burst's.
+  - name: response-transformer
+    config:
+      headers:
+        set:
+          Referrer-Policy: strict-origin-when-cross-origin
+          Permissions-Policy: camera=(), microphone=(), geolocation=()
   - name: oidc-auth
     config:
       issuer_url: "env://BURST_OIDC_ISSUER_URL"
@@ -4973,7 +4981,11 @@ paths:
           headers:
             Location: /index.html
           content_type: text/plain
-      x-barbacane-middlewares: []
+      x-barbacane-middlewares:
+        - name: oidc-auth
+          enabled: false
+        - name: rate-limit
+          enabled: false
       responses:
         "302":
           description: Redirect to SPA
@@ -4994,7 +5006,11 @@ paths:
           status: 404
           body: '{"type":"urn:burst:error:not_found","title":"Not Found","status":404,"detail":"No API operation matches this path."}'
           content_type: application/problem+json
-      x-barbacane-middlewares: []
+      x-barbacane-middlewares:
+        - name: oidc-auth
+          enabled: false
+        - name: rate-limit
+          enabled: false
       parameters:
         - name: path
           description: The rest of the path under /api/.
@@ -5031,7 +5047,11 @@ paths:
           force_path_style: true
           key_param: path
           fallback_key: index.html
-      x-barbacane-middlewares: []
+      x-barbacane-middlewares:
+        - name: oidc-auth
+          enabled: false
+        - name: rate-limit
+          enabled: false
       parameters:
         - name: path
           description: Path of the file to serve; paths with no file serve index.html.

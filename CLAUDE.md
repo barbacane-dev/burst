@@ -75,7 +75,8 @@ Two deployment options:
 ## Barbacane Integration
 
 - Gateway manifest: `barbacane.yaml` (plugin paths)
-- Plugins used: `oidc-auth`, `acl`, `rate-limit`, `ws-upstream`, `http-upstream`, `s3`, `mock`
+- Plugins used: `oidc-auth`, `acl`, `rate-limit`, `response-transformer`, `ws-upstream`, `http-upstream`, `s3`, `mock`
+- `response-transformer`, first in the global chain, sets `Referrer-Policy` and `Permissions-Policy`; frontend routes drop `oidc-auth` and `rate-limit` with `enabled: false` and keep it
 - `groups_claim: "roles"` maps JWT roles to `x-auth-consumer-groups`
 - Admin routes have gateway-level ACL (`allow: [admin]`) + backend `AdminUser` extractor
 - Integration routes (webhooks, bots) use ACL (`allow: [admin, integrator]`) + `IntegrationUser` extractor

@@ -578,6 +578,11 @@ export function smoke() {
       "Get /users/me → 200": (r) => r.status === 200,
       "Has displayName": (r) => typeof r.json().displayName === "string",
       "Has role": (r) => r.json().role !== undefined,
+      "API responses carry the security headers": (r) =>
+        r.headers["X-Frame-Options"] === "DENY" &&
+        r.headers["X-Content-Type-Options"] === "nosniff" &&
+        r.headers["Referrer-Policy"] === "strict-origin-when-cross-origin" &&
+        r.headers["Permissions-Policy"] === "camera=(), microphone=(), geolocation=()",
     });
     const bobMe = http.get(`${GATEWAY}/api/users/me`, authHeaders(bobToken));
     bobId = bobMe.json().id;

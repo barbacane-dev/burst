@@ -13,7 +13,7 @@ owasp-define-error-validation:
   - $.paths['/api/admin/emojis'].get.responses
   - $.paths['/api/admin/bots'].get.responses
   # Frontend routes: static files, the root redirect and the /api catch-all
-  # opt out of the global middleware chain and answer anyone.
+  # drop oidc-auth and rate-limit and answer anyone.
   - $.paths['/'].get.responses
   - $.paths['/api/{path+}'].get.responses
   - $.paths['/{path+}'].get.responses
@@ -33,6 +33,10 @@ owasp-rate-limit:
 barbacane-global-auth-disabled:
   # The incoming webhook authenticates with its own bearer token, which Burst checks.
   - $.paths['/api/webhooks/{webhookId}/trigger'].post
+  # Frontend routes, as above.
+  - $.paths['/'].get
+  - $.paths['/api/{path+}'].get
+  - $.paths['/{path+}'].get
 
 owasp-define-error-responses-500:
   # Frontend routes, as above: answered by the gateway's mock and s3 dispatchers.

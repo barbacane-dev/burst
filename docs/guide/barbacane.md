@@ -18,8 +18,18 @@ Handles all client-facing traffic — REST API calls and WebSocket connections.
 | `oidc-auth` | Validates JWT tokens from your identity provider |
 | `acl` | Enforces role-based access (admin, moderator, member, guest) |
 | `rate-limit` | Throttles requests per consumer |
+| `response-transformer` | Sets `Referrer-Policy` and `Permissions-Policy` on every response |
 | `http-upstream` | Proxies REST requests to the Burst server |
 | `ws-upstream` | Proxies WebSocket connections to the Burst server |
+
+Every response to a request that matches an operation carries
+`X-Frame-Options: DENY` and `X-Content-Type-Options: nosniff`, which Barbacane
+sets, plus `Referrer-Policy: strict-origin-when-cross-origin` and
+`Permissions-Policy: camera=(), microphone=(), geolocation=()` from
+`response-transformer`, first in the global chain so that a `401` or a `429`
+carries them too. A request that matches no operation gets the first two.
+Neither Burst nor the gateway sends `Strict-Transport-Security`: set it where
+TLS terminates.
 
 ### S3 sidecar (port 8081)
 
