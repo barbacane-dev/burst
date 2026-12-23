@@ -394,6 +394,156 @@ jobs:
           echo "::group::barbacane.log"; cat /tmp/barbacane.log || true; echo "::endgroup::"
           echo "::group::burst.log"; cat /tmp/burst.log || true; echo "::endgroup::"
 
+  # ── All-in-one image: build it, run it as the quick start does, smoke tests ─
+  # The default install (ADR-018): the image with PostgreSQL and RustFS beside
+  # it, configured like docker/docker-compose.all-in-one.yaml. Nothing is
+  # prepared that the quick start does not prepare.
+  aio-e2e:
+    runs-on: ubuntu-latest
+    needs: [changes, build, test]
+    if: >-
+      !cancelled() &&
+      needs.changes.outputs.smoke == 'true' &&
+      needs.build.result == 'success' &&
+      !contains(needs.*.result, 'failure')
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: burst
+          POSTGRES_PASSWORD: burst
+          POSTGRES_DB: burst
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U burst"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      mock-oauth:
+        image: ghcr.io/navikt/mock-oauth2-server:2.1.10
+        ports:
+          - 9099:8080
+        env:
+          SERVER_PORT: "8080"
+          JSON_CONFIG: >
+            {
+              "interactiveLogin": false,
+              "tokenCallbacks": [
+                {
+                  "issuerId": "burst",
+                  "tokenExpiry": 3600,
+                  "requestMappings": [
+                    {
+                      "requestParam": "username",
+                      "match": "alice",
+                      "claims": { "aud": "burst", "roles": ["admin"] }
+                    },
+                    {
+                      "requestParam": "grant_type",
+                      "match": "password",
+                      "claims": { "aud": "burst", "roles": ["member"] }
+                    }
+                  ]
+                }
+              ]
+            }
+    env:
+      DATABASE_URL: postgres://burst:burst@localhost:5432/burst
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Download release binary
+        uses: actions/download-artifact@v8
+        with:
+          name: burst-ci
+          path: ci-bin
+
+      - name: Build the all-in-one image
+        run: |
+          mkdir -p bin/amd64
+          install -m 0755 ci-bin/burst bin/amd64/burst
+          docker build -t localhost/burst-aio:e2e -f docker/Dockerfile.all-in-one .
+
+      - name: Start RustFS
+        run: |
+          docker run -d --name rustfs --network host \
+            -e RUSTFS_ROOT_USER=burst -e RUSTFS_ROOT_PASSWORD=burst-e2e-secret \
+            rustfs/rustfs:latest server /data
+
+      - name: Seed the database
+        run: |
+          chmod +x ci-bin/examples/seed
+          ci-bin/examples/seed "$DATABASE_URL"
+
+      # Host networking stands in for the compose network: PostgreSQL, RustFS
+      # and the identity provider are on localhost.
+      - name: Start the all-in-one container
+        run: |
+          docker run -d --name burst --network host \
+            -e BURST_DATABASE_URL="$DATABASE_URL" \
+            -e BURST_AUTH_MODE=trusted-headers \
+            -e BURST_AUTH_TRUSTED_PROXIES=127.0.0.1/32 \
+            -e BURST_OIDC_ISSUER_URL=http://127.0.0.1:9099/burst \
+            -e BURST_OIDC_ISSUER_OVERRIDE=http://localhost:9099/burst \
+            -e BURST_OIDC_GROUPS_CLAIM=roles \
+            -e BURST_S3_REGION=us-east-1 \
+            -e BURST_S3_BUCKET=burst-files \
+            -e BURST_SPA_BUCKET=burst-spa \
+            -e BURST_S3_ACCESS_KEY_ID=burst \
+            -e BURST_S3_SECRET_ACCESS_KEY=burst-e2e-secret \
+            -e BURST_S3_ENDPOINT=http://127.0.0.1:9000 \
+            -e BURST_S3_API_KEY=burst-e2e-key \
+            -e BURST_STORAGE_BACKEND=gateway \
+            -e BURST_STORAGE_GATEWAY_URL=http://127.0.0.1:8081 \
+            -e BURST_STORAGE_GATEWAY_API_KEY=burst-e2e-key \
+            localhost/burst-aio:e2e
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/channels 2>/dev/null) || true
+            [ "$code" != "000" ] && echo "All-in-one gateway ready (HTTP $code)" && exit 0
+            sleep 1
+          done
+          echo "::error::The all-in-one container did not start"
+          docker logs burst
+          exit 1
+
+      - name: Install k6
+        run: |
+          curl -fsSL https://github.com/grafana/k6/releases/download/v0.55.0/k6-v0.55.0-linux-amd64.tar.gz \
+            | tar xzf - --strip-components=1
+          sudo mv k6 /usr/local/bin/
+
+      - name: Run smoke tests
+        run: k6 run tests/http/smoke.js
+
+      - name: The web client's files carry the security headers
+        env:
+          GATEWAY_URL: http://localhost:8080
+        run: |
+          check() {
+            headers=$(curl -fsS -D - -o /dev/null "$GATEWAY_URL$1" | tr -d '\r')
+            for expected in \
+              'x-frame-options: DENY' \
+              'x-content-type-options: nosniff' \
+              'referrer-policy: strict-origin-when-cross-origin' \
+              'permissions-policy: camera=(), microphone=(), geolocation=()'; do
+              printf '%s\n' "$headers" | grep -qiFx "$expected" \
+                || { echo "::error::$1 is served without '$expected'"; printf '%s\n' "$headers"; exit 1; }
+            done
+          }
+          check /
+          check /channels/general
+          asset=$(curl -fsS "$GATEWAY_URL/channels/general" | grep -oE '/assets/[^"]+[.]js' | head -n 1)
+          test -n "$asset" || { echo "::error::index.html names no script under /assets/"; exit 1; }
+          check "$asset"
+
+      - name: Show container logs
+        if: failure()
+        run: |
+          echo "::group::burst"; docker logs burst 2>&1 || true; echo "::endgroup::"
+          echo "::group::rustfs"; docker logs rustfs 2>&1 || true; echo "::endgroup::"
+
   # ── Helm chart on kind: install, sign in, smoke tests through the route ────
   # The steps of deploy/helm/e2e/README.md: the local-storage profile, then
   # the S3 profile (RustFS, two server replicas) as an upgrade.
