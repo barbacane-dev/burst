@@ -261,7 +261,7 @@ One container running Barbacane and Burst, plus PostgreSQL, is the default insta
 
 ### Gateway
 
-- [ ] The all-in-one image serves the web client through Burst: the gateway routes the client's paths to Burst's web router, and the image no longer uploads the client to S3
+- [x] The all-in-one image serves the web client through Burst: the gateway routes the client's paths to Burst's web router, and the image no longer uploads the client to S3
 - [ ] The all-in-one image stores files on a local volume by default; S3 through the storage sidecar stays available, and RustFS is optional
 - [x] Rate limit on the incoming webhook endpoint, declared in the spec
 - [ ] The gateway's request limit and Burst's file limits agree: a file Burst accepts is never refused by the gateway, the `request-size-limit` middleware keeps every operation without uploads at 1 MiB, and the web client's composer checks the server's file limit instead of a fixed 10 MB

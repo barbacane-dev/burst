@@ -69,17 +69,17 @@ vacuum lint -f specs/functions specs/burst-api.yaml -r specs/.vacuum.yaml --igno
 
 Two deployment options:
 
-- **All-in-one** (`docker/docker-compose.all-in-one.yaml`): single container with Barbacane + Burst, SPA served from RustFS via S3 dispatcher. No nginx, no s6-overlay.
+- **All-in-one** (`docker/docker-compose.all-in-one.yaml`): single container with Barbacane + Burst; the gateway routes the web client's paths to Burst, which serves the client compiled into its binary. No nginx, no s6-overlay.
 - **Multi-service** (`docker/docker-compose.yaml`): separate containers for nginx, Barbacane, Burst. Zero-trust topology.
 
 ## Barbacane Integration
 
 - Gateway manifest: `barbacane.yaml` (plugin paths)
-- Plugins used: `oidc-auth`, `acl`, `rate-limit`, `response-transformer`, `ws-upstream`, `http-upstream`, `s3`, `mock`
+- Plugins used: `oidc-auth`, `acl`, `rate-limit`, `response-transformer`, `ws-upstream`, `http-upstream`, `mock`; the S3 sidecar (`barbacane-s3.yaml`) uses `s3` and `apikey-auth`
 - `response-transformer`, first in the global chain, sets `Referrer-Policy` and `Permissions-Policy`; frontend routes drop `oidc-auth` and `rate-limit` with `enabled: false` and keep it
 - `groups_claim: "roles"` maps JWT roles to `x-auth-consumer-groups`
 - Admin routes have gateway-level ACL (`allow: [admin]`) + backend `AdminUser` extractor
 - Integration routes (webhooks, bots) use ACL (`allow: [admin, integrator]`) + `IntegrationUser` extractor
 - Incoming webhook trigger endpoint drops the global `oidc-auth` with `enabled: false` (token-based auth) and runs its own `rate-limit`, 60 calls a minute per client address
-- SPA served via S3 dispatcher with `fallback_key: index.html` (all-in-one)
-- OIDC configuration is runtime-injected via `/env.js` (no rebuild to change provider)
+- `/` and `/{path+}` dispatch to Burst's web router (`index.html` for client-side routes); `/api/{path+}` answers 404 at the gateway
+- OIDC configuration is runtime-injected via `/env.js`, rendered by Burst from `[web]` in the all-in-one image and by `docker/env.sh` in the nginx image (no rebuild to change provider)
