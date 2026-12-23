@@ -91,6 +91,8 @@ docker compose -f docker/docker-compose.all-in-one.yaml up --build
 
 Files are kept on the `burstdata` volume. To keep them in S3 instead, add `-f docker/docker-compose.all-in-one.s3.yaml`, which runs RustFS (or point its `BURST_S3_*` settings at your own bucket).
 
+`docker/backup.sh` writes the database and the files volume to one archive, and `docker/restore.sh <archive>` puts them back; [Backup, Restore and Upgrades](docs/guide/backup.md) also covers moving to the next PostgreSQL major version.
+
 **Multi-service** (zero-trust topology with nginx):
 
 ```bash
