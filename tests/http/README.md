@@ -19,13 +19,13 @@ make gateway                 # Barbacane gateway on :8080
 ## Running
 
 ```bash
-make smoke                   # Core API smoke test (106 checks)
+make smoke                   # Core API smoke test (149 checks)
 make smoke-s3                # S3 storage smoke test (7 checks, requires RustFS)
 ```
 
 ## Core Smoke Test (`smoke.js`)
 
-Single-iteration test (1 VU). All 106 checks must pass.
+Single-iteration test (1 VU). All 149 checks must pass.
 
 | # | Section | What it covers |
 |---|---------|----------------|
@@ -34,9 +34,9 @@ Single-iteration test (1 VU). All 106 checks must pass.
 | 2 | Gateway auth | Reject no-auth, bad-auth; pass valid tokens |
 | 3 | Channels | Create, get, update, list, duplicate slug conflict |
 | 4 | Membership | Join, list members |
-| 5 | Messages | Send, reply (thread), list, edit, get single |
+| 5 | Messages | Send, reply (thread), list, edit, get single, multi-line, blank refused |
 | 6 | Reactions | Add, verify, remove emoji reaction |
-| 7 | Attachments | Upload text + PNG files, download, SHA-256 integrity, auth guard |
+| 7 | Attachments | Upload text + PNG files, a file without text, download, SHA-256 integrity, auth guard |
 | 8 | Search | Full-text search, channel-scoped, empty query error |
 | 9 | Pagination | Limit + cursor-based paging |
 | 10 | Mark read | Update last-read timestamp |
