@@ -23,6 +23,10 @@ opentelemetry_sdk.workspace = true
 opentelemetry-otlp.workspace = true
 reqwest.workspace = true
 jsonwebtoken.workspace = true
+argon2.workspace = true
+# Generates the key Burst signs its own access tokens with; already in the tree
+# through jsonwebtoken.
+aws-lc-rs.workspace = true
 tokio-util.workspace = true
 thiserror.workspace = true
 toml.workspace = true
@@ -42,7 +46,8 @@ futures-util = { version = "0.3", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 burst-core.workspace = true
-tokio = { workspace = true }
+# test-util: paused time, for the sign-in throttle's windows.
+tokio = { workspace = true, features = ["test-util"] }
 serde_json.workspace = true
 serde-saphyr = { version = "3.1.0", default-features = false, features = ["deserialize"] }
 tower.workspace = true
@@ -59,5 +64,3 @@ tokio-tungstenite = "0.29"
 futures-util = "0.3"
 # Checking values against the patterns the spec declares, which the gateway enforces.
 regex = "1"
-# Signing keys for the test identity provider; already in the tree through jsonwebtoken.
-aws-lc-rs = "1"

@@ -12,6 +12,7 @@ owasp-define-error-validation:
   - $.paths['/api/admin/exports'].get.responses
   - $.paths['/api/admin/emojis'].get.responses
   - $.paths['/api/admin/bots'].get.responses
+  - $.paths['/.well-known/jwks.json'].get.responses
   # Frontend routes: static files, the root redirect and the /api catch-all
   # drop oidc-auth and rate-limit and answer anyone.
   - $.paths['/'].get.responses
@@ -33,6 +34,13 @@ owasp-rate-limit:
 barbacane-global-auth-disabled:
   # The incoming webhook authenticates with its own bearer token, which Burst checks.
   - $.paths['/api/webhooks/{webhookId}/trigger'].post
+  # Sign-in and its session operations come before any token, or carry their
+  # credential in the body; the issuer documents are public keys.
+  - $.paths['/api/auth/login'].post
+  - $.paths['/api/auth/refresh'].post
+  - $.paths['/api/auth/logout'].post
+  - $.paths['/.well-known/openid-configuration'].get
+  - $.paths['/.well-known/jwks.json'].get
   # Frontend routes, as above.
   - $.paths['/'].get
   - $.paths['/api/{path+}'].get
@@ -66,3 +74,20 @@ owasp-no-additionalProperties:
   # Integrations post incoming webhook payloads with fields of their own;
   # Burst reads `content` and ignores the rest.
   - $.components.schemas['IncomingWebhookPayload']
+
+owasp-protection-global-unsafe-strict:
+  # Sign-in and its session operations carry their credential, a password or a
+  # refresh token, in the body: no scheme can authenticate them beforehand.
+  - $.paths['/api/auth/login'].post.security[0]
+  - $.paths['/api/auth/refresh'].post.security[0]
+  - $.paths['/api/auth/logout'].post.security[0]
+
+camel-case-properties:
+  # Names OpenID Connect Discovery 1.0 defines, which token verifiers read.
+  - $.components.schemas['IssuerDiscovery'].properties['jwks_uri']
+  - $.components.schemas['IssuerDiscovery'].properties['id_token_signing_alg_values_supported']
+
+burst-properties-camel-case:
+  # As above.
+  - $.components.schemas['IssuerDiscovery'].properties['jwks_uri']
+  - $.components.schemas['IssuerDiscovery'].properties['id_token_signing_alg_values_supported']

@@ -63,6 +63,8 @@ reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"
 
 # JWT verification in the standalone tier's OIDC mode
 jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs"] }
+argon2 = "0.6"
+aws-lc-rs = "1"
 
 # The web client compiled into release builds
 rust-embed = "8"

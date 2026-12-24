@@ -287,13 +287,13 @@ Sign in without an identity provider (ADR-015).
 
 ### Backend
 
-- [ ] Argon2id password hashing; minimum length 12
-- [ ] `POST /api/auth/login`, `/refresh`, `/logout`; `sessions` table with hashed, rotating refresh tokens
-- [ ] Ed25519 signing key generated on first start; `/.well-known/jwks.json`
+- [x] Argon2id password hashing; minimum length 12
+- [x] `POST /api/auth/login`, `/refresh`, `/logout`; `sessions` table with hashed, rotating refresh tokens
+- [x] ES256 signing key generated on first start; `/.well-known/jwks.json`
 - [ ] First-run admin bootstrap (endpoint and `burst admin create`); disabled once a user exists
 - [ ] Invitations; open self-registration as an instance setting, off by default
 - [ ] Admin password reset; session revocation on deactivation
-- [ ] Login throttling per account; per client address as a gateway rate limit on `/api/auth/login` (ADR-018)
+- [x] Login throttling per account; per client address as a gateway rate limit on `/api/auth/login` (ADR-018)
 
 ### Frontend
 

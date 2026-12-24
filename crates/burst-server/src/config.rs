@@ -76,9 +76,73 @@ pub struct AuthConfig {
     /// identity, and any role.
     #[serde(default)]
     pub trusted_proxies: Vec<String>,
-    /// The issuer whose tokens Burst accepts. Required in `oidc` mode.
+    /// The identity provider whose tokens Burst accepts. In `oidc` mode it is
+    /// required unless local accounts are enabled.
     #[serde(default)]
     pub oidc: Option<OidcConfig>,
+    /// Burst's own accounts and the access tokens it signs for them (ADR-015).
+    #[serde(default)]
+    pub local: LocalAccountsConfig,
+}
+
+/// Sign-in with a Burst username and password (ADR-015).
+#[derive(Debug, Clone, Deserialize)]
+pub struct LocalAccountsConfig {
+    /// Serves `/api/auth/*` and accepts the access tokens Burst signs.
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    /// The `iss` claim of the access tokens Burst signs, and the issuer its
+    /// discovery document names. A gateway verifying them names it too.
+    #[serde(default = "default_local_issuer")]
+    pub issuer: String,
+    #[serde(default = "default_access_token_ttl_secs")]
+    pub access_token_ttl_secs: u64,
+    /// A session ends when its refresh token goes this long without being used.
+    #[serde(default = "default_refresh_token_ttl_secs")]
+    pub refresh_token_ttl_secs: u64,
+    /// Failed sign-ins for one username within `failed_login_window_secs`
+    /// before further attempts for it are refused until the window passes.
+    #[serde(default = "default_max_failed_logins")]
+    pub max_failed_logins: u32,
+    #[serde(default = "default_failed_login_window_secs")]
+    pub failed_login_window_secs: u64,
+}
+
+impl Default for LocalAccountsConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            issuer: default_local_issuer(),
+            access_token_ttl_secs: default_access_token_ttl_secs(),
+            refresh_token_ttl_secs: default_refresh_token_ttl_secs(),
+            max_failed_logins: default_max_failed_logins(),
+            failed_login_window_secs: default_failed_login_window_secs(),
+        }
+    }
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_local_issuer() -> String {
+    "burst".into()
+}
+
+fn default_access_token_ttl_secs() -> u64 {
+    15 * 60
+}
+
+fn default_refresh_token_ttl_secs() -> u64 {
+    7 * 24 * 60 * 60
+}
+
+fn default_max_failed_logins() -> u32 {
+    5
+}
+
+fn default_failed_login_window_secs() -> u64 {
+    15 * 60
 }
 
 /// Token validation settings for `oidc` mode. Each one means what the same
@@ -406,14 +470,14 @@ impl Config {
                 .as_ref()
                 .map(|o| o.issuer_url.as_str())
                 .unwrap_or_default();
-            if issuer.is_empty() {
+            if issuer.is_empty() && !self.auth.local.enabled {
                 return Err(ConfigError::Missing(
                     "auth.oidc.issuer_url (or BURST_AUTH_OIDC_ISSUER_URL) is required in oidc \
-                     mode, the default; behind a gateway, set auth.mode (or BURST_AUTH_MODE) to \
-                     trusted-headers",
+                     mode, the default, when local accounts are disabled; behind a gateway, set \
+                     auth.mode (or BURST_AUTH_MODE) to trusted-headers",
                 ));
             }
-            if !is_permitted_idp_url(issuer) {
+            if !issuer.is_empty() && !is_permitted_idp_url(issuer) {
                 return Err(ConfigError::Invalid(format!(
                     "auth.oidc.issuer_url '{issuer}' must be an https URL, or http to a loopback \
                      address"
@@ -425,6 +489,37 @@ impl Config {
                 "broker.backend '{}' is not in_process or pg_notify",
                 self.broker.backend
             )));
+        }
+        let local = &self.auth.local;
+        if local.enabled {
+            if local.issuer.trim().is_empty() {
+                return Err(ConfigError::Missing(
+                    "auth.local.issuer (or BURST_AUTH_LOCAL_ISSUER) must not be empty",
+                ));
+            }
+            for (name, value) in [
+                (
+                    "auth.local.access_token_ttl_secs",
+                    local.access_token_ttl_secs,
+                ),
+                (
+                    "auth.local.refresh_token_ttl_secs",
+                    local.refresh_token_ttl_secs,
+                ),
+                (
+                    "auth.local.failed_login_window_secs",
+                    local.failed_login_window_secs,
+                ),
+            ] {
+                if value == 0 {
+                    return Err(ConfigError::Invalid(format!("{name} must be at least 1")));
+                }
+            }
+            if local.max_failed_logins == 0 {
+                return Err(ConfigError::Invalid(
+                    "auth.local.max_failed_logins must be at least 1".into(),
+                ));
+            }
         }
         for entry in &self.auth.trusted_proxies {
             if !crate::api::trusted_peer::is_valid_entry(entry) {
@@ -504,6 +599,40 @@ fn apply_overrides(
             .map_err(|e| ConfigError::Invalid(format!("BURST_AUTH_MODE: {e}")))?;
     }
     apply_oidc_overrides(config, &var)?;
+    if let Some(v) = var("BURST_AUTH_LOCAL_ENABLED") {
+        config.auth.local.enabled = v.trim().parse().map_err(|_| {
+            ConfigError::Invalid(format!(
+                "BURST_AUTH_LOCAL_ENABLED '{v}' is not true or false"
+            ))
+        })?;
+    }
+    if let Some(v) = var("BURST_AUTH_LOCAL_ISSUER") {
+        config.auth.local.issuer = v;
+    }
+    if let Some(n) = parsed(
+        "BURST_AUTH_LOCAL_ACCESS_TOKEN_TTL_SECS",
+        var("BURST_AUTH_LOCAL_ACCESS_TOKEN_TTL_SECS"),
+    )? {
+        config.auth.local.access_token_ttl_secs = n;
+    }
+    if let Some(n) = parsed(
+        "BURST_AUTH_LOCAL_REFRESH_TOKEN_TTL_SECS",
+        var("BURST_AUTH_LOCAL_REFRESH_TOKEN_TTL_SECS"),
+    )? {
+        config.auth.local.refresh_token_ttl_secs = n;
+    }
+    if let Some(n) = parsed(
+        "BURST_AUTH_LOCAL_MAX_FAILED_LOGINS",
+        var("BURST_AUTH_LOCAL_MAX_FAILED_LOGINS"),
+    )? {
+        config.auth.local.max_failed_logins = n;
+    }
+    if let Some(n) = parsed(
+        "BURST_AUTH_LOCAL_FAILED_LOGIN_WINDOW_SECS",
+        var("BURST_AUTH_LOCAL_FAILED_LOGIN_WINDOW_SECS"),
+    )? {
+        config.auth.local.failed_login_window_secs = n;
+    }
     if let Some(v) = var("BURST_BROKER_BACKEND") {
         config.broker.backend = v;
     }
@@ -666,6 +795,7 @@ mod tests {
                 mode: AuthMode::TrustedHeaders,
                 trusted_proxies: vec!["127.0.0.1/32".into()],
                 oidc: None,
+                local: Default::default(),
             },
             web: WebConfig::default(),
         }
@@ -706,16 +836,69 @@ mod tests {
     }
 
     #[test]
-    fn oidc_is_the_default_mode_and_cannot_start_without_an_issuer() {
+    fn oidc_is_the_default_mode_and_starts_on_local_accounts_alone() {
         let mut config = base();
         config.auth = AuthConfig::default();
         assert_eq!(config.auth.mode, AuthMode::Oidc);
-        let err = config.validate().expect_err("no issuer configured");
+        assert!(config.auth.local.enabled);
+        assert!(config.auth.oidc.is_none());
+        assert!(config.validate().is_ok());
+    }
+
+    #[test]
+    fn oidc_mode_cannot_start_with_neither_an_issuer_nor_local_accounts() {
+        let mut config = base();
+        config.auth = AuthConfig::default();
+        config.auth.local.enabled = false;
+        let err = config.validate().expect_err("no way to sign in");
         assert!(
             err.to_string().contains("BURST_AUTH_OIDC_ISSUER_URL"),
             "{err}"
         );
         assert!(err.to_string().contains("trusted-headers"), "{err}");
+    }
+
+    #[test]
+    fn the_local_account_settings_can_come_from_the_environment() {
+        let config = with(&[
+            ("BURST_AUTH_LOCAL_ENABLED", "false"),
+            ("BURST_AUTH_LOCAL_ISSUER", "https://chat.example"),
+            ("BURST_AUTH_LOCAL_ACCESS_TOKEN_TTL_SECS", "300"),
+            ("BURST_AUTH_LOCAL_REFRESH_TOKEN_TTL_SECS", "86400"),
+            ("BURST_AUTH_LOCAL_MAX_FAILED_LOGINS", "3"),
+            ("BURST_AUTH_LOCAL_FAILED_LOGIN_WINDOW_SECS", "60"),
+        ]);
+        let local = &config.auth.local;
+        assert!(!local.enabled);
+        assert_eq!(local.issuer, "https://chat.example");
+        assert_eq!(local.access_token_ttl_secs, 300);
+        assert_eq!(local.refresh_token_ttl_secs, 86400);
+        assert_eq!(local.max_failed_logins, 3);
+        assert_eq!(local.failed_login_window_secs, 60);
+    }
+
+    #[test]
+    fn local_account_limits_of_zero_are_refused() {
+        for (name, set) in [
+            (
+                "access_token_ttl_secs",
+                (|l: &mut LocalAccountsConfig| l.access_token_ttl_secs = 0)
+                    as fn(&mut LocalAccountsConfig),
+            ),
+            ("refresh_token_ttl_secs", |l| l.refresh_token_ttl_secs = 0),
+            ("failed_login_window_secs", |l| {
+                l.failed_login_window_secs = 0
+            }),
+            ("max_failed_logins", |l| l.max_failed_logins = 0),
+        ] {
+            let mut config = base();
+            set(&mut config.auth.local);
+            let err = config.validate().expect_err(name);
+            assert!(err.to_string().contains(name), "{err}");
+        }
+        let mut config = base();
+        config.auth.local.issuer = " ".into();
+        assert!(config.validate().is_err(), "an empty issuer");
     }
 
     #[test]
