@@ -159,12 +159,40 @@ impl FromRequestParts<AppState> for IntegrationUser {
 #[derive(Debug, serde::Deserialize)]
 pub struct PaginationParams {
     pub cursor: Option<String>,
-    #[serde(default = "default_limit")]
+    /// Read from a number or its text: a struct that flattens these parameters
+    /// hands each value over as text.
+    #[serde(default = "default_limit", deserialize_with = "number_or_text")]
     pub limit: i64,
 }
 
 fn default_limit() -> i64 {
     50
+}
+
+fn number_or_text<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<i64, D::Error> {
+    struct NumberOrText;
+
+    impl serde::de::Visitor<'_> for NumberOrText {
+        type Value = i64;
+
+        fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+            f.write_str("an integer")
+        }
+
+        fn visit_i64<E: serde::de::Error>(self, v: i64) -> Result<i64, E> {
+            Ok(v)
+        }
+
+        fn visit_u64<E: serde::de::Error>(self, v: u64) -> Result<i64, E> {
+            i64::try_from(v).map_err(E::custom)
+        }
+
+        fn visit_str<E: serde::de::Error>(self, v: &str) -> Result<i64, E> {
+            v.parse().map_err(E::custom)
+        }
+    }
+
+    deserializer.deserialize_any(NumberOrText)
 }
 
 impl PaginationParams {

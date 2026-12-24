@@ -197,6 +197,35 @@ async fn peer_message_counts_as_unread_for_other_member(pool: sqlx::PgPool) {
     );
 }
 
+// ── API: GET /channels — page size ────────────────────────────────────────────
+
+/// `limit` sets the page size of both channel lists, and the cursor reaches the rest.
+#[sqlx::test(migrations = "../../migrations")]
+async fn limit_sets_the_page_size_of_the_channel_lists(pool: sqlx::PgPool) {
+    let app = common::TestApp::new(pool.clone());
+    let alice = common::seed_user(&pool, "alice").await;
+    for name in ["alpha", "bravo", "charlie"] {
+        common::seed_channel(&pool, name, alice.id).await;
+    }
+
+    for list in ["/api/channels?limit=2", "/api/channels?joined=true&limit=2"] {
+        let (status, page) = app.get(list, "alice@test.example").await;
+        assert_eq!(status, StatusCode::OK, "{list}: {page}");
+        assert_eq!(page["items"].as_array().unwrap().len(), 2, "{list}");
+        let cursor = page["cursor"].as_str().expect("a cursor to the next page");
+
+        let (status, rest) = app
+            .get(&format!("{list}&cursor={cursor}"), "alice@test.example")
+            .await;
+        assert_eq!(status, StatusCode::OK, "{list}: {rest}");
+        assert_eq!(rest["items"].as_array().unwrap().len(), 1, "{list}");
+        assert!(
+            rest.get("cursor").is_none(),
+            "{list}: the last page has no cursor"
+        );
+    }
+}
+
 // ── API: GET /channels — DM appears in user's channel list ───────────────────
 
 /// After creating a DM, it must be visible in GET /channels for both users.
