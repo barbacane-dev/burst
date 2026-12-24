@@ -42,6 +42,8 @@ x-barbacane-middlewares:
 # ── Tags ──
 
 tags:
+  - name: Auth
+    description: Sign-in with Burst accounts, and the keys that verify their access tokens
   - name: Realtime
     description: WebSocket real-time messaging
   - name: Users
@@ -561,6 +563,307 @@ paths:
                 $ref: "#/components/schemas/VersionInfo"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/auth/login:
+    post:
+      operationId: signIn
+      summary: Sign in with a Burst account
+      description: >-
+        Exchanges a username, or an email address, and its password for an
+        access token Burst signs and a refresh token. Every refusal answers
+        the same, whatever was wrong. A username is refused for a while after
+        too many failed attempts, and each client address may call this 20
+        times a minute.
+      tags:
+        - Auth
+      security:
+        - {}
+      x-barbacane-dispatch:
+        name: http-upstream
+        config:
+          url: "env://BURST_UPSTREAM_URL"
+      x-barbacane-middlewares:
+        - name: oidc-auth
+          enabled: false
+        - name: rate-limit
+          config:
+            quota: 20
+            window: 60
+            policy_name: sign-in
+            partition_key: client_ip
+      requestBody:
+        required: true
+        description: The account and its password.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignInRequest"
+      responses:
+        "200":
+          description: Signed in
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/Cache-Control-No-Store"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthTokens"
+              example:
+                accessToken: "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ1c3JfIn0.c2lnbmF0dXJl"
+                tokenType: Bearer
+                expiresIn: 900
+                refreshToken: "burst_rt_0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
+                refreshTokenExpiresIn: 604800
+        "400":
+          $ref: "#/components/responses/MalformedRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/auth/refresh:
+    post:
+      operationId: refreshSession
+      summary: Refresh a session's tokens
+      description: >-
+        Exchanges a refresh token for a new access token and a new refresh
+        token. The refresh token presented stops working; presented again, it
+        ends its session. Each client address may call this 60 times a minute.
+      tags:
+        - Auth
+      security:
+        - {}
+      x-barbacane-dispatch:
+        name: http-upstream
+        config:
+          url: "env://BURST_UPSTREAM_URL"
+      x-barbacane-middlewares:
+        - name: oidc-auth
+          enabled: false
+        - name: rate-limit
+          config:
+            quota: 60
+            window: 60
+            policy_name: session
+            partition_key: client_ip
+      requestBody:
+        required: true
+        description: The session's current refresh token.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshTokenRequest"
+      responses:
+        "200":
+          description: New tokens for the same session
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/Cache-Control-No-Store"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthTokens"
+              example:
+                accessToken: "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ1c3JfIn0.c2lnbmF0dXJl"
+                tokenType: Bearer
+                expiresIn: 900
+                refreshToken: "burst_rt_0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
+                refreshTokenExpiresIn: 604800
+        "400":
+          $ref: "#/components/responses/MalformedRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/auth/logout:
+    post:
+      operationId: signOut
+      summary: Sign out
+      description: >-
+        Ends the session a refresh token belongs to; its access tokens stop
+        working at once. An unknown or ended session answers the same. Each
+        client address may call this 60 times a minute.
+      tags:
+        - Auth
+      security:
+        - {}
+      x-barbacane-dispatch:
+        name: http-upstream
+        config:
+          url: "env://BURST_UPSTREAM_URL"
+      x-barbacane-middlewares:
+        - name: oidc-auth
+          enabled: false
+        - name: rate-limit
+          config:
+            quota: 60
+            window: 60
+            policy_name: session
+            partition_key: client_ip
+      requestBody:
+        required: true
+        description: The refresh token of the session to end.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshTokenRequest"
+      responses:
+        "204":
+          description: The session is over
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+        "400":
+          $ref: "#/components/responses/MalformedRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /.well-known/openid-configuration:
+    get:
+      operationId: getIssuerDiscovery
+      summary: Discovery document of Burst's token issuer
+      description: >-
+        Names the issuer of the access tokens Burst signs and where its keys
+        are, for a gateway verifying those tokens. `jwks_uri` uses the address
+        the request reached. Each client address may call this 60 times a
+        minute.
+      tags:
+        - Auth
+      security:
+        - {}
+      x-barbacane-dispatch:
+        name: http-upstream
+        config:
+          url: "env://BURST_UPSTREAM_URL"
+      x-barbacane-middlewares:
+        - name: oidc-auth
+          enabled: false
+        - name: rate-limit
+          config:
+            quota: 60
+            window: 60
+            policy_name: issuer-keys
+            partition_key: client_ip
+      responses:
+        "200":
+          description: The issuer and its key set
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssuerDiscovery"
+              example:
+                issuer: burst
+                jwks_uri: "http://127.0.0.1:3000/.well-known/jwks.json"
+                id_token_signing_alg_values_supported:
+                  - ES256
+        "400":
+          $ref: "#/components/responses/MalformedRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /.well-known/jwks.json:
+    get:
+      operationId: getIssuerKeys
+      summary: Public keys of Burst's token issuer
+      description: >-
+        The keys that verify the access tokens Burst signs, as a JWK Set
+        (RFC 7517). Each client address may call this 60 times a minute.
+      tags:
+        - Auth
+      security:
+        - {}
+      x-barbacane-dispatch:
+        name: http-upstream
+        config:
+          url: "env://BURST_UPSTREAM_URL"
+      x-barbacane-middlewares:
+        - name: oidc-auth
+          enabled: false
+        - name: rate-limit
+          config:
+            quota: 60
+            window: 60
+            policy_name: issuer-keys
+            partition_key: client_ip
+      responses:
+        "200":
+          description: The key set
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JwkSet"
+              example:
+                keys:
+                  - kty: EC
+                    crv: P-256
+                    x: "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU"
+                    "y": "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0"
+                    kid: "01a2a71a-e302-744e-bc0f-8b1e44e1b646"
+                    alg: ES256
+                    use: sig
+        "404":
+          $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
         "500":
@@ -5355,6 +5658,12 @@ components:
             $ref: "#/components/schemas/ProblemDetails"
 
   headers:
+    Cache-Control-No-Store:
+      description: Never stored, by the client or a cache between (RFC 6749 §5.1).
+      schema:
+        type: string
+        enum:
+          - no-store
     X-RateLimit-Limit:
       description: Maximum requests allowed in the current window.
       schema:
@@ -6493,6 +6802,196 @@ components:
           pattern: "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$"
           description: "`info.version` of the OpenAPI document this server implements."
           example: "0.1.0"
+
+    # ── Sign-in schemas ──
+
+    SignInRequest:
+      type: object
+      description: A Burst account and its password.
+      additionalProperties: false
+      required:
+        - username
+        - password
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 320
+          pattern: "^\\S(.*\\S)?$"
+          description: The account's username, or its email address.
+          example: "alice"
+        password:
+          type: string
+          format: password
+          minLength: 1
+          maxLength: 1024
+          pattern: "^[\\s\\S]+$"
+          description: The account's password.
+          example: "correct horse battery"
+
+    RefreshTokenRequest:
+      type: object
+      description: A session's refresh token.
+      additionalProperties: false
+      required:
+        - refreshToken
+      properties:
+        refreshToken:
+          type: string
+          minLength: 73
+          maxLength: 73
+          pattern: "^burst_rt_[0-9a-f]{64}$"
+          description: The refresh token the last sign-in or refresh returned.
+          example: "burst_rt_0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
+
+    AuthTokens:
+      type: object
+      description: The tokens of a session.
+      required:
+        - accessToken
+        - tokenType
+        - expiresIn
+        - refreshToken
+        - refreshTokenExpiresIn
+      properties:
+        accessToken:
+          type: string
+          maxLength: 4096
+          pattern: "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$"
+          description: >-
+            An ES256 JWT naming the user (`sub`), the session (`sid`) and the
+            user's role (`groups`), sent as `Authorization: Bearer`.
+          example: "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ1c3JfIn0.c2lnbmF0dXJl"
+        tokenType:
+          type: string
+          enum:
+            - Bearer
+          description: How to send the access token.
+          example: Bearer
+        expiresIn:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 31536000
+          description: Seconds until the access token expires.
+          example: 900
+        refreshToken:
+          type: string
+          minLength: 73
+          maxLength: 73
+          pattern: "^burst_rt_[0-9a-f]{64}$"
+          description: Exchanges for new tokens at `/api/auth/refresh`, once.
+          example: "burst_rt_0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
+        refreshTokenExpiresIn:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 315360000
+          description: Seconds the session lasts without a refresh.
+          example: 604800
+
+    IssuerDiscovery:
+      type: object
+      description: The parts of an OpenID Connect discovery document a token verifier reads.
+      required:
+        - issuer
+        - jwks_uri
+        - id_token_signing_alg_values_supported
+      properties:
+        issuer:
+          type: string
+          maxLength: 2048
+          pattern: "^\\S+$"
+          description: The `iss` claim of the access tokens Burst signs.
+          example: "burst"
+        jwks_uri:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: Where the key set is.
+          example: "http://127.0.0.1:3000/.well-known/jwks.json"
+        id_token_signing_alg_values_supported:
+          type: array
+          maxItems: 1
+          description: The signing algorithm of Burst's tokens.
+          example:
+            - ES256
+          items:
+            type: string
+            enum:
+              - ES256
+
+    JwkSet:
+      type: object
+      description: Public keys as a JWK Set (RFC 7517).
+      required:
+        - keys
+      properties:
+        keys:
+          type: array
+          maxItems: 16
+          description: Every key that verifies; the newest signs.
+          example:
+            - kty: EC
+              crv: P-256
+              x: "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU"
+              "y": "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0"
+              kid: "01a2a71a-e302-744e-bc0f-8b1e44e1b646"
+              alg: ES256
+              use: sig
+          items:
+            $ref: "#/components/schemas/Jwk"
+
+    Jwk:
+      type: object
+      description: A P-256 public key (RFC 7518 §6.2).
+      required:
+        - kty
+        - crv
+        - x
+        - "y"
+        - kid
+        - alg
+        - use
+      properties:
+        kty:
+          type: string
+          enum:
+            - EC
+          description: Key type.
+        crv:
+          type: string
+          enum:
+            - P-256
+          description: Curve.
+        x:
+          type: string
+          maxLength: 43
+          pattern: "^[A-Za-z0-9_-]{43}$"
+          description: X coordinate, base64url.
+          example: "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU"
+        "y":
+          type: string
+          maxLength: 43
+          pattern: "^[A-Za-z0-9_-]{43}$"
+          description: Y coordinate, base64url.
+          example: "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0"
+        kid:
+          type: string
+          maxLength: 36
+          pattern: "^[0-9a-f-]{36}$"
+          description: Key ID, named by the `kid` header of the tokens it signs.
+          example: "01a2a71a-e302-744e-bc0f-8b1e44e1b646"
+        alg:
+          type: string
+          enum:
+            - ES256
+          description: Algorithm.
+        use:
+          type: string
+          enum:
+            - sig
+          description: Signature verification.
 
     CreateDmRequest:
       type: object

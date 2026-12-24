@@ -158,10 +158,24 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             state
         }
-        _ => {
+        (burst_server::config::AuthMode::Oidc, None) => {
+            tracing::info!(
+                "no identity provider configured: accepting only the tokens Burst signs (oidc mode)"
+            );
+            state
+        }
+        (burst_server::config::AuthMode::TrustedHeaders, _) => {
             tracing::info!("trusting identity headers from the gateway (trusted-headers mode)");
             state
         }
+    };
+    let state = if config.auth.local.enabled {
+        let local =
+            burst_server::auth::local::LocalAuth::load(&pool, config.auth.local.clone()).await?;
+        tracing::info!(issuer = %config.auth.local.issuer, "signing in with Burst accounts");
+        state.with_local_auth(local)
+    } else {
+        state
     };
 
     // Background cleanup task for soft-deleted attachment files (ADR-011)

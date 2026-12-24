@@ -190,6 +190,18 @@ fn do_not_disturb_matches_spec() {
 }
 
 #[test]
+fn auth_tokens_match_spec() {
+    let example = burst_server::auth::local::Tokens {
+        access_token: "header.payload.signature".into(),
+        token_type: "Bearer",
+        expires_in: 900,
+        refresh_token: "burst_rt_".into(),
+        refresh_token_expires_in: 604_800,
+    };
+    assert_fields_match("Tokens", "AuthTokens", &example);
+}
+
+#[test]
 fn export_response_matches_spec() {
     let example = burst_server::api::admin::ExportResponse {
         id: "exp_00000000-0000-0000-0000-000000000001".into(),

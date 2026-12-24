@@ -1,0 +1,373 @@
+//! Burst's own accounts (ADR-015): the access tokens Burst signs, the
+//! sessions their refresh tokens keep alive, and the throttle on failed
+//! sign-ins.
+//!
+//! Access tokens are ES256 JWTs, which Barbacane's `oidc-auth` and Burst's own
+//! verifier both accept. They name the user in `sub` and the session in `sid`;
+//! a token whose session has ended is refused, so signing out takes effect at
+//! once.
+
+use std::time::Duration;
+
+use aws_lc_rs::rand::SystemRandom;
+use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair};
+use jsonwebtoken::jwk::{Jwk, PublicKeyUse};
+use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, Validation};
+use rand::RngExt;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use super::password;
+use super::throttle::LoginThrottle;
+use crate::config::LocalAccountsConfig;
+use crate::db;
+use crate::error::ApiError;
+
+/// The `aud` claim of every token Burst signs: the audience the gateway's
+/// `oidc-auth` requires.
+pub const AUDIENCE: &str = "burst";
+
+/// Every refresh token starts with this. It also starts like an API key, so a
+/// refresh token sent as a bearer token is looked up as one and refused.
+const REFRESH_PREFIX: &str = "burst_rt_";
+
+pub struct LocalAuth {
+    config: LocalAccountsConfig,
+    /// Newest first: the first signs, all verify.
+    keys: Vec<Key>,
+    throttle: LoginThrottle,
+}
+
+struct Key {
+    kid: String,
+    encoding: EncodingKey,
+    decoding: DecodingKey,
+    jwk: Jwk,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct Claims {
+    iss: String,
+    aud: String,
+    sub: String,
+    sid: String,
+    groups: Vec<String>,
+    iat: i64,
+    exp: i64,
+}
+
+/// The user and session a token Burst signed names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LocalSubject {
+    pub user_id: Uuid,
+    pub session_id: Uuid,
+}
+
+/// The tokens a sign-in or a refresh hands out.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Tokens {
+    pub access_token: String,
+    pub token_type: &'static str,
+    /// Seconds until the access token expires.
+    pub expires_in: u64,
+    pub refresh_token: String,
+    /// Seconds the refresh token lasts without being used.
+    pub refresh_token_expires_in: u64,
+}
+
+impl LocalAuth {
+    /// Loads the signing keys, generating the first one on an empty database.
+    pub async fn load(pool: &PgPool, config: LocalAccountsConfig) -> Result<Self, String> {
+        let rows = db::signing_keys::ensure_one(pool, generate_key).await?;
+        let keys = rows.iter().map(Key::from_row).collect::<Result<_, _>>()?;
+        let throttle = LoginThrottle::new(
+            config.max_failed_logins,
+            Duration::from_secs(config.failed_login_window_secs),
+        );
+        Ok(Self {
+            config,
+            keys,
+            throttle,
+        })
+    }
+
+    pub fn config(&self) -> &LocalAccountsConfig {
+        &self.config
+    }
+
+    /// The public keys, as the JWK Set served at `/.well-known/jwks.json`.
+    pub fn jwks(&self) -> serde_json::Value {
+        serde_json::json!({ "keys": self.keys.iter().map(|k| &k.jwk).collect::<Vec<_>>() })
+    }
+
+    fn issue(&self, user: &db::users::UserRow, session_id: Uuid) -> Result<String, ApiError> {
+        let key = self
+            .keys
+            .first()
+            .ok_or_else(|| ApiError::Internal("no signing key".into()))?;
+        let now = jiff::Timestamp::now().as_second();
+        let ttl = i64::try_from(self.config.access_token_ttl_secs).unwrap_or(i64::MAX);
+        let claims = Claims {
+            iss: self.config.issuer.clone(),
+            aud: AUDIENCE.into(),
+            sub: burst_core::id::format_user_id(user.id),
+            sid: session_id.to_string(),
+            groups: vec![user.role.clone()],
+            iat: now,
+            exp: now.saturating_add(ttl),
+        };
+        let mut header = Header::new(Algorithm::ES256);
+        header.kid = Some(key.kid.clone());
+        jsonwebtoken::encode(&header, &claims, &key.encoding)
+            .map_err(|e| ApiError::Internal(format!("cannot sign an access token: {e}")))
+    }
+
+    /// The subject of a token Burst signed. `None` when no key of Burst's
+    /// signed it, so another issuer may verify it; `Some(Err)` when one did
+    /// but the token is not valid.
+    pub fn verify(&self, token: &str) -> Option<Result<LocalSubject, ApiError>> {
+        let header = jsonwebtoken::decode_header(token).ok()?;
+        let kid = header.kid?;
+        let key = self.keys.iter().find(|k| k.kid == kid)?;
+        let mut validation = Validation::new(Algorithm::ES256);
+        validation.set_issuer(&[&self.config.issuer]);
+        validation.set_audience(&[AUDIENCE]);
+        validation.set_required_spec_claims(&["exp", "iss", "aud", "sub"]);
+        Some(
+            jsonwebtoken::decode::<Claims>(token, &key.decoding, &validation)
+                .map_err(|e| {
+                    tracing::debug!(reason = %e, "access token refused");
+                    ApiError::Unauthorized
+                })
+                .and_then(|data| subject(&data.claims.sub, &data.claims.sid)),
+        )
+    }
+
+    /// The subject of the claims a gateway verified, when Burst issued them.
+    pub fn subject_from_claims(&self, claims: &serde_json::Value) -> Option<LocalSubject> {
+        if claims.get("iss")?.as_str()? != self.config.issuer {
+            return None;
+        }
+        subject(claims.get("sub")?.as_str()?, claims.get("sid")?.as_str()?).ok()
+    }
+
+    /// Signs `login` in with `password`. `login` is a username, or an email
+    /// address.
+    pub async fn sign_in(
+        &self,
+        pool: &PgPool,
+        login: &str,
+        password: &str,
+    ) -> Result<Tokens, ApiError> {
+        if let Some(retry_after_secs) = self.throttle.retry_after(login) {
+            return Err(ApiError::TooManyRequests {
+                detail: "too many failed sign-ins for this username: try again later".into(),
+                retry_after_secs,
+            });
+        }
+        let user = find_login(pool, login).await?;
+        let stored = user
+            .as_ref()
+            .filter(|u| !u.is_bot && u.deactivated_at.is_none())
+            .and_then(|u| u.password_hash.clone());
+        let attempt = password.to_owned();
+        let matches =
+            tokio::task::spawn_blocking(move || password::verify(&attempt, stored.as_deref()))
+                .await
+                .map_err(|e| ApiError::Internal(format!("password check failed: {e}")))?;
+        let Some(user) = user.filter(|_| matches) else {
+            self.throttle.record_failure(login);
+            return Err(ApiError::InvalidCredentials);
+        };
+        self.throttle.clear(login);
+
+        let keep = jiff::SignedDuration::from_secs(
+            i64::try_from(self.config.refresh_token_ttl_secs).unwrap_or(i64::MAX),
+        );
+        if let Err(e) = db::sessions::prune(pool, user.id, keep).await {
+            tracing::warn!(user_id = %user.id, error = %e, "failed to prune ended sessions");
+        }
+        let session_id = burst_core::id::new_id();
+        let refresh = new_refresh_token();
+        db::sessions::create(
+            pool,
+            session_id,
+            user.id,
+            &hash(&refresh),
+            self.refresh_expiry(),
+        )
+        .await?;
+        self.tokens(&user, session_id, refresh)
+    }
+
+    /// Exchanges a refresh token for new tokens, rotating the refresh token.
+    /// A refresh token presented again after its rotation ends its session.
+    pub async fn refresh(&self, pool: &PgPool, refresh_token: &str) -> Result<Tokens, ApiError> {
+        let presented = hash(refresh_token);
+        let mut tx = pool.begin().await?;
+        let session = db::sessions::find_for_update(&mut tx, &presented)
+            .await?
+            .ok_or(ApiError::Unauthorized)?;
+        if session.previous_token_hash.as_deref() == Some(presented.as_slice()) {
+            tracing::warn!(
+                session_id = %session.id,
+                user_id = %session.user_id,
+                "a rotated refresh token was used again: ending the session"
+            );
+            db::sessions::revoke(&mut *tx, session.id).await?;
+            tx.commit().await?;
+            return Err(ApiError::Unauthorized);
+        }
+        let ended =
+            session.revoked_at.is_some() || session.expires_at.to_jiff() <= jiff::Timestamp::now();
+        if ended {
+            return Err(ApiError::Unauthorized);
+        }
+        let user = db::users::find_by_id(pool, session.user_id).await?;
+        let Some(user) = user.filter(|u| !u.is_bot && u.deactivated_at.is_none()) else {
+            db::sessions::revoke(&mut *tx, session.id).await?;
+            tx.commit().await?;
+            return Err(ApiError::Unauthorized);
+        };
+        let refresh = new_refresh_token();
+        db::sessions::rotate(&mut tx, session.id, &hash(&refresh), self.refresh_expiry()).await?;
+        tx.commit().await?;
+        self.tokens(&user, session.id, refresh)
+    }
+
+    /// Ends the session a refresh token belongs to. An unknown token is not an
+    /// error: the session is over either way.
+    pub async fn sign_out(&self, pool: &PgPool, refresh_token: &str) -> Result<(), ApiError> {
+        let mut tx = pool.begin().await?;
+        if let Some(session) = db::sessions::find_for_update(&mut tx, &hash(refresh_token)).await? {
+            db::sessions::revoke(&mut *tx, session.id).await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    fn tokens(
+        &self,
+        user: &db::users::UserRow,
+        session_id: Uuid,
+        refresh_token: String,
+    ) -> Result<Tokens, ApiError> {
+        Ok(Tokens {
+            access_token: self.issue(user, session_id)?,
+            token_type: "Bearer",
+            expires_in: self.config.access_token_ttl_secs,
+            refresh_token,
+            refresh_token_expires_in: self.config.refresh_token_ttl_secs,
+        })
+    }
+
+    fn refresh_expiry(&self) -> jiff::Timestamp {
+        let ttl = jiff::SignedDuration::from_secs(
+            i64::try_from(self.config.refresh_token_ttl_secs).unwrap_or(i64::MAX),
+        );
+        jiff::Timestamp::now()
+            .checked_add(ttl)
+            .unwrap_or(jiff::Timestamp::MAX)
+    }
+}
+
+impl Key {
+    fn from_row(row: &db::signing_keys::SigningKeyRow) -> Result<Self, String> {
+        if row.algorithm != "ES256" {
+            return Err(format!(
+                "signing key {} uses {}, not ES256",
+                row.id, row.algorithm
+            ));
+        }
+        let kid = row.id.to_string();
+        let encoding = EncodingKey::from_ec_der(&row.private_key);
+        let mut jwk = Jwk::from_encoding_key(&encoding, Algorithm::ES256)
+            .map_err(|e| format!("signing key {kid}: {e}"))?;
+        jwk.common.key_id = Some(kid.clone());
+        jwk.common.public_key_use = Some(PublicKeyUse::Signature);
+        let decoding =
+            DecodingKey::from_jwk(&jwk).map_err(|e| format!("signing key {kid}: {e}"))?;
+        Ok(Self {
+            kid,
+            encoding,
+            decoding,
+            jwk,
+        })
+    }
+}
+
+fn generate_key() -> Result<db::signing_keys::SigningKeyRow, String> {
+    let pkcs8 =
+        EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &SystemRandom::new())
+            .map_err(|_| "cannot generate a signing key".to_string())?;
+    Ok(db::signing_keys::SigningKeyRow {
+        id: burst_core::id::new_id(),
+        algorithm: "ES256".into(),
+        private_key: pkcs8.as_ref().to_vec(),
+    })
+}
+
+fn subject(sub: &str, sid: &str) -> Result<LocalSubject, ApiError> {
+    let user_id = sub
+        .strip_prefix("usr_")
+        .and_then(|id| Uuid::parse_str(id).ok())
+        .ok_or(ApiError::Unauthorized)?;
+    let session_id = Uuid::parse_str(sid).map_err(|_| ApiError::Unauthorized)?;
+    Ok(LocalSubject {
+        user_id,
+        session_id,
+    })
+}
+
+/// The account `login` names: a username, or else an email address.
+async fn find_login(pool: &PgPool, login: &str) -> Result<Option<db::users::UserRow>, sqlx::Error> {
+    let login = login.trim();
+    if let Some(user) = db::users::find_by_username(pool, login).await? {
+        return Ok(Some(user));
+    }
+    if login.contains('@') {
+        return db::users::find_by_email(pool, login).await;
+    }
+    Ok(None)
+}
+
+fn new_refresh_token() -> String {
+    let bytes: [u8; 32] = rand::rng().random();
+    format!("{REFRESH_PREFIX}{}", hex::encode(bytes))
+}
+
+fn hash(token: &str) -> Vec<u8> {
+    Sha256::digest(token.as_bytes()).to_vec()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_refresh_token_is_long_random_and_looks_like_an_api_key() {
+        let token = new_refresh_token();
+        assert!(token.starts_with(REFRESH_PREFIX));
+        assert_eq!(token.len(), REFRESH_PREFIX.len() + 64);
+        assert!(super::super::api_key::looks_like_key(&token));
+        assert_ne!(new_refresh_token(), token);
+    }
+
+    #[test]
+    fn a_subject_needs_a_user_id_and_a_session_id() {
+        let user = Uuid::now_v7();
+        let session = Uuid::now_v7();
+        assert_eq!(
+            subject(&format!("usr_{user}"), &session.to_string()).ok(),
+            Some(LocalSubject {
+                user_id: user,
+                session_id: session
+            })
+        );
+        assert!(subject(&user.to_string(), &session.to_string()).is_err());
+        assert!(subject(&format!("usr_{user}"), "session").is_err());
+    }
+}

@@ -31,12 +31,20 @@ pub struct AppState {
     pub shutdown: CancellationToken,
     /// Verifies bearer tokens; set when the authentication mode is `oidc`.
     pub oidc: Option<Arc<auth::oidc::OidcVerifier>>,
+    /// Burst's own accounts and tokens; set when local accounts are enabled.
+    pub local_auth: Option<Arc<auth::local::LocalAuth>>,
 }
 
 impl AppState {
     /// Sets the verifier `oidc` mode authenticates requests with.
     pub fn with_oidc(mut self, verifier: auth::oidc::OidcVerifier) -> Self {
         self.oidc = Some(Arc::new(verifier));
+        self
+    }
+
+    /// Enables sign-in with Burst's own accounts.
+    pub fn with_local_auth(mut self, local: auth::local::LocalAuth) -> Self {
+        self.local_auth = Some(Arc::new(local));
         self
     }
 
@@ -58,6 +66,7 @@ impl AppState {
             shutdown,
             config,
             oidc: None,
+            local_auth: None,
         }
     }
 
@@ -81,6 +90,7 @@ impl AppState {
             shutdown,
             config,
             oidc: None,
+            local_auth: None,
         }
     }
 }
@@ -95,10 +105,12 @@ pub fn app_router(state: AppState) -> Router {
         .merge(api::attachments::router())
         .merge(api::admin::router())
         .merge(api::webhooks::router())
-        .merge(api::version::router());
+        .merge(api::version::router())
+        .merge(api::auth::router());
 
     Router::new()
         .nest("/api", api_routes)
+        .merge(api::auth::well_known_router())
         .route("/ws", axum::routing::get(ws::handler::ws_handler))
         .layer(middleware::from_fn(metrics::http_metrics))
         .with_state(state.clone())

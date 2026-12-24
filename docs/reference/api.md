@@ -20,7 +20,11 @@ Every request carries a bearer token in the `Authorization` header:
 Authorization: Bearer <token>
 ```
 
-The token is either a JWT from your identity provider, validated by Burst itself in `oidc` mode or by Barbacane's `oidc-auth` plugin behind the gateway (see [OIDC & SSO](../admin/oidc.md)), or an API key Burst issued to a bot (see [Bots and API Keys](../admin/bots-and-api-keys.md)).
+The token is one of:
+
+- an access token Burst signed when a user signed in with a Burst account (see [Sign-in](#sign-in));
+- a JWT from your identity provider, validated by Burst itself in `oidc` mode or by Barbacane's `oidc-auth` plugin behind the gateway (see [OIDC & SSO](../admin/oidc.md));
+- an API key Burst issued to a bot (see [Bots and API Keys](../admin/bots-and-api-keys.md)).
 
 ## Pagination
 
@@ -65,6 +69,7 @@ The `type` field is a stable URN you can match on programmatically. Common error
 |-----|--------|---------|
 | `urn:burst:error:not-found` | 404 | The requested resource does not exist. |
 | `urn:burst:error:validation` | 422 | The request body failed validation. |
+| `urn:burst:error:invalid-credentials` | 401 | A sign-in was refused. |
 | `urn:burst:error:forbidden` | 403 | You do not have permission for this action. |
 | `urn:burst:error:conflict` | 409 | The resource already exists or the operation conflicts. |
 | `urn:burst:error:rate-limited` | 429 | Too many requests. Retry after the indicated delay. |
@@ -72,6 +77,20 @@ The `type` field is a stable URN you can match on programmatically. Common error
 ## Endpoint Groups
 
 The API is organized into the following groups. For full details on each endpoint, consult the OpenAPI spec.
+
+### Sign-in
+
+These need no token. The first three are under `/api`, the last two at the root.
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `POST` | `/auth/login` | Exchange a username, or email address, and password for an access token and a refresh token. |
+| `POST` | `/auth/refresh` | Exchange the refresh token for new tokens. The old refresh token stops working; presented again, it ends the session. |
+| `POST` | `/auth/logout` | End the session of a refresh token. Its access tokens stop working at once. |
+| `GET` | `/.well-known/openid-configuration` | Discovery document of Burst's token issuer. |
+| `GET` | `/.well-known/jwks.json` | Public keys that verify Burst's access tokens. |
+
+A refused sign-in answers `401` with `urn:burst:error:invalid-credentials`, whatever was wrong. After too many failed attempts for one username, sign-in answers `429` with `Retry-After`. See [`[auth.local]`](configuration.md#authlocal) for the settings.
 
 ### Channels
 
