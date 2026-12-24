@@ -757,6 +757,133 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /api/auth/bootstrap:
+    get:
+      operationId: getBootstrapStatus
+      summary: Whether the first admin can be created
+      description: >-
+        Says whether the instance has no user yet, so the bootstrap can create
+        its first admin. Each client address may call this 60 times a minute.
+      tags:
+        - Auth
+      security:
+        - {}
+      x-barbacane-dispatch:
+        name: http-upstream
+        config:
+          url: "env://BURST_UPSTREAM_URL"
+      x-barbacane-middlewares:
+        - name: oidc-auth
+          enabled: false
+        - name: rate-limit
+          config:
+            quota: 60
+            window: 60
+            policy_name: bootstrap-status
+            partition_key: client_ip
+      responses:
+        "200":
+          description: Whether the bootstrap is open
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BootstrapStatus"
+              example:
+                available: true
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      operationId: bootstrap
+      summary: Create the first admin
+      description: >-
+        Creates the instance's first user, an admin with a password, and signs
+        them in. Refused once the instance has a user. Each client address may
+        call this 10 times a minute.
+      tags:
+        - Auth
+      security:
+        - {}
+      x-barbacane-dispatch:
+        name: http-upstream
+        config:
+          url: "env://BURST_UPSTREAM_URL"
+      x-barbacane-middlewares:
+        - name: oidc-auth
+          enabled: false
+        - name: rate-limit
+          config:
+            quota: 10
+            window: 60
+            policy_name: bootstrap
+            partition_key: client_ip
+      requestBody:
+        required: true
+        description: The first admin's account.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BootstrapRequest"
+      responses:
+        "201":
+          description: Created and signed in
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/Cache-Control-No-Store"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthTokens"
+              example:
+                accessToken: "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ1c3JfIn0.c2lnbmF0dXJl"
+                tokenType: Bearer
+                expiresIn: 900
+                refreshToken: "burst_rt_0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
+                refreshTokenExpiresIn: 604800
+        "400":
+          $ref: "#/components/responses/MalformedRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The instance already has users
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /.well-known/openid-configuration:
     get:
       operationId: getIssuerDiscovery
@@ -6889,6 +7016,54 @@ components:
           maximum: 315360000
           description: Seconds the session lasts without a refresh.
           example: 604800
+
+    BootstrapStatus:
+      type: object
+      description: Whether the first admin can be created.
+      required:
+        - available
+      properties:
+        available:
+          type: boolean
+          description: True while the instance has no user.
+          example: true
+
+    BootstrapRequest:
+      type: object
+      description: The account of the instance's first user, an admin.
+      additionalProperties: false
+      required:
+        - username
+        - password
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: "^[a-z0-9_-]+$"
+          description: Lowercase letters, digits, underscores and hyphens.
+          example: "alice"
+        password:
+          type: string
+          format: password
+          minLength: 12
+          maxLength: 256
+          pattern: "^[\\s\\S]+$"
+          description: At least 12 characters.
+          example: "correct horse battery"
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: "^[^\\x00-\\x1f]+$"
+          description: Name shown to others; the username when absent.
+          example: "Alice Liddell"
+        email:
+          type: string
+          format: email
+          maxLength: 320
+          description: The admin's email address, which also signs in.
+          example: "alice@example.org"
 
     IssuerDiscovery:
       type: object

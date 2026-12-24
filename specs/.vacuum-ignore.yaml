@@ -13,6 +13,7 @@ owasp-define-error-validation:
   - $.paths['/api/admin/emojis'].get.responses
   - $.paths['/api/admin/bots'].get.responses
   - $.paths['/.well-known/jwks.json'].get.responses
+  - $.paths['/api/auth/bootstrap'].get.responses
   # Frontend routes: static files, the root redirect and the /api catch-all
   # drop oidc-auth and rate-limit and answer anyone.
   - $.paths['/'].get.responses
@@ -39,6 +40,8 @@ barbacane-global-auth-disabled:
   - $.paths['/api/auth/login'].post
   - $.paths['/api/auth/refresh'].post
   - $.paths['/api/auth/logout'].post
+  - $.paths['/api/auth/bootstrap'].get
+  - $.paths['/api/auth/bootstrap'].post
   - $.paths['/.well-known/openid-configuration'].get
   - $.paths['/.well-known/jwks.json'].get
   # Frontend routes, as above.
@@ -77,10 +80,12 @@ owasp-no-additionalProperties:
 
 owasp-protection-global-unsafe-strict:
   # Sign-in and its session operations carry their credential, a password or a
-  # refresh token, in the body: no scheme can authenticate them beforehand.
+  # refresh token, in the body: no scheme can authenticate them beforehand. The
+  # bootstrap runs before any account exists, and only while none does.
   - $.paths['/api/auth/login'].post.security[0]
   - $.paths['/api/auth/refresh'].post.security[0]
   - $.paths['/api/auth/logout'].post.security[0]
+  - $.paths['/api/auth/bootstrap'].post.security[0]
 
 camel-case-properties:
   # Names OpenID Connect Discovery 1.0 defines, which token verifiers read.

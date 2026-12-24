@@ -95,7 +95,42 @@ pub struct CreateUser {
     pub role: String,
 }
 
+/// Whether the instance has any user, bots included.
+pub async fn any_exist(pool: &PgPool) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users)")
+        .fetch_one(pool)
+        .await
+}
+
+/// Inserts `user` if the instance has no user yet. The table is locked against
+/// writes while it checks, so of two calls racing only one inserts.
+pub async fn create_first(
+    pool: &PgPool,
+    user: &CreateUser,
+) -> Result<Option<UserRow>, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("LOCK TABLE users IN EXCLUSIVE MODE")
+        .execute(&mut *tx)
+        .await?;
+    let any: bool = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users)")
+        .fetch_one(&mut *tx)
+        .await?;
+    if any {
+        return Ok(None);
+    }
+    let row = insert(&mut *tx, user).await?;
+    tx.commit().await?;
+    Ok(Some(row))
+}
+
 pub async fn create(pool: &PgPool, user: &CreateUser) -> Result<UserRow, sqlx::Error> {
+    insert(pool, user).await
+}
+
+async fn insert(
+    executor: impl sqlx::PgExecutor<'_>,
+    user: &CreateUser,
+) -> Result<UserRow, sqlx::Error> {
     sqlx::query_as::<_, UserRow>(
         "INSERT INTO users (id, username, display_name, email, password_hash, external_id, role) \
          VALUES ($1, $2, $3, $4, $5, $6, $7) \
@@ -111,7 +146,7 @@ pub async fn create(pool: &PgPool, user: &CreateUser) -> Result<UserRow, sqlx::E
     .bind(&user.password_hash)
     .bind(&user.external_id)
     .bind(&user.role)
-    .fetch_one(pool)
+    .fetch_one(executor)
     .await
 }
 

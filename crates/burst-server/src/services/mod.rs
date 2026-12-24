@@ -1,6 +1,7 @@
 pub mod cleanup;
 pub mod export;
 pub mod group_bindings;
+pub mod local_accounts;
 pub mod messages;
 pub mod notifications;
 pub mod webhooks;

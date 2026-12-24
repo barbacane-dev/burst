@@ -1,0 +1,87 @@
+## Local Accounts
+
+Burst signs people in with a username and password of its own, with no
+identity provider needed. Local accounts and [OIDC & SSO](oidc.md) work side by
+side: both give the same kind of user, and the rest of Burst does not tell them
+apart.
+
+Local accounts are enabled by default. The settings are in
+[`[auth.local]`](../reference/configuration.md#authlocal).
+
+## The First Admin
+
+A new instance has no user. Create its first admin in either of two ways.
+
+**From the API.** While the instance has no user, the bootstrap endpoint
+creates one, as an admin, and signs them in:
+
+```bash
+curl -X POST https://chat.example.com/api/auth/bootstrap \
+  -H 'Content-Type: application/json' \
+  -d '{"username": "alice", "password": "correct horse battery", "displayName": "Alice", "email": "alice@example.com"}'
+```
+
+`GET /api/auth/bootstrap` answers `{"available": true}` while it is open. Once
+the instance has any user, including one who signed in through an identity
+provider, the bootstrap answers `409`. Until then, anyone who reaches it can
+create the first admin, so create it as soon as the instance is up.
+
+**From the command line.** `burst admin create` creates an admin whether or not
+the instance has users, which also recovers an instance whose admins cannot
+sign in. It reads the database from the same configuration as the server, and
+the password from standard input:
+
+```bash
+printf '%s' "$PASSWORD" | burst admin create --username alice --email alice@example.com
+```
+
+In the all-in-one container:
+
+```bash
+printf '%s' "$PASSWORD" | docker compose exec -T burst \
+  burst admin create --config /etc/burst/burst.toml --username alice
+```
+
+| Flag | Description |
+|------|-------------|
+| `--username` | Required. Lowercase letters, digits, `_` and `-`, up to 64 characters |
+| `--display-name` | Name shown to others; the username when absent |
+| `--email` | Email address, which also signs in |
+| `--config` | Configuration file; as for the server, Burst otherwise reads `burst.toml` and the `BURST_*` variables |
+
+Both record a `user.created` entry in the [audit log](audit-log.md).
+
+## Passwords
+
+A password has at least 12 characters, with no rules on what they are. Burst
+stores an Argon2id hash of it, never the password.
+
+## Signing In
+
+`POST /api/auth/login` takes a username, or an email address, and the password,
+and returns an access token and a refresh token. Every refused sign-in gets the
+same answer, whether the username exists or not.
+
+- The **access token** lasts 15 minutes. Send it as `Authorization: Bearer`.
+- The **refresh token** gets a new pair from `POST /api/auth/refresh`. Each
+  refresh replaces the refresh token. If a replaced one is presented again,
+  Burst ends the session, since only a copy of the token could do that.
+- `POST /api/auth/logout` ends the session. Its access tokens stop working at
+  once.
+
+A session ends when its refresh token goes 7 days unused. Deactivating a user
+ends all their sessions.
+
+## Failed Sign-Ins
+
+After 5 failed sign-ins for one username within 15 minutes, further attempts
+for it answer `429` until the 15 minutes have passed. Burst counts attempts per
+username, whether or not an account has it. Behind Barbacane, the gateway also
+allows 20 sign-in attempts a minute per client address.
+
+## Behind a Gateway
+
+Burst serves the public key of its access tokens at `/.well-known/jwks.json`,
+and a discovery document at `/.well-known/openid-configuration`. A gateway's
+`oidc-auth` configured with Burst as the issuer verifies Burst's tokens
+like an identity provider's.
