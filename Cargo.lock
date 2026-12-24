@@ -256,6 +256,7 @@ name = "burst"
 version = "0.3.0"
 dependencies = [
  "axum",
+ "burst-core",
  "burst-server",
  "metrics-exporter-prometheus",
  "opentelemetry",

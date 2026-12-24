@@ -183,7 +183,15 @@ impl LocalAuth {
             return Err(ApiError::InvalidCredentials);
         };
         self.throttle.clear(login);
+        self.start_session(pool, &user).await
+    }
 
+    /// Opens a session for `user`, who has just proved who they are.
+    pub async fn start_session(
+        &self,
+        pool: &PgPool,
+        user: &db::users::UserRow,
+    ) -> Result<Tokens, ApiError> {
         let keep = jiff::SignedDuration::from_secs(
             i64::try_from(self.config.refresh_token_ttl_secs).unwrap_or(i64::MAX),
         );
@@ -200,7 +208,7 @@ impl LocalAuth {
             self.refresh_expiry(),
         )
         .await?;
-        self.tokens(&user, session_id, refresh)
+        self.tokens(user, session_id, refresh)
     }
 
     /// Exchanges a refresh token for new tokens, rotating the refresh token.
