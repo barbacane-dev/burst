@@ -1,4 +1,4 @@
-import { apiFetch } from "./client";
+import { apiFetch, apiFetchAll } from "./client";
 import type { PaginatedResponse } from "./types";
 
 export interface Webhook {
@@ -68,13 +68,6 @@ export async function regenerateToken(
   );
 }
 
-export async function listAllWebhooks(
-  cursor?: string,
-): Promise<PaginatedResponse<Webhook>> {
-  const params = new URLSearchParams();
-  if (cursor) params.set("cursor", cursor);
-  const query = params.toString();
-  return apiFetch<PaginatedResponse<Webhook>>(
-    `/admin/webhooks${query ? `?${query}` : ""}`,
-  );
+export async function listAllWebhooks(): Promise<PaginatedResponse<Webhook>> {
+  return apiFetchAll<Webhook>("/admin/webhooks");
 }

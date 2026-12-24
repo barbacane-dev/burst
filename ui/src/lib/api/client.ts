@@ -16,6 +16,7 @@ export class ApiError extends Error {
 }
 
 import { STORAGE_KEY_ACCESS_TOKEN } from "../constants";
+import type { PaginatedResponse } from "./types";
 
 // In-memory access token (JWT from the OIDC provider).
 // Also persisted to sessionStorage so page reloads don't require re-login.
@@ -65,6 +66,25 @@ export async function apiFetch<T>(
   }
 
   return response.json();
+}
+
+/**
+ * Every item of a cursor-paginated list, following the cursor to the last page.
+ * Stops when a page repeats the cursor it was asked for, so a faulty server
+ * cannot loop it.
+ */
+export async function apiFetchAll<T>(path: string): Promise<PaginatedResponse<T>> {
+  const items: T[] = [];
+  const separator = path.includes("?") ? "&" : "?";
+  let cursor: string | undefined;
+  do {
+    const page: PaginatedResponse<T> = await apiFetch<PaginatedResponse<T>>(
+      cursor ? `${path}${separator}cursor=${encodeURIComponent(cursor)}` : path,
+    );
+    items.push(...page.items);
+    cursor = page.cursor !== cursor ? page.cursor : undefined;
+  } while (cursor);
+  return { items };
 }
 
 export async function apiFetchFormData<T>(

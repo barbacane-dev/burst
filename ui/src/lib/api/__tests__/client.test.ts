@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { apiFetchFormData, ApiError, setAccessToken } from "../client";
+import { apiFetchAll, apiFetchFormData, ApiError, setAccessToken } from "../client";
 
 describe("apiFetchFormData", () => {
   beforeEach(() => {
@@ -89,5 +89,48 @@ describe("apiFetchFormData", () => {
     expect(error).toBeInstanceOf(ApiError);
     expect((error as ApiError).problem.status).toBe(400);
     expect((error as ApiError).problem.detail).toBe("Content is required");
+  });
+});
+
+describe("apiFetchAll", () => {
+  const page = (body: unknown) =>
+    new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { "Content-Type": "application/json" },
+    });
+
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn());
+    sessionStorage.clear();
+    setAccessToken(null);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("asks once when the first page has no cursor", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(page({ items: [1, 2] }));
+
+    expect(await apiFetchAll("/things")).toEqual({ items: [1, 2] });
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
+  it("encodes the cursor and keeps the path's own query", async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(page({ items: [1], cursor: "a b&c" }))
+      .mockResolvedValueOnce(page({ items: [2] }));
+
+    expect(await apiFetchAll("/things?joined=true")).toEqual({ items: [1, 2] });
+    expect(vi.mocked(fetch).mock.calls[1][0]).toBe("/api/things?joined=true&cursor=a%20b%26c");
+  });
+
+  it("stops when a page repeats the cursor it was asked for", async () => {
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(page({ items: [1], cursor: "same" }))
+      .mockResolvedValue(page({ items: [2], cursor: "same" }));
+
+    expect(await apiFetchAll("/things")).toEqual({ items: [1, 2] });
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 });
