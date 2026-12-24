@@ -412,6 +412,35 @@ async fn audit_log_filter_by_target_type(pool: sqlx::PgPool) {
     );
 }
 
+/// `limit` sets the page size of the audit log.
+#[sqlx::test(migrations = "../../migrations")]
+async fn limit_sets_the_page_size_of_the_audit_log(pool: sqlx::PgPool) {
+    let app = common::TestApp::new(pool.clone());
+    common::seed_user_with_role(&pool, "admin1", "admin").await;
+    let alice = common::seed_user(&pool, "alice").await;
+
+    let user_id = burst_core::id::format_user_id(alice.id);
+    for role in ["moderator", "member"] {
+        app.patch(
+            &format!("/api/admin/users/{user_id}"),
+            &auth("admin1"),
+            serde_json::json!({ "role": role }),
+        )
+        .await;
+    }
+
+    let (status, page) = app
+        .get(
+            "/api/admin/audit-log?targetType=user&limit=1",
+            &auth("admin1"),
+        )
+        .await;
+
+    assert_eq!(status, StatusCode::OK, "{page}");
+    assert_eq!(page["items"].as_array().unwrap().len(), 1);
+    assert!(page["cursor"].is_string(), "a cursor to the next page");
+}
+
 // ── Non-admin guard on all admin endpoints ───────────────────────────────────
 
 #[sqlx::test(migrations = "../../migrations")]
