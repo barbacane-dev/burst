@@ -104,6 +104,8 @@ spec:
             - name: BURST_STORAGE_LOCAL_PATH
               value: /var/lib/burst/uploads
             {{- end }}
+            - name: BURST_STORAGE_MAX_EXPORT_SIZE
+              value: {{ int64 .Values.storage.maxExportSize | quote }}
             {{- with .Values.server.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}

@@ -35,6 +35,7 @@ key in `burst.toml` (see [Configuration Reference](./configuration.md)).
 | `BURST_STORAGE_GATEWAY_API_KEY` | `storage.gateway_api_key` | *none* | S3 sidecar API key |
 | `BURST_STORAGE_MAX_FILE_SIZE` | `storage.max_file_size` | `20971520` | Max upload size, in bytes |
 | `BURST_STORAGE_MAX_FILES_PER_MESSAGE` | `storage.max_files_per_message` | `10` | Max files per message |
+| `BURST_STORAGE_MAX_EXPORT_SIZE` | `storage.max_export_size` | `104857600` | Largest export archive, in bytes; the compose files and the all-in-one image give it to the gateways too |
 | `BURST_STORAGE_CLEANUP_INTERVAL_SECS` | `storage.cleanup_interval_secs` | `3600` | Cleanup task interval |
 | `BURST_STORAGE_CLEANUP_RETENTION_DAYS` | `storage.cleanup_retention_days` | `30` | Soft-delete retention |
 | `BURST_WEBSOCKET_BROADCAST_CAPACITY` | `websocket.broadcast_capacity` | `1024` | Broadcast channel capacity |

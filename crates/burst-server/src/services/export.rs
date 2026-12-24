@@ -12,11 +12,14 @@
 //!
 //! Deleted messages and their files are left out. The archive is written to a
 //! temporary file on a blocking thread, then streamed to storage, so neither
-//! the archive nor the whole of any channel is held in memory.
+//! the archive nor the whole of any channel is held in memory. An archive
+//! that would pass `storage.max_export_size` fails the export.
 
+use std::cell::Cell;
 use std::collections::HashMap;
-use std::io::{BufWriter, Write};
+use std::io::{BufWriter, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use jiff::{SignedDuration, Timestamp};
 use serde::Serialize;
@@ -70,6 +73,11 @@ enum ExportError {
     Json(#[from] serde_json::Error),
     #[error("worker: {0}")]
     Join(#[from] tokio::task::JoinError),
+    #[error(
+        "the archive would pass the export limit of {0} bytes (storage.max_export_size): export \
+         one channel at a time, or raise the limit"
+    )]
+    TooLarge(u64),
 }
 
 async fn run(state: &AppState, export: ExportRow) -> Result<(), ExportError> {
@@ -207,6 +215,68 @@ struct ReactionEntry {
     user_ids: Vec<String>,
 }
 
+/// How much of the archive is written, against its limit.
+struct Budget {
+    limit: u64,
+    written: Cell<u64>,
+    exceeded: Cell<bool>,
+}
+
+impl Budget {
+    /// Fails when `more` bytes would take the archive past its limit.
+    fn reserve(&self, more: u64) -> Result<(), ExportError> {
+        if self.written.get().saturating_add(more) > self.limit {
+            self.exceeded.set(true);
+            return Err(ExportError::TooLarge(self.limit));
+        }
+        Ok(())
+    }
+}
+
+/// The archive's file: refuses a write past the budget's limit and records
+/// how far the file reaches.
+struct Capped<W> {
+    inner: W,
+    pos: u64,
+    budget: Rc<Budget>,
+}
+
+impl<W: Write> Write for Capped<W> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let end = self.pos.saturating_add(buf.len() as u64);
+        if end > self.budget.limit {
+            self.budget.exceeded.set(true);
+            return Err(std::io::Error::other("export archive over its size limit"));
+        }
+        let n = self.inner.write(buf)?;
+        self.pos += n as u64;
+        self.budget
+            .written
+            .set(self.budget.written.get().max(self.pos));
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+impl<W: Seek> Seek for Capped<W> {
+    fn seek(&mut self, from: SeekFrom) -> std::io::Result<u64> {
+        self.pos = self.inner.seek(from)?;
+        Ok(self.pos)
+    }
+}
+
+/// Removes its file when dropped, so a failed export leaves no side file.
+struct RemoveOnDrop(PathBuf);
+
+impl Drop for RemoveOnDrop {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
 /// Runs on a blocking thread; `handle` runs the database and storage calls.
 fn build(
     handle: &Handle,
@@ -214,8 +284,31 @@ fn build(
     export: &ExportRow,
     path: &Path,
 ) -> Result<(), ExportError> {
+    let budget = Rc::new(Budget {
+        limit: state.config.storage.max_export_size,
+        written: Cell::new(0),
+        exceeded: Cell::new(false),
+    });
+    // The zip and JSON writers wrap the refusal in errors of their own.
+    match write_archive(handle, state, export, path, &budget) {
+        Err(_) if budget.exceeded.get() => Err(ExportError::TooLarge(budget.limit)),
+        result => result,
+    }
+}
+
+fn write_archive(
+    handle: &Handle,
+    state: &AppState,
+    export: &ExportRow,
+    path: &Path,
+    budget: &Rc<Budget>,
+) -> Result<(), ExportError> {
     let file = std::fs::File::create(path)?;
-    let mut zip = ZipWriter::new(BufWriter::new(file));
+    let mut zip = ZipWriter::new(Capped {
+        inner: BufWriter::new(file),
+        pos: 0,
+        budget: Rc::clone(budget),
+    });
     let json = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
     let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
 
@@ -269,6 +362,7 @@ fn build(
         // A zip entry must be complete before the next starts, and files are
         // entries of their own, so the lines go to a side file first.
         let lines_path = temp_path(export.id).with_extension(format!("{}.jsonl", channel.id));
+        let _remove_lines = RemoveOnDrop(lines_path.clone());
         let mut lines = BufWriter::new(std::fs::File::create(&lines_path)?);
         let mut after = None;
         loop {
@@ -290,6 +384,8 @@ fn build(
             for m in page {
                 let mut attachment_entries = Vec::new();
                 for a in attachments.remove(&m.id).unwrap_or_default() {
+                    // Before reading a file that cannot fit.
+                    budget.reserve(u64::try_from(a.file_size).unwrap_or(0))?;
                     let archived = format!(
                         "files/{}/{}",
                         format_attachment_id(a.id),
@@ -337,7 +433,6 @@ fn build(
 
         zip.start_file(format!("{dir}/messages.jsonl"), json.large_file(true))?;
         std::io::copy(&mut std::fs::File::open(&lines_path)?, &mut zip)?;
-        std::fs::remove_file(&lines_path)?;
     }
 
     zip.start_file("export.json", json)?;

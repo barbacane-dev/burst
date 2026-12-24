@@ -17,6 +17,14 @@ tests:
       - failedTemplate:
           errorPattern: "oidc.issuerUrl is required"
 
+  - it: refuses an export limit the storage gateway would not accept
+    set:
+      storage.maxBodySize: 104857600
+      storage.maxExportSize: 209715200
+    asserts:
+      - failedTemplate:
+          errorPattern: "storage.maxBodySize must be at least storage.maxExportSize"
+
   - it: needs a database
     set:
       postgresql.enabled: false

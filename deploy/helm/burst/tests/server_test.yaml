@@ -43,6 +43,19 @@ tests:
             name: BURST_DATABASE_URL
             value: postgres://burst:$(BURST_POSTGRES_PASSWORD)@chat-burst-postgresql:5432/burst
 
+  - it: gives the server the export limit the gateways relay
+    template: templates/server.yaml
+    documentIndex: 0
+    set:
+      storage.maxBodySize: 209715200
+      storage.maxExportSize: 209715200
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: BURST_STORAGE_MAX_EXPORT_SIZE
+            value: "209715200"
+
   - it: trusts identity headers from the listed ranges
     template: templates/server.yaml
     documentIndex: 0

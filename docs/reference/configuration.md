@@ -121,6 +121,7 @@ Controls file storage for attachments.
 | `gateway_api_key` | string | *none* | API key to authenticate with the S3 sidecar |
 | `max_file_size` | integer | `20971520` | Maximum size per uploaded file, in bytes. Burst stops reading a larger file and answers `413` |
 | `max_files_per_message` | integer | `10` | Maximum number of files attached to a single message |
+| `max_export_size` | integer | `104857600` | Largest [data export](../admin/data-export.md) archive, in bytes; at least `max_file_size`. An export that would pass it fails. Behind the gateway, the gateway relays responses up to this size |
 | `blocked_extensions` | array | `["exe", "bat", "sh", "msi", "cmd", "ps1"]` | File extensions rejected on upload |
 | `cleanup_interval_secs` | integer | `3600` | How often the background cleanup task runs (seconds) |
 | `cleanup_retention_days` | integer | `30` | Days to keep soft-deleted files before permanent removal |

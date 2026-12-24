@@ -13,6 +13,14 @@ Deleted messages and their files are left out.
 
 Open **Administration → Exports**, choose **Whole instance** or a channel, and click **Start export**. The export is built in the background; the list shows it as **Queued**, then **Building**, then **Ready**. Click **Download** to save the archive, and **Delete** to remove it once you no longer need it.
 
+## Size Limit
+
+An archive holds at most `storage.max_export_size` bytes, 100 MiB by default. An export that would pass it stops and is shown as **Failed**, with the limit in its reason; export one channel at a time instead, or raise the limit.
+
+The gateway holds a download whole before relaying it, so it relays responses up to the same size. The compose files, the all-in-one image and the Helm chart (`storage.maxExportSize`) set both from one value: set `BURST_STORAGE_MAX_EXPORT_SIZE` rather than the gateway's own variable.
+
+## Running Exports
+
 One export runs at a time. If the server building an export restarts, the export stops making progress; after ten minutes it is shown as **Failed** with the reason `interrupted`, and a new one can be started.
 
 The browser holds a downloaded archive in memory before saving it. For a very large instance, download with the API instead:

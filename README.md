@@ -115,7 +115,7 @@ Run `make help` for the full list. Key targets:
 | `make stop` | Stop the process set and free its ports |
 | `make restart` | Recompile gateway and restart everything |
 | `make check` | Format, lint, and test |
-| `make smoke` | Run k6 smoke tests (106 checks) |
+| `make smoke` | Run k6 smoke tests (170 checks) |
 | `make smoke-s3` | Run S3 storage smoke test (Burst → Barbacane → RustFS) |
 | `make e2e` | Run Playwright E2E tests (requires stack running) |
 
