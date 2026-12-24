@@ -80,13 +80,15 @@ The API is organized into the following groups. For full details on each endpoin
 
 ### Sign-in
 
-These need no token. The first three are under `/api`, the last two at the root.
+These need no token. The `/auth` routes are under `/api`, the `/.well-known` ones at the root.
 
 | Method | Path | Description |
 |--------|------|-------------|
 | `POST` | `/auth/login` | Exchange a username, or email address, and password for an access token and a refresh token. |
 | `POST` | `/auth/refresh` | Exchange the refresh token for new tokens. The old refresh token stops working; presented again, it ends the session. |
 | `POST` | `/auth/logout` | End the session of a refresh token. Its access tokens stop working at once. |
+| `GET` | `/auth/bootstrap` | Whether the instance has no user yet, so the first admin can be created. |
+| `POST` | `/auth/bootstrap` | Create the first admin and sign them in. Refused once the instance has a user. |
 | `GET` | `/.well-known/openid-configuration` | Discovery document of Burst's token issuer. |
 | `GET` | `/.well-known/jwks.json` | Public keys that verify Burst's access tokens. |
 

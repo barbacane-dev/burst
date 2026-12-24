@@ -202,6 +202,12 @@ fn auth_tokens_match_spec() {
 }
 
 #[test]
+fn bootstrap_status_matches_spec() {
+    let example = burst_server::api::auth::BootstrapStatus { available: true };
+    assert_fields_match("BootstrapStatus", "BootstrapStatus", &example);
+}
+
+#[test]
 fn export_response_matches_spec() {
     let example = burst_server::api::admin::ExportResponse {
         id: "exp_00000000-0000-0000-0000-000000000001".into(),

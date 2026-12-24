@@ -1,3 +1,5 @@
+mod admin;
+
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -29,6 +31,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             Ok(Ok(_)) => return Ok(()),
             _ => std::process::exit(1),
         }
+    }
+
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("admin") {
+        let parsed = match args.get(2).map(String::as_str) {
+            Some("create") => admin::parse(&args[3..]),
+            _ => Err("the only admin command is create".into()),
+        };
+        let command = match parsed {
+            Ok(command) => command,
+            Err(e) => {
+                eprintln!("{e}\n\n{}", admin::USAGE);
+                std::process::exit(2);
+            }
+        };
+        if let Err(e) = admin::run(command).await {
+            eprintln!("error: {e}");
+            std::process::exit(1);
+        }
+        return Ok(());
     }
 
     // Config (loaded first so telemetry config is available for subscriber init)
