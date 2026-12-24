@@ -46,7 +46,7 @@ services:
       - rustfsdata:/data
 
   burst:
-    image: ghcr.io/barbacane-dev/burst:0.3.0  # x-release-please-version
+    image: ghcr.io/barbacane-dev/burst:0.3.1  # x-release-please-version
     build:
       context: ..
       dockerfile: Dockerfile
@@ -123,7 +123,7 @@ services:
 
   # nginx — serves SPA static files, proxies /api and /ws to Barbacane
   nginx:
-    image: ghcr.io/barbacane-dev/burst-nginx:0.3.0  # x-release-please-version
+    image: ghcr.io/barbacane-dev/burst-nginx:0.3.1  # x-release-please-version
     build:
       context: ..
       dockerfile: docker/Dockerfile.nginx

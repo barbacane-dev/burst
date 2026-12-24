@@ -4,6 +4,23 @@ All notable changes to Burst are documented in this file. From 0.2.0 on, each
 release's section is written by release-please from the conventional commits
 it contains; earlier sections follow [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.3.1](https://github.com/barbacane-dev/burst/compare/v0.3.0...v0.3.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **api:** the channel list and the audit log take a page size ([#97](https://github.com/barbacane-dev/burst/issues/97)) ([b6544f3](https://github.com/barbacane-dev/burst/commit/b6544f3731ded4e1a27817c6650af25066f26764))
+* **docker:** fresh compose installs start and store files ([#81](https://github.com/barbacane-dev/burst/issues/81)) ([6b4a163](https://github.com/barbacane-dev/burst/commit/6b4a16358b63a66eb9bbec632cdfc496d836c984))
+* **docker:** the compose installs give the web client its sign-in settings ([#92](https://github.com/barbacane-dev/burst/issues/92)) ([8cccbc1](https://github.com/barbacane-dev/burst/commit/8cccbc1c1ed9ad1cad34cfe5f44c04c235cd46d7))
+* **docker:** the compose installs pull the released images ([#93](https://github.com/barbacane-dev/burst/issues/93)) ([126243a](https://github.com/barbacane-dev/burst/commit/126243abd47305980dc53d81860033997e1ad593))
+* **docker:** the web image sends its security headers on the client's files ([#73](https://github.com/barbacane-dev/burst/issues/73)) ([7782986](https://github.com/barbacane-dev/burst/commit/778298629a4d8ae69cf5906fd21cb73c67624e40))
+* **gateway:** rate limit on the incoming webhook endpoint ([#78](https://github.com/barbacane-dev/burst/issues/78)) ([735ad8b](https://github.com/barbacane-dev/burst/commit/735ad8bd611bba2cee3bf9f5400c2a8b8f3e9240))
+* **gateway:** Referrer-Policy and Permissions-Policy on every response ([#80](https://github.com/barbacane-dev/burst/issues/80)) ([121605c](https://github.com/barbacane-dev/burst/commit/121605c3d1c6a5e3f3cf4302484c878cc7b8308d))
+* **server:** uploads stop reading at their size limit and answer 413 ([#77](https://github.com/barbacane-dev/burst/issues/77)) ([b018ea2](https://github.com/barbacane-dev/burst/commit/b018ea2c3126f395976e8c87a7deedb798e1aeea))
+* **spec:** clear vacuum's warnings, and refuse unknown request members ([#71](https://github.com/barbacane-dev/burst/issues/71)) ([74a1d07](https://github.com/barbacane-dev/burst/commit/74a1d07ffefb8dac84257d2381af11d9ddd3f983))
+* **spec:** multi-line messages, file-only messages and user list paging behind the gateway ([#70](https://github.com/barbacane-dev/burst/issues/70)) ([144a761](https://github.com/barbacane-dev/burst/commit/144a761d09fd6f3100f491811bd8044b16058029))
+* **ui:** the sidebar, user lookups and admin lists read every page ([#98](https://github.com/barbacane-dev/burst/issues/98)) ([3f1e634](https://github.com/barbacane-dev/burst/commit/3f1e634c56411c81933227cd5783c6e2ac1b9b29))
+
 ## [0.3.0](https://github.com/barbacane-dev/burst/compare/v0.2.0...v0.3.0) (2026-12-22)
 
 
