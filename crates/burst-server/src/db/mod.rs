@@ -10,5 +10,7 @@ pub mod messages;
 pub mod pinned_messages;
 pub mod reactions;
 pub mod search;
+pub mod sessions;
+pub mod signing_keys;
 pub mod users;
 pub mod webhooks;

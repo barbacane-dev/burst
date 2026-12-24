@@ -5,7 +5,10 @@
 //! `authenticate`, so the two entry points cannot disagree.
 
 pub mod api_key;
+pub mod local;
 pub mod oidc;
+pub mod password;
+pub mod throttle;
 
 use std::net::IpAddr;
 
@@ -28,6 +31,9 @@ pub struct Identity {
     pub claims: Option<Value>,
     /// `None` when the identity says nothing about groups.
     pub groups: Option<Vec<String>>,
+    /// Set when Burst signed the token: the user and session it names. Such
+    /// an identity maps to that user, whose role and profile Burst keeps.
+    pub local: Option<local::LocalSubject>,
 }
 
 /// The authenticated user, and the API key they used, if any.
@@ -97,16 +103,35 @@ pub async fn identify(
             if !trusted {
                 return Err(ApiError::Unauthorized);
             }
-            identity_from_headers(headers).ok_or(ApiError::Unauthorized)
+            let mut identity = identity_from_headers(headers).ok_or(ApiError::Unauthorized)?;
+            if let Some(local) = &state.local_auth
+                && let Some(claims) = &identity.claims
+            {
+                identity.local = local.subject_from_claims(claims);
+            }
+            Ok(identity)
         }
         AuthMode::Oidc => {
-            let verifier = state
-                .oidc
-                .as_ref()
-                .ok_or_else(|| ApiError::Internal("oidc mode without a token verifier".into()))?;
             let token = bearer_token(headers)
                 .or(query_token)
                 .ok_or(ApiError::Unauthorized)?;
+            if let Some(local) = &state.local_auth
+                && let Some(verified) = local.verify(token)
+            {
+                let subject = verified?;
+                return Ok(Identity {
+                    external_id: burst_core::id::format_user_id(subject.user_id),
+                    claims: None,
+                    groups: None,
+                    local: Some(subject),
+                });
+            }
+            let Some(verifier) = state.oidc.as_ref() else {
+                tracing::debug!(
+                    "bearer token refused: Burst did not sign it, and no identity provider is configured"
+                );
+                return Err(ApiError::Unauthorized);
+            };
             let claims = verifier.verify(token).await.map_err(|e| match e {
                 oidc::VerifyError::Unavailable(reason) => {
                     ApiError::Internal(format!("cannot verify tokens: {reason}"))
@@ -152,6 +177,7 @@ fn identity_from_headers(headers: &HeaderMap) -> Option<Identity> {
         external_id,
         claims,
         groups,
+        local: None,
     })
 }
 
@@ -170,6 +196,7 @@ fn identity_from_claims(
         external_id,
         claims: Some(claims),
         groups,
+        local: None,
     }
 }
 
@@ -180,6 +207,9 @@ pub async fn provision(
     state: &AppState,
     identity: &Identity,
 ) -> Result<db::users::UserRow, ApiError> {
+    if let Some(subject) = identity.local {
+        return local_user(state, subject).await;
+    }
     let user = provision_user(state, identity).await?;
     // Group bindings follow the groups the identity carries (ADR-017). A
     // failure here leaves memberships as they were; it does not refuse the
@@ -188,6 +218,22 @@ pub async fn provision(
         && let Err(e) = crate::services::group_bindings::sync_user(state, &user, groups).await
     {
         tracing::warn!(user_id = %user.id, error = %e, "failed to apply group bindings");
+    }
+    Ok(user)
+}
+
+/// The user a token Burst signed names, while its session lasts and the user
+/// can sign in.
+async fn local_user(
+    state: &AppState,
+    subject: local::LocalSubject,
+) -> Result<db::users::UserRow, ApiError> {
+    let user = db::users::find_by_id(&state.db, subject.user_id)
+        .await?
+        .filter(|u| !u.is_bot && u.deactivated_at.is_none())
+        .ok_or(ApiError::Unauthorized)?;
+    if !db::sessions::is_live(&state.db, subject.session_id, user.id).await? {
+        return Err(ApiError::Unauthorized);
     }
     Ok(user)
 }

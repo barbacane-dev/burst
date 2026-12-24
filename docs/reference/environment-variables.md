@@ -21,7 +21,7 @@ key in `burst.toml` (see [Configuration Reference](./configuration.md)).
 | `BURST_SERVER_SHUTDOWN_TIMEOUT_SECS` | `server.shutdown_timeout_secs` | `30` | Graceful shutdown timeout |
 | `BURST_AUTH_MODE` | `auth.mode` | `oidc` | `oidc` or `trusted-headers` |
 | `BURST_AUTH_TRUSTED_PROXIES` | `auth.trusted_proxies` | *none* | Comma-separated addresses or CIDR ranges; required in `trusted-headers` mode |
-| `BURST_AUTH_OIDC_ISSUER_URL` | `auth.oidc.issuer_url` | *none* | OIDC issuer; required in `oidc` mode |
+| `BURST_AUTH_OIDC_ISSUER_URL` | `auth.oidc.issuer_url` | *none* | OIDC issuer; required in `oidc` mode when local accounts are disabled |
 | `BURST_AUTH_OIDC_AUDIENCE` | `auth.oidc.audience` | *none* | Required `aud` claim |
 | `BURST_AUTH_OIDC_GROUPS_CLAIM` | `auth.oidc.groups_claim` | *none* | Groups claim name or JSON Pointer |
 | `BURST_AUTH_OIDC_GROUPS_CLAIM_SEPARATOR` | `auth.oidc.groups_claim_separator` | *none* | Separator for a string groups claim |
@@ -29,6 +29,12 @@ key in `burst.toml` (see [Configuration Reference](./configuration.md)).
 | `BURST_AUTH_OIDC_CLOCK_SKEW_SECS` | `auth.oidc.clock_skew_secs` | `60` | Tolerance for `exp` and `nbf` |
 | `BURST_AUTH_OIDC_JWKS_REFRESH_SECS` | `auth.oidc.jwks_refresh_secs` | `300` | Key set lifetime before a refetch |
 | `BURST_AUTH_OIDC_HTTP_TIMEOUT_SECS` | `auth.oidc.http_timeout_secs` | `5` | Discovery and key set request timeout |
+| `BURST_AUTH_LOCAL_ENABLED` | `auth.local.enabled` | `true` | Sign-in with Burst accounts at `/api/auth/*` |
+| `BURST_AUTH_LOCAL_ISSUER` | `auth.local.issuer` | `burst` | `iss` claim of the access tokens Burst signs |
+| `BURST_AUTH_LOCAL_ACCESS_TOKEN_TTL_SECS` | `auth.local.access_token_ttl_secs` | `900` | Access token lifetime |
+| `BURST_AUTH_LOCAL_REFRESH_TOKEN_TTL_SECS` | `auth.local.refresh_token_ttl_secs` | `604800` | How long a session lasts without a refresh |
+| `BURST_AUTH_LOCAL_MAX_FAILED_LOGINS` | `auth.local.max_failed_logins` | `5` | Failed sign-ins per username before it is refused for the window |
+| `BURST_AUTH_LOCAL_FAILED_LOGIN_WINDOW_SECS` | `auth.local.failed_login_window_secs` | `900` | Window failed sign-ins are counted in |
 | `BURST_STORAGE_BACKEND` | `storage.backend` | `local` | Storage backend: `local` or `gateway` |
 | `BURST_STORAGE_LOCAL_PATH` | `storage.local_path` | `./uploads` | Local storage directory |
 | `BURST_STORAGE_GATEWAY_URL` | `storage.gateway_url` | *none* | S3 sidecar URL |

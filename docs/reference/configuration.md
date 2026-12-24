@@ -69,7 +69,8 @@ attachment downloads, the same operations that allow it at the gateway.
 
 ### [auth.oidc]
 
-Required in `oidc` mode. Each key means what the same setting of Barbacane's
+The identity provider. Required in `oidc` mode when local accounts are
+disabled. Each key means what the same setting of Barbacane's
 `oidc-auth` plugin means, so the standalone and gateway tiers accept the same
 tokens and derive the same user and groups from them.
 
@@ -108,6 +109,38 @@ Example, behind Barbacane:
 mode = "trusted-headers"
 trusted_proxies = ["10.0.0.0/8"]
 ```
+
+### [auth.local]
+
+Sign-in with a Burst username, or email address, and password
+([ADR-015](https://github.com/barbacane-dev/burst/blob/main/adr/015-local-accounts.md)). Enabled by default: in `oidc`
+mode with no `[auth.oidc]` section, Burst's own accounts are the only way to
+sign in.
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `enabled` | boolean | `true` | Serves `/api/auth/login`, `/api/auth/refresh` and `/api/auth/logout`, and accepts the access tokens Burst signs |
+| `issuer` | string | `"burst"` | The `iss` claim of those tokens, and the issuer Burst's discovery document names |
+| `access_token_ttl_secs` | integer | `900` | Access token lifetime |
+| `refresh_token_ttl_secs` | integer | `604800` | A session ends when its refresh token goes this long unused |
+| `max_failed_logins` | integer | `5` | Failed sign-ins for one username within the window before further attempts for it answer `429` until the window ends |
+| `failed_login_window_secs` | integer | `900` | The window failed sign-ins are counted in |
+
+Passwords are stored as Argon2id hashes and need at least 12 characters. A
+sign-in returns an access token and a refresh token. The access token is an
+ES256 JWT with `iss`, `aud` (`burst`), `sub` (the user ID), `sid` (the
+session), `groups` (the user's role), `iat` and `exp`. Each refresh replaces
+the refresh token; presenting a replaced one ends the session. Signing out, or
+deactivating the user, makes the session's access tokens stop working at once.
+
+The signing key is generated on first start and stored in the database. Its
+public half is served at `/.well-known/jwks.json`, and the discovery document
+at `/.well-known/openid-configuration` points there, so a gateway's
+`oidc-auth` can verify Burst's tokens with Burst as the issuer.
+
+Failed sign-ins are counted per username in each Burst process, whether or
+not an account has that username. Behind Barbacane, the gateway also limits
+sign-in attempts to 20 a minute per client address.
 
 ## [storage]
 
