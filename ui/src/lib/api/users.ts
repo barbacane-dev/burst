@@ -1,11 +1,8 @@
-import { apiFetch } from "./client";
+import { apiFetch, apiFetchAll } from "./client";
 import type { DoNotDisturb, DoNotDisturbSchedule, PaginatedResponse, User } from "./types";
 
-export async function listUsers(cursor?: string): Promise<PaginatedResponse<User>> {
-  const params = new URLSearchParams();
-  if (cursor) params.set("cursor", cursor);
-  const query = params.toString();
-  return apiFetch<PaginatedResponse<User>>(`/users${query ? `?${query}` : ""}`);
+export async function listUsers(): Promise<PaginatedResponse<User>> {
+  return apiFetchAll<User>("/users");
 }
 
 export async function getMe(): Promise<User> {

@@ -1,4 +1,4 @@
-import { apiFetch } from "./client";
+import { apiFetch, apiFetchAll } from "./client";
 import type { PaginatedResponse } from "./types";
 
 export interface AdminUser {
@@ -33,13 +33,8 @@ export interface AuditLogEntry {
   createdAt: string;
 }
 
-export async function listAdminUsers(
-  cursor?: string,
-): Promise<PaginatedResponse<AdminUser>> {
-  const params = new URLSearchParams();
-  if (cursor) params.set("cursor", cursor);
-  const query = params.toString();
-  return apiFetch<PaginatedResponse<AdminUser>>(`/admin/users${query ? `?${query}` : ""}`);
+export async function listAdminUsers(): Promise<PaginatedResponse<AdminUser>> {
+  return apiFetchAll<AdminUser>("/admin/users");
 }
 
 export async function updateAdminUser(
@@ -52,13 +47,8 @@ export async function updateAdminUser(
   });
 }
 
-export async function listAdminChannels(
-  cursor?: string,
-): Promise<PaginatedResponse<AdminChannel>> {
-  const params = new URLSearchParams();
-  if (cursor) params.set("cursor", cursor);
-  const query = params.toString();
-  return apiFetch<PaginatedResponse<AdminChannel>>(`/admin/channels${query ? `?${query}` : ""}`);
+export async function listAdminChannels(): Promise<PaginatedResponse<AdminChannel>> {
+  return apiFetchAll<AdminChannel>("/admin/channels");
 }
 
 export async function updateAdminChannel(

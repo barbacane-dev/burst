@@ -1,12 +1,12 @@
-import { apiFetch, apiFetchFormData } from "./client";
+import { apiFetch, apiFetchAll, apiFetchFormData } from "./client";
 import type { Channel, ChannelMember, Message, PaginatedResponse } from "./types";
 
 export async function listChannels(): Promise<PaginatedResponse<Channel>> {
-  return apiFetch<PaginatedResponse<Channel>>("/channels?joined=true");
+  return apiFetchAll<Channel>("/channels?joined=true");
 }
 
 export async function browseChannels(): Promise<PaginatedResponse<Channel>> {
-  return apiFetch<PaginatedResponse<Channel>>("/channels");
+  return apiFetchAll<Channel>("/channels");
 }
 
 export async function getChannel(channelId: string): Promise<Channel> {
