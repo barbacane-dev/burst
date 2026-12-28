@@ -16,6 +16,7 @@ export class ApiError extends Error {
 }
 
 import { STORAGE_KEY_ACCESS_TOKEN } from "../constants";
+import { getRefresher } from "./refresh";
 import type { PaginatedResponse } from "./types";
 
 // In-memory access token (JWT from the OIDC provider).
@@ -36,6 +37,30 @@ export function getAccessToken(): string | null {
   return _accessToken;
 }
 
+/**
+ * Sends a request with the access token. On a 401 while a session can be
+ * refreshed, refreshes it and sends the request once more.
+ */
+async function fetchWithToken(
+  url: string,
+  init: RequestInit,
+  headers: Record<string, string>,
+): Promise<Response> {
+  const send = () => {
+    const withToken = { ...headers };
+    if (_accessToken) {
+      withToken["Authorization"] = `Bearer ${_accessToken}`;
+    }
+    return fetch(url, { ...init, headers: withToken });
+  };
+  const response = await send();
+  const refresh = getRefresher();
+  if (response.status === 401 && refresh && (await refresh())) {
+    return send();
+  }
+  return response;
+}
+
 export async function apiFetch<T>(
   path: string,
   options: RequestInit = {},
@@ -45,12 +70,8 @@ export async function apiFetch<T>(
     ...((options.headers as Record<string, string>) ?? {}),
   };
 
-  if (_accessToken) {
-    headers["Authorization"] = `Bearer ${_accessToken}`;
-  }
-
   const url = `/api${path}`;
-  const response = await fetch(url, { ...options, headers });
+  const response = await fetchWithToken(url, options, headers);
 
   if (!response.ok) {
     const problem: ProblemDetails = await response.json().catch(() => ({
@@ -91,19 +112,9 @@ export async function apiFetchFormData<T>(
   path: string,
   formData: FormData,
 ): Promise<T> {
-  const headers: Record<string, string> = {};
-  // Do NOT set Content-Type — let the browser set multipart boundary automatically.
-
-  if (_accessToken) {
-    headers["Authorization"] = `Bearer ${_accessToken}`;
-  }
-
+  // No Content-Type: the browser sets it, with the multipart boundary.
   const url = `/api${path}`;
-  const response = await fetch(url, {
-    method: "POST",
-    headers,
-    body: formData,
-  });
+  const response = await fetchWithToken(url, { method: "POST", body: formData }, {});
 
   if (!response.ok) {
     const problem: ProblemDetails = await response.json().catch(() => ({
@@ -119,11 +130,7 @@ export async function apiFetchFormData<T>(
 
 /** Fetches a binary response, with the file name the server suggests. */
 export async function apiFetchBlob(path: string): Promise<{ blob: Blob; fileName?: string }> {
-  const headers: Record<string, string> = {};
-  if (_accessToken) {
-    headers["Authorization"] = `Bearer ${_accessToken}`;
-  }
-  const response = await fetch(`/api${path}`, { headers });
+  const response = await fetchWithToken(`/api${path}`, {}, {});
   if (!response.ok) {
     const problem: ProblemDetails = await response.json().catch(() => ({
       type: "urn:burst:error:internal-error",

@@ -69,7 +69,7 @@ OIDC_CLIENT_ID=burst
 OIDC_AUTHORITY=https://id.example.com/realms/burst
 ```
 
-`OIDC_REDIRECT_URI` and `OIDC_SCOPE` are optional. Compose refuses to start without `OIDC_CLIENT_ID`: without it the web client has no way to sign in.
+`OIDC_REDIRECT_URI` and `OIDC_SCOPE` are optional. Compose refuses to start without `OIDC_CLIENT_ID`: without it the web client has no way to sign in. `LOCAL_ACCOUNTS=true` shows the sign-in form for Burst accounts, which works behind the gateway only with Burst as its issuer ([Behind a Gateway](../admin/local-accounts.md#behind-a-gateway)).
 
 See [Environment Variables](../reference/environment-variables.md) for the complete list.
 

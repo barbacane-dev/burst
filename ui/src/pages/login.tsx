@@ -1,18 +1,37 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { MessageSquare } from "lucide-react";
 import { useAuth } from "../lib/auth/use-auth";
 import { ApiError } from "../lib/api/client";
-import { getOidcConfig, buildAuthorizationUrl, isLocalLoginEnabled } from "../lib/auth/oidc";
+import { getOidcConfig, buildAuthorizationUrl } from "../lib/auth/oidc";
+import { isBootstrapAvailable, isLocalAccountsEnabled } from "../lib/auth/local";
+import { mockProviderToken } from "../lib/auth/dev-login";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { Spinner } from "../components/ui/spinner";
 
 export function LoginPage() {
-  const { login } = useAuth();
+  const { login, loginWithToken } = useAuth();
   const navigate = useNavigate();
   const oidcConfig = getOidcConfig();
-  const showLocalLogin = isLocalLoginEnabled() || !oidcConfig;
+  const localAccounts = isLocalAccountsEnabled();
+  // In Vite's dev server only: the mock identity provider's password grant.
+  const mockProvider = import.meta.env.DEV && !localAccounts;
+  const showLocalLogin = localAccounts || mockProvider;
+
+  // A new instance has no user to sign in: its first admin is created first.
+  useEffect(() => {
+    if (!localAccounts) return;
+    let cancelled = false;
+    isBootstrapAvailable()
+      .then((available) => {
+        if (available && !cancelled) navigate("/setup", { replace: true });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [localAccounts, navigate]);
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -33,7 +52,11 @@ export function LoginPage() {
     setIsSubmitting(true);
 
     try {
-      await login(username, password);
+      if (mockProvider) {
+        await loginWithToken(await mockProviderToken(username, password));
+      } else {
+        await login(username, password);
+      }
       navigate("/", { replace: true });
     } catch (err) {
       if (err instanceof ApiError) {
@@ -93,6 +116,12 @@ export function LoginPage() {
           </div>
         )}
 
+        {!oidcConfig && !showLocalLogin && (
+          <p className="text-center text-sm text-gray-500 dark:text-gray-400">
+            This instance has no sign-in method configured.
+          </p>
+        )}
+
         {showLocalLogin && (
           <form onSubmit={handleSubmit} className="space-y-4">
             {error && (
@@ -101,9 +130,15 @@ export function LoginPage() {
               </div>
             )}
 
+            {mockProvider && (
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                Development: signs in through the mock identity provider.
+              </p>
+            )}
+
             <Input
               id="username"
-              label="Username"
+              label={localAccounts ? "Username or email" : "Username"}
               type="text"
               autoComplete="username"
               required

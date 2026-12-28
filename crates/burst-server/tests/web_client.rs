@@ -41,11 +41,14 @@ async fn the_web_client_answers_beside_the_api() {
     let app = common::TestApp::new(pool);
     let dir = tempfile::tempdir().expect("dir");
     std::fs::write(dir.path().join("index.html"), "<title>Burst</title>").expect("index");
-    let web = Web::from_config(&WebConfig {
-        root: Some(dir.path().to_string_lossy().into_owned()),
-        oidc_client_id: Some("burst-web".into()),
-        ..WebConfig::default()
-    })
+    let web = Web::from_config(
+        &WebConfig {
+            root: Some(dir.path().to_string_lossy().into_owned()),
+            oidc_client_id: Some("burst-web".into()),
+            ..WebConfig::default()
+        },
+        true,
+    )
     .expect("web");
     let served = app.router.clone().merge(router(web));
 

@@ -225,7 +225,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     ));
 
     // Main server: the API, then the web client for every other path.
-    let web = burst_server::web::Web::from_config(&config.web)?;
+    let web = burst_server::web::Web::from_config(&config.web, config.auth.local.enabled)?;
     if web.has_client().await {
         tracing::info!(root = ?config.web.root, "serving the web client");
     } else {

@@ -1,36 +1,120 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { apiFetch, setAccessToken, getAccessToken } from "../api/client";
-import type { TokenResponse, User } from "../api/types";
+import { setRefresher } from "../api/refresh";
+import type { User } from "../api/types";
 import { queryClient } from "../query-client";
 import { wsClient } from "../ws/client";
 import { AuthContext } from "./auth-context";
 import { withStatus, type StatusChangedEvent } from "../status";
 import { withDnd, type DndChangedEvent } from "../dnd";
+import {
+  hasLocalSession,
+  isLocalAccountsEnabled,
+  refreshSession,
+  signIn,
+  signOut,
+  type AuthTokens,
+} from "./local";
 
 export { AuthContext } from "./auth-context";
 
+/** Seconds before the access token expires that a Burst session is refreshed. */
+const REFRESH_LEAD_SECS = 60;
+
+/** Seconds until a JWT's `exp`, or `null` when it carries none. */
+function secondsLeft(jwt: string): number | null {
+  try {
+    const payload = JSON.parse(atob(jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    return typeof payload.exp === "number" ? payload.exp - Date.now() / 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A Burst session this browser can resume from its refresh cookie. */
+function canResumeLocalSession(): boolean {
+  return isLocalAccountsEnabled() && hasLocalSession();
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [isLoading, setIsLoading] = useState(() => Boolean(getAccessToken()));
+  const [isLoading, setIsLoading] = useState(
+    () => Boolean(getAccessToken()) || canResumeLocalSession(),
+  );
+  const renewalTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const renew = useRef<() => Promise<boolean>>(async () => false);
 
   const fetchMe = useCallback(async () => {
     const me = await apiFetch<User>("/users/me");
     setUser(me);
   }, []);
 
-  // On mount: if a token exists in sessionStorage (set by setAccessToken),
-  // try to restore the session by fetching the current user.
+  const scheduleRenewal = useCallback((seconds: number) => {
+    if (renewalTimer.current) clearTimeout(renewalTimer.current);
+    const delay = Math.max(seconds - REFRESH_LEAD_SECS, 1) * 1000;
+    renewalTimer.current = setTimeout(() => void renew.current(), delay);
+  }, []);
+
+  const applyTokens = useCallback(
+    (tokens: AuthTokens) => {
+      setAccessToken(tokens.accessToken);
+      scheduleRenewal(tokens.expiresIn);
+    },
+    [scheduleRenewal],
+  );
+
+  // Renews a Burst session from its cookie. An ended session signs out; a
+  // failed request keeps the session for the next attempt.
+  useEffect(() => {
+    renew.current = async () => {
+      let tokens: AuthTokens | null;
+      try {
+        tokens = await refreshSession();
+      } catch {
+        return false;
+      }
+      if (!tokens) {
+        if (renewalTimer.current) clearTimeout(renewalTimer.current);
+        setAccessToken(null);
+        setUser(null);
+        return false;
+      }
+      applyTokens(tokens);
+      return true;
+    };
+    setRefresher(() => (hasLocalSession() ? renew.current() : Promise.resolve(false)));
+    return () => {
+      setRefresher(null);
+      if (renewalTimer.current) clearTimeout(renewalTimer.current);
+    };
+  }, [applyTokens]);
+
+  // On mount: restore the session from the access token in sessionStorage,
+  // or else from a Burst session's refresh cookie.
   const hasToken = Boolean(getAccessToken());
   useEffect(() => {
-    if (!hasToken) {
+    const resume = !hasToken && canResumeLocalSession();
+    if (!hasToken && !resume) {
       return;
     }
 
     let stopHeartbeat: (() => void) | null = null;
     let cancelled = false;
 
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- setState is in async callbacks, not synchronous
-    fetchMe()
+    const token = getAccessToken();
+    const left = token && hasLocalSession() ? secondsLeft(token) : null;
+    if (left !== null) {
+      scheduleRenewal(left);
+    }
+
+    const ready = resume
+      ? renew.current().then((renewed) => {
+          if (!renewed) throw new Error("no session");
+        })
+      : Promise.resolve();
+
+    ready
+      .then(fetchMe)
       .then(() => {
         if (!cancelled) {
           wsClient.connect();
@@ -51,7 +135,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       cancelled = true;
       stopHeartbeat?.();
     };
-  }, [fetchMe, hasToken]);
+  }, [fetchMe, hasToken, scheduleRenewal]);
 
   // Keeps the signed-in user's own status current when it is changed elsewhere.
   useEffect(
@@ -73,32 +157,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   );
 
-  const login = useCallback(
-    async (username: string, password: string) => {
-      const params = new URLSearchParams({
-        grant_type: "password",
-        username,
-        password,
-        client_id: "burst",
-        scope: "openid",
-      });
-
-      const res = await fetch("/oauth/burst/token", {
-        method: "POST",
-        headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: params,
-      });
-
-      if (!res.ok) {
-        throw new Error("Authentication failed");
-      }
-
-      const data: TokenResponse = await res.json();
-      setAccessToken(data.access_token);
+  const startLocalSession = useCallback(
+    async (tokens: AuthTokens) => {
+      applyTokens(tokens);
       wsClient.connect();
       await fetchMe();
     },
-    [fetchMe],
+    [applyTokens, fetchMe],
+  );
+
+  const login = useCallback(
+    async (username: string, password: string) => {
+      await startLocalSession(await signIn(username, password));
+    },
+    [startLocalSession],
   );
 
   const loginWithToken = useCallback(
@@ -111,6 +183,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(() => {
+    if (hasLocalSession()) {
+      void signOut().catch(() => {});
+    }
+    if (renewalTimer.current) clearTimeout(renewalTimer.current);
     wsClient.disconnect();
     wsClient.reset();
     queryClient.clear();
@@ -120,7 +196,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider
-      value={{ user, isLoading, login, loginWithToken, logout, updateUser: setUser }}
+      value={{
+        user,
+        isLoading,
+        login,
+        loginWithToken,
+        startLocalSession,
+        logout,
+        updateUser: setUser,
+      }}
     >
       {children}
     </AuthContext.Provider>

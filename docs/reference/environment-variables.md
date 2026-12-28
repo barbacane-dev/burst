@@ -57,7 +57,6 @@ key in `burst.toml` (see [Configuration Reference](./configuration.md)).
 | `BURST_WEB_OIDC_CLIENT_ID` | `web.oidc_client_id` | *none* | The web client's ID at the identity provider |
 | `BURST_WEB_OIDC_REDIRECT_URI` | `web.oidc_redirect_uri` | *none* | Where the identity provider sends the user back |
 | `BURST_WEB_OIDC_SCOPE` | `web.oidc_scope` | *none* | Scopes the web client requests |
-| `BURST_WEB_LOGIN_LOCAL` | `web.login_local` | `false` | Shows the username and password form |
 
 ## Barbacane Gateway Variables
 

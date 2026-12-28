@@ -12,8 +12,14 @@ Local accounts are enabled by default. The settings are in
 
 A new instance has no user. Create its first admin in either of two ways.
 
+**From the web client.** While the instance has no user, the sign-in page
+opens the setup page instead: the setup token, a username, an optional
+display name and email address, and a password. The admin it creates is
+signed in.
+
 **From the API.** While the instance has no user, the bootstrap endpoint
-creates one, as an admin, and signs them in. It asks for the setup token.
+creates one, as an admin, and signs them in. It asks for the setup token,
+which the setup page sends too.
 
 Unless `auth.local.setup_token` (or `BURST_AUTH_LOCAL_SETUP_TOKEN`) sets one,
 Burst generates a setup token at each start and, while the instance has no
@@ -69,6 +75,14 @@ A password has at least 12 characters, with no rules on what they are. Burst
 stores an Argon2id hash of it, never the password.
 
 ## Signing In
+
+The web client offers the username and password form when Burst's own
+accounts are enabled: Burst hands the client that setting in `/env.js` as
+`LOCAL_ACCOUNTS`, from `auth.local.enabled`. It signs in with the refresh token
+as the cookie, refreshes the session a minute before its access token expires
+and after a request answered `401`, and resumes the session in a new tab or
+after a restart of the browser. Tabs take turns refreshing, since each refresh
+replaces the cookie.
 
 `POST /api/auth/login` takes a username, or an email address, and the password,
 and returns an access token and a refresh token. Every refused sign-in gets the

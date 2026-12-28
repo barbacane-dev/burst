@@ -22,18 +22,18 @@ function generate(env: Record<string, string>): Record<string, string> {
 describe("docker/env.sh", () => {
   it("writes valid JavaScript carrying the settings", () => {
     expect(
-      generate({ OIDC_AUTHORITY: "https://id.example", OIDC_CLIENT_ID: "burst", LOGIN_LOCAL: "true" }),
+      generate({ OIDC_AUTHORITY: "https://id.example", OIDC_CLIENT_ID: "burst", LOCAL_ACCOUNTS: "true" }),
     ).toEqual({
       OIDC_AUTHORITY: "https://id.example",
       OIDC_CLIENT_ID: "burst",
       OIDC_REDIRECT_URI: "",
       OIDC_SCOPE: "",
-      LOGIN_LOCAL: "true",
+      LOCAL_ACCOUNTS: "true",
     });
   });
 
-  it("defaults to no OIDC and no local login form", () => {
-    expect(generate({})).toMatchObject({ OIDC_AUTHORITY: "", LOGIN_LOCAL: "false" });
+  it("defaults to no OIDC and no Burst account sign-in", () => {
+    expect(generate({})).toMatchObject({ OIDC_AUTHORITY: "", LOCAL_ACCOUNTS: "false" });
   });
 
   it("fails rather than serving no configuration when it cannot write", () => {
