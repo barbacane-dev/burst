@@ -1,6 +1,6 @@
 # ADR-015: Local Accounts
 
-**Status:** Accepted, amended by [ADR-018](018-all-in-one-default-install.md) (2026-12-23): login throttling per client address is a gateway rate limit on `/api/auth/login`; throttling per account stays in Burst. Amended 2026-12-24: access tokens are signed with ES256, which Barbacane's `oidc-auth` verifies, and name their session. Amended 2026-12-28: the bootstrap endpoint asks for a setup token.
+**Status:** Accepted, amended by [ADR-018](018-all-in-one-default-install.md) (2026-12-23): login throttling per client address is a gateway rate limit on `/api/auth/login`; throttling per account stays in Burst. Amended 2026-12-24: access tokens are signed with ES256, which Barbacane's `oidc-auth` verifies, and name their session. Amended 2026-12-28: the bootstrap endpoint asks for a setup token, and browsers keep the refresh token in an HttpOnly cookie.
 **Date:** 2026-09-15
 
 ## Context
@@ -30,6 +30,7 @@ Burst provides built-in local accounts alongside OIDC. Both produce the same `Au
 
 - `POST /api/auth/login` verifies credentials and returns a short-lived access token (signed JWT, 15 minutes by default) and a refresh token (opaque, stored hashed in a `sessions` table, 7 days by default, rotated on use).
 - `POST /api/auth/refresh` and `POST /api/auth/logout` manage the session. Logout revokes the session row; admin deactivation revokes all sessions for the user.
+- A browser asks for the refresh token as an `HttpOnly`, `SameSite=Strict` cookie on `/api/auth`, so no script on the page can read it; refresh and logout read the cookie when the body carries no token, and a refresh hands the new token out the same way. Other clients take it in the response body.
 - The access token is a standard JWT carrying `iss`, `aud`, `sub`, `sid` (the session), `groups`, `iat` and `exp`, signed with ES256 by a P-256 key generated on first start and stored in the database. ES256 is among the algorithms Barbacane's `oidc-auth` verifies, so the gateway tier accepts the same tokens. Burst publishes the public key at `/.well-known/jwks.json`. A token whose session has ended is refused, so logout and deactivation take effect at once.
 - The same bearer token is accepted on `/ws?access_token=`.
 

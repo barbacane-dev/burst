@@ -42,6 +42,33 @@ function post(path, body) {
   return http.post(`${GATEWAY}${path}`, JSON.stringify(body), json);
 }
 
+// The cookie is sent by hand, beside another one: k6's jar does not send a
+// Secure cookie over plain HTTP, and the gateway must pass the header as a
+// browser sends it. An empty jar per request keeps k6 from adding cookies of its own.
+function withCookie(path, token) {
+  return http.post(`${GATEWAY}${path}`, "{}", {
+    headers: { ...json.headers, Cookie: `theme=dark; burst_refresh=${token}` },
+    jar: new http.CookieJar(),
+  });
+}
+
+function setCookie(res) {
+  return res.headers["Set-Cookie"] || "";
+}
+
+function cookieToken(res) {
+  const match = /^burst_refresh=(burst_rt_[0-9a-f]{64});/.exec(setCookie(res));
+  return match ? match[1] : undefined;
+}
+
+function signInForCookie() {
+  return http.post(
+    `${GATEWAY}/api/auth/login`,
+    JSON.stringify({ username: USERNAME, password: PASSWORD, refreshTokenCookie: true }),
+    { ...json, jar: new http.CookieJar() },
+  );
+}
+
 export default function () {
   if (!PASSWORD) {
     throw new Error("set PASSWORD to the admin's password");
@@ -101,5 +128,44 @@ export default function () {
     // since its session has ended.
     const after = http.get(`${GATEWAY}/api/users/me`, bearer(next.accessToken));
     check(after, { "Token of an ended session → 401": (r) => r.status === 401 });
+  });
+
+  group("The refresh token as an HttpOnly cookie", () => {
+    const signedIn = signInForCookie();
+    const first = cookieToken(signedIn);
+    check(signedIn, {
+      "Cookie sign-in → 200": (r) => r.status === 200,
+      "Cookie sign-in: no refresh token in the body": (r) => r.json("refreshToken") === undefined,
+      "The cookie is HttpOnly and SameSite=Strict on /api/auth": (r) =>
+        first !== undefined &&
+        /; Path=\/api\/auth;/.test(setCookie(r)) &&
+        /; HttpOnly;/.test(setCookie(r)) &&
+        /; SameSite=Strict/.test(setCookie(r)),
+    });
+
+    const refreshed = withCookie("/api/auth/refresh", first);
+    const second = cookieToken(refreshed);
+    check(refreshed, {
+      "Refresh by cookie → 200": (r) => r.status === 200,
+      "Refresh by cookie: a new cookie, no token in the body": (r) =>
+        second !== undefined && second !== first && r.json("refreshToken") === undefined,
+    });
+    const me = http.get(`${GATEWAY}/api/users/me`, bearer(refreshed.json("accessToken")));
+    check(me, { "Token from a cookie refresh → 200": (r) => r.status === 200 });
+
+    const reused = withCookie("/api/auth/refresh", first);
+    check(reused, {
+      "Replaced cookie → 401, and it is removed": (r) =>
+        r.status === 401 && /^burst_refresh=; .*Max-Age=0/.test(setCookie(r)),
+    });
+
+    const again = signInForCookie();
+    const out = withCookie("/api/auth/logout", cookieToken(again));
+    check(out, {
+      "Sign out by cookie → 204, and it is removed": (r) =>
+        r.status === 204 && /^burst_refresh=; .*Max-Age=0/.test(setCookie(r)),
+    });
+    const ended = http.get(`${GATEWAY}/api/users/me`, bearer(again.json("accessToken")));
+    check(ended, { "Token of a session signed out by cookie → 401": (r) => r.status === 401 });
   });
 }

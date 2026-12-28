@@ -461,6 +461,149 @@ async fn a_session_past_its_expiry_cannot_refresh(pool: PgPool) {
     );
 }
 
+// ── The refresh cookie ───────────────────────────────────────────────────────
+
+async fn login_for_a_cookie(app: &TestApp) -> Reply {
+    send(
+        app,
+        "POST",
+        "/api/auth/login",
+        &[],
+        Some(json!({ "username": "alice", "password": PASSWORD, "refreshTokenCookie": true })),
+    )
+    .await
+}
+
+/// The `Set-Cookie` value of a reply, which must have exactly one.
+fn set_cookie(reply: &Reply) -> String {
+    let values: Vec<_> = reply.headers.get_all("set-cookie").iter().collect();
+    assert_eq!(values.len(), 1, "one Set-Cookie: {values:?}");
+    values[0].to_str().expect("ascii").to_string()
+}
+
+/// The refresh token a `Set-Cookie` value stores.
+fn cookie_token(set_cookie: &str) -> String {
+    set_cookie
+        .strip_prefix("burst_refresh=")
+        .and_then(|rest| rest.split(';').next())
+        .unwrap_or_else(|| panic!("not the refresh cookie: {set_cookie}"))
+        .to_string()
+}
+
+async fn with_cookie(app: &TestApp, uri: &str, token: &str) -> Reply {
+    let cookie = format!("theme=dark; burst_refresh={token}; lang=en");
+    send(app, "POST", uri, &[("cookie", &cookie)], Some(json!({}))).await
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_browser_gets_its_refresh_token_as_an_httponly_cookie(pool: PgPool) {
+    let app = standalone(&pool).await;
+    common::seed_user_with_password(&pool, "alice", PASSWORD).await;
+
+    let signed_in = login_for_a_cookie(&app).await;
+    assert_eq!(signed_in.status, StatusCode::OK, "{}", signed_in.body);
+    assert!(
+        signed_in.body.get("refreshToken").is_none(),
+        "{}",
+        signed_in.body
+    );
+    assert_eq!(signed_in.body["refreshTokenExpiresIn"], 7 * 24 * 3600);
+    let cookie = set_cookie(&signed_in);
+    assert!(cookie_token(&cookie).starts_with("burst_rt_"), "{cookie}");
+    assert!(
+        cookie.ends_with("; Path=/api/auth; Max-Age=604800; HttpOnly; SameSite=Strict; Secure"),
+        "{cookie}"
+    );
+    assert_eq!(
+        me(&app, &token(&signed_in, "accessToken")).await.status,
+        StatusCode::OK
+    );
+
+    let in_body = login(&app, "alice", PASSWORD).await;
+    assert!(
+        in_body.headers.get("set-cookie").is_none(),
+        "no cookie unless asked"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refresh_reads_the_cookie_and_answers_with_a_new_one(pool: PgPool) {
+    let app = standalone(&pool).await;
+    common::seed_user_with_password(&pool, "alice", PASSWORD).await;
+    let first = cookie_token(&set_cookie(&login_for_a_cookie(&app).await));
+
+    let refreshed = with_cookie(&app, "/api/auth/refresh", &first).await;
+    assert_eq!(refreshed.status, StatusCode::OK, "{}", refreshed.body);
+    assert!(
+        refreshed.body.get("refreshToken").is_none(),
+        "{}",
+        refreshed.body
+    );
+    assert_eq!(refreshed.headers["cache-control"], "no-store");
+    let second = cookie_token(&set_cookie(&refreshed));
+    assert_ne!(second, first);
+    assert_eq!(
+        me(&app, &token(&refreshed, "accessToken")).await.status,
+        StatusCode::OK
+    );
+
+    let reused = with_cookie(&app, "/api/auth/refresh", &first).await;
+    assert_eq!(reused.status, StatusCode::UNAUTHORIZED);
+    assert!(
+        set_cookie(&reused).starts_with("burst_refresh=; Path=/api/auth; Max-Age=0;"),
+        "a cookie that no longer refreshes is removed"
+    );
+    assert_eq!(
+        with_cookie(&app, "/api/auth/refresh", &second).await.status,
+        StatusCode::UNAUTHORIZED,
+        "reusing a replaced cookie ends the session"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refresh_with_neither_token_nor_cookie_is_refused(pool: PgPool) {
+    let app = standalone(&pool).await;
+    let reply = send(&app, "POST", "/api/auth/refresh", &[], Some(json!({}))).await;
+    assert_eq!(reply.status, StatusCode::UNAUTHORIZED);
+    assert!(reply.headers.get("set-cookie").is_none());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn signing_out_by_cookie_ends_the_session_and_removes_the_cookie(pool: PgPool) {
+    let app = standalone(&pool).await;
+    common::seed_user_with_password(&pool, "alice", PASSWORD).await;
+    let signed_in = login_for_a_cookie(&app).await;
+    let cookie = cookie_token(&set_cookie(&signed_in));
+
+    let out = with_cookie(&app, "/api/auth/logout", &cookie).await;
+    assert_eq!(out.status, StatusCode::NO_CONTENT);
+    assert!(
+        set_cookie(&out).starts_with("burst_refresh=; Path=/api/auth; Max-Age=0;"),
+        "{}",
+        set_cookie(&out)
+    );
+    assert_eq!(
+        me(&app, &token(&signed_in, "accessToken")).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        with_cookie(&app, "/api/auth/refresh", &cookie).await.status,
+        StatusCode::UNAUTHORIZED
+    );
+    let without = send(&app, "POST", "/api/auth/logout", &[], Some(json!({}))).await;
+    assert_eq!(without.status, StatusCode::NO_CONTENT, "nothing to end");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_cookie_is_not_secure_when_configured_so(pool: PgPool) {
+    let app = TestApp::new_standalone(pool.clone())
+        .with_local_accounts(|local| local.secure_cookie = false)
+        .await;
+    common::seed_user_with_password(&pool, "alice", PASSWORD).await;
+    let cookie = set_cookie(&login_for_a_cookie(&app).await);
+    assert!(cookie.ends_with("; HttpOnly; SameSite=Strict"), "{cookie}");
+}
+
 // ── Behind a gateway ─────────────────────────────────────────────────────────
 
 /// The gateway verified the token against Burst's keys and passes its claims

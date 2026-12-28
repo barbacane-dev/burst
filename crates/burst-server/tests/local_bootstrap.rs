@@ -113,6 +113,36 @@ async fn the_bootstrap_creates_the_first_admin_and_signs_them_in(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_browser_bootstrapping_gets_the_refresh_cookie(pool: PgPool) {
+    let app = standalone(&pool).await;
+    let builder = with_peer(Request::builder(), "127.0.0.1:54321")
+        .method("POST")
+        .uri("/api/auth/bootstrap")
+        .header("content-type", "application/json");
+    let body = json!({
+        "setupToken": SETUP_TOKEN,
+        "username": "alice",
+        "password": PASSWORD,
+        "refreshTokenCookie": true,
+    });
+    let request = builder.body(Body::from(body.to_string())).expect("request");
+    let response = app.router.clone().oneshot(request).await.expect("response");
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let cookie = response.headers()["set-cookie"]
+        .to_str()
+        .expect("ascii")
+        .to_string();
+    assert!(cookie.starts_with("burst_refresh=burst_rt_"), "{cookie}");
+    assert!(cookie.contains("; HttpOnly; SameSite=Strict"), "{cookie}");
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .expect("body");
+    let tokens: Value = serde_json::from_slice(&bytes).expect("json");
+    assert!(tokens.get("refreshToken").is_none(), "{tokens}");
+    assert!(tokens["accessToken"].is_string());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn the_bootstrap_asks_for_the_setup_token(pool: PgPool) {
     let app = standalone(&pool).await;
     let (status, body) = send(

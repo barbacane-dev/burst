@@ -107,6 +107,10 @@ pub struct LocalAccountsConfig {
     pub max_failed_logins: u32,
     #[serde(default = "default_failed_login_window_secs")]
     pub failed_login_window_secs: u64,
+    /// Marks the refresh token cookie `Secure`, so browsers send it over HTTPS
+    /// only. Off for an instance served over plain HTTP.
+    #[serde(default = "default_true")]
+    pub secure_cookie: bool,
     /// The token the first-run bootstrap asks for. When absent, Burst
     /// generates one at each start and logs it while the instance has no user.
     #[serde(default)]
@@ -122,6 +126,7 @@ impl Default for LocalAccountsConfig {
             refresh_token_ttl_secs: default_refresh_token_ttl_secs(),
             max_failed_logins: default_max_failed_logins(),
             failed_login_window_secs: default_failed_login_window_secs(),
+            secure_cookie: true,
             setup_token: None,
         }
     }
@@ -699,6 +704,13 @@ fn apply_overrides(
     )? {
         config.auth.local.failed_login_window_secs = n;
     }
+    if let Some(v) = var("BURST_AUTH_LOCAL_SECURE_COOKIE") {
+        config.auth.local.secure_cookie = v.trim().parse().map_err(|_| {
+            ConfigError::Invalid(format!(
+                "BURST_AUTH_LOCAL_SECURE_COOKIE '{v}' is not true or false"
+            ))
+        })?;
+    }
     // Empty means unset, as a compose file's `${VAR:-}` passes it.
     if let Some(v) = var("BURST_AUTH_LOCAL_SETUP_TOKEN") {
         config.auth.local.setup_token = Some(v).filter(|v| !v.is_empty());
@@ -950,6 +962,7 @@ mod tests {
             ("BURST_AUTH_LOCAL_MAX_FAILED_LOGINS", "3"),
             ("BURST_AUTH_LOCAL_FAILED_LOGIN_WINDOW_SECS", "60"),
             ("BURST_AUTH_LOCAL_SETUP_TOKEN", "a-setup-token-of-24-chars"),
+            ("BURST_AUTH_LOCAL_SECURE_COOKIE", "false"),
         ]);
         let local = &config.auth.local;
         assert!(!local.enabled);
@@ -962,6 +975,8 @@ mod tests {
             local.setup_token.as_deref(),
             Some("a-setup-token-of-24-chars")
         );
+        assert!(!local.secure_cookie);
+        assert!(LocalAccountsConfig::default().secure_cookie);
         let unset = with(&[("BURST_AUTH_LOCAL_SETUP_TOKEN", "")]);
         assert_eq!(unset.auth.local.setup_token, None, "empty is unset");
     }
