@@ -290,7 +290,7 @@ Sign in without an identity provider (ADR-015).
 - [ ] Argon2id password hashing; minimum length 12
 - [ ] `POST /api/auth/login`, `/refresh`, `/logout`; `sessions` table with hashed, rotating refresh tokens
 - [ ] Ed25519 signing key generated on first start; `/.well-known/jwks.json`
-- [ ] First-run admin bootstrap (endpoint and `burst admin create`); disabled once a user exists
+- [ ] First-run admin bootstrap (endpoint and `burst admin create`); disabled once a user exists; the endpoint asks for a setup token, configured or generated at start and logged
 - [ ] Invitations; open self-registration as an instance setting, off by default
 - [ ] Admin password reset; session revocation on deactivation
 - [ ] Login throttling per account; per client address as a gateway rate limit on `/api/auth/login` (ADR-018)
@@ -339,7 +339,7 @@ Named in the feature set and carried by no earlier milestone. Promoted into v1.0
 
 ## Milestone 14: Adoption
 
-What a team needs before Burst can be its primary messaging tool: alerts on every device, its workspace as code, its directory, its integrations and its history. API keys come first, since the OpenTofu provider and bots both need them. The installable app follows, because a primary tool that cannot reach a phone fails the v1.0 success criterion.
+What a team needs to try Burst and then make it its primary messaging tool: a deploy button that needs no server of its own, alerts on every device, its workspace as code, its directory, its integrations and its history. API keys come first, since the OpenTofu provider and bots both need them. The installable app follows, because a primary tool that cannot reach a phone fails the v1.0 success criterion.
 
 ### Machine credentials
 
@@ -374,6 +374,17 @@ Workspaces managed with OpenTofu or Terraform: channels, memberships, group bind
 - [x] Members panel shows the memberships a binding granted and does not offer to remove them (ADR-013)
 - [x] OpenTofu provider in [barbacane-dev/terraform-provider-burst](https://github.com/barbacane-dev/terraform-provider-burst): typed client from oapi-codegen, resource descriptors generated from the spec, `burst_channel`, `burst_channel_member`, `burst_channel_group_binding`, `burst_webhook`, `burst_bot`, `burst_api_key`, `burst_custom_emoji`, `burst_user_role`, data sources `burst_channel` and `burst_user`, import by ID, acceptance tests with OpenTofu and Terraform against Burst with the mock OIDC server
 - [x] Signed provider releases on the OpenTofu and Terraform registries as `barbacane-dev/burst`, generated from the spec of a Burst release
+
+### One-click deploys
+
+A team tries Burst from a button on a container platform, with no server of its own to run. The button provisions the all-in-one image and PostgreSQL, the default install of [ADR-018](adr/018-all-in-one-default-install.md). Needs the first-run setup token (Milestone 12) and the all-in-one image's local files volume (Milestone 11). Serverless platforms are out of scope.
+
+- [ ] Deploy buttons for Render (Blueprint), Railway (template) and DigitalOcean App Platform (app spec), each provisioning managed PostgreSQL, the all-in-one image with local accounts on, and storage for files: a persistent disk, or the platform's S3-compatible storage where it offers no disk
+- [ ] Each button generates the first-run setup token as a secret environment variable, so a new instance is not open to whoever finds its URL first
+- [ ] The gateway trusts the platform's proxy for the client address (`BARBACANE_TRUSTED_PROXIES`), so per-address rate limits count each client rather than the proxy
+- [ ] The image tag in each platform file follows releases, bumped by release-please like the compose files
+- [ ] Before a platform's button is listed, the smoke suite passes against a deployment on it, WebSocket events included
+- [ ] A docs page per platform: what the button provisions, its cost at the smallest plan that fits, backups, and upgrading by changing the image tag; the README quick start offers the buttons beside the compose file
 
 ### Desktop app
 
@@ -448,3 +459,4 @@ Per [ADR-001](adr/001-project-vision-and-scope.md) and [ADR-002](adr/002-core-fe
 | CRM features | Out of scope entirely |
 | Runbooks and playbooks | Workflow automation, the platform creep [ADR-016](adr/016-competitive-position-reassessment.md) describes. Keep the handbook in a wiki or a Git repository, linked from a pinned message; run procedures through slash commands |
 | Slack Web API emulation | Burst matches the integration points a tool configures by URL: incoming webhooks and slash commands. Bots that call Slack's API (`chat.postMessage` and the rest) move to Burst's REST API |
+| Serverless platforms (Vercel, Netlify, AWS Lambda) | Burst holds WebSocket connections and a PostgreSQL `LISTEN` connection open for hours, runs background workers, and counts rate limits in memory. A serverless function closes its connections at its maximum duration and keeps counters per instance. One-click deploys target container platforms (Milestone 14) |
