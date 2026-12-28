@@ -305,7 +305,7 @@ Sign in without an identity provider (ADR-015).
 
 ### Gateway tier
 
-- [ ] `/api/auth/*` declared unauthenticated in the spec; `oidc-auth` configurable with Burst as issuer
+- [x] `/api/auth/*` declared unauthenticated in the spec; `oidc-auth` configurable with Burst as issuer
 
 ---
 

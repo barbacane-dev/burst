@@ -92,7 +92,8 @@ pub struct LocalAccountsConfig {
     #[serde(default = "default_true")]
     pub enabled: bool,
     /// The `iss` claim of the access tokens Burst signs, and the issuer its
-    /// discovery document names. A gateway verifying them names it too.
+    /// discovery document names. A gateway verifying them names it too, and
+    /// its `oidc-auth` takes only a URI there.
     #[serde(default = "default_local_issuer")]
     pub issuer: String,
     #[serde(default = "default_access_token_ttl_secs")]
@@ -134,7 +135,20 @@ fn default_true() -> bool {
 }
 
 fn default_local_issuer() -> String {
-    "burst".into()
+    "urn:burst".into()
+}
+
+/// Whether `value` is an absolute URI: a scheme, a colon and the rest, with no
+/// whitespace or control characters.
+fn is_absolute_uri(value: &str) -> bool {
+    let Some((scheme, rest)) = value.split_once(':') else {
+        return false;
+    };
+    let mut scheme = scheme.chars();
+    scheme.next().is_some_and(|c| c.is_ascii_alphabetic())
+        && scheme.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.'))
+        && !rest.is_empty()
+        && !value.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
 fn default_access_token_ttl_secs() -> u64 {
@@ -532,10 +546,12 @@ impl Config {
         }
         let local = &self.auth.local;
         if local.enabled {
-            if local.issuer.trim().is_empty() {
-                return Err(ConfigError::Missing(
-                    "auth.local.issuer (or BURST_AUTH_LOCAL_ISSUER) must not be empty",
-                ));
+            if !is_absolute_uri(&local.issuer) {
+                return Err(ConfigError::Invalid(format!(
+                    "auth.local.issuer (or BURST_AUTH_LOCAL_ISSUER) '{}' must be a URI, such as \
+                     urn:burst or https://chat.example.com",
+                    local.issuer
+                )));
             }
             for (name, value) in [
                 (
@@ -992,6 +1008,32 @@ mod tests {
         let mut config = base();
         config.auth.local.issuer = " ".into();
         assert!(config.validate().is_err(), "an empty issuer");
+    }
+
+    #[test]
+    fn the_local_issuer_is_a_uri() {
+        assert_eq!(LocalAccountsConfig::default().issuer, "urn:burst");
+        for (issuer, valid) in [
+            ("urn:burst", true),
+            ("https://chat.example.com", true),
+            ("tag:example.com,2026:burst", true),
+            ("burst", false),
+            ("", false),
+            (":burst", false),
+            ("1urn:burst", false),
+            ("urn:", false),
+            ("urn:burst chat", false),
+        ] {
+            let mut config = base();
+            config.auth.local.issuer = issuer.into();
+            match config.validate() {
+                Ok(()) => assert!(valid, "{issuer:?} accepted"),
+                Err(err) => {
+                    assert!(!valid, "{issuer:?} refused: {err}");
+                    assert!(err.to_string().contains("must be a URI"), "{err}");
+                }
+            }
+        }
     }
 
     #[test]

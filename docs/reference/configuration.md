@@ -120,7 +120,7 @@ sign in.
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
 | `enabled` | boolean | `true` | Serves `/api/auth/login`, `/api/auth/refresh` and `/api/auth/logout`, and accepts the access tokens Burst signs |
-| `issuer` | string | `"burst"` | The `iss` claim of those tokens, and the issuer Burst's discovery document names |
+| `issuer` | string | `"urn:burst"` | The `iss` claim of those tokens, and the issuer Burst's discovery document names. A URI, as the gateway's `oidc-auth` requires |
 | `access_token_ttl_secs` | integer | `900` | Access token lifetime |
 | `refresh_token_ttl_secs` | integer | `604800` | A session ends when its refresh token goes this long unused |
 | `max_failed_logins` | integer | `5` | Failed sign-ins for one username within the window before further attempts for it answer `429` until the window ends |
@@ -137,7 +137,8 @@ deactivating the user, makes the session's access tokens stop working at once.
 The signing key is generated on first start and stored in the database. Its
 public half is served at `/.well-known/jwks.json`, and the discovery document
 at `/.well-known/openid-configuration` points there, so a gateway's
-`oidc-auth` can verify Burst's tokens with Burst as the issuer.
+`oidc-auth` can verify Burst's tokens with Burst as the issuer: see
+[Behind a Gateway](../admin/local-accounts.md#behind-a-gateway).
 
 Failed sign-ins are counted per username in each Burst process, whether or
 not an account has that username. Behind Barbacane, the gateway also limits

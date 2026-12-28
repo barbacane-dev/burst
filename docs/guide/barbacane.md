@@ -98,6 +98,8 @@ BURST_OIDC_ISSUER_URL=https://auth.example.com/realms/burst
 BURST_OIDC_ISSUER_OVERRIDE=http://keycloak:8080/realms/burst
 # Token claim holding the user's groups, mapped to x-auth-consumer-groups
 BURST_OIDC_GROUPS_CLAIM=roles
+# With Burst's own accounts as the issuer instead of an IdP, see
+# "Behind a Gateway" in Local Accounts for these three.
 
 # --- S3 sidecar (port 8081) ---
 BURST_S3_REGION=us-east-1

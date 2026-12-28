@@ -231,7 +231,7 @@ async fn the_access_token_carries_what_a_gateway_checks(pool: PgPool) {
     let header = jsonwebtoken::decode_header(&access).expect("header");
     assert_eq!(header.alg, jsonwebtoken::Algorithm::ES256);
     let claims = claims(&access);
-    assert_eq!(claims["iss"], "burst");
+    assert_eq!(claims["iss"], "urn:burst");
     assert_eq!(claims["aud"], "burst");
     assert_eq!(claims["sub"], burst_core::id::format_user_id(alice.id));
     assert_eq!(claims["groups"], json!(["member"]));
@@ -253,7 +253,7 @@ async fn the_access_token_carries_what_a_gateway_checks(pool: PgPool) {
     )
     .await;
     assert_eq!(discovery.status, StatusCode::OK, "{}", discovery.body);
-    assert_eq!(discovery.body["issuer"], "burst");
+    assert_eq!(discovery.body["issuer"], "urn:burst");
     assert_eq!(
         discovery.body["jwks_uri"],
         "http://burst.internal:3000/.well-known/jwks.json"
