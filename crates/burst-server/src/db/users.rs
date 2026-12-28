@@ -278,8 +278,11 @@ pub async fn update_role(
     .await
 }
 
+/// Deactivates the user and ends their sessions, so reactivating the account
+/// does not bring the sessions back.
 pub async fn deactivate(pool: &PgPool, id: Uuid) -> Result<Option<UserRow>, sqlx::Error> {
-    sqlx::query_as::<_, UserRow>(
+    let mut tx = pool.begin().await?;
+    let user = sqlx::query_as::<_, UserRow>(
         "UPDATE users SET deactivated_at = now(), updated_at = now() \
          WHERE id = $1 AND deactivated_at IS NULL \
          RETURNING id, external_id, username, display_name, email, avatar_url, \
@@ -288,8 +291,23 @@ pub async fn deactivate(pool: &PgPool, id: Uuid) -> Result<Option<UserRow>, sqlx
          created_at, updated_at",
     )
     .bind(id)
-    .fetch_optional(pool)
-    .await
+    .fetch_optional(&mut *tx)
+    .await?;
+    super::sessions::revoke_all(&mut *tx, id).await?;
+    tx.commit().await?;
+    Ok(user)
+}
+
+/// Replaces the user's password hash and ends their sessions.
+pub async fn set_password(pool: &PgPool, id: Uuid, hash: &str) -> Result<(), sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1")
+        .bind(id)
+        .bind(hash)
+        .execute(&mut *tx)
+        .await?;
+    super::sessions::revoke_all(&mut *tx, id).await?;
+    tx.commit().await
 }
 
 pub async fn reactivate(pool: &PgPool, id: Uuid) -> Result<Option<UserRow>, sqlx::Error> {

@@ -2944,6 +2944,76 @@ paths:
 
         "429":
           $ref: "#/components/responses/RateLimited"
+  /api/admin/users/{userId}/password:
+    put:
+      operationId: resetAdminUserPassword
+      summary: Reset a user's password (admin)
+      description: >-
+        Gives a Burst account a new password and ends all its sessions, so its
+        access tokens stop working at once. Bots sign in with API keys and an
+        account an identity provider provisioned signs in there, so neither
+        takes a password. Audit-logged, without the password.
+      tags:
+        - Admin
+      security:
+        - BearerAuth: []
+      x-barbacane-dispatch:
+        name: http-upstream
+        config:
+          url: "env://BURST_UPSTREAM_URL"
+      x-barbacane-middlewares:
+        - name: acl
+          config:
+            allow:
+              - admin
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+      requestBody:
+        required: true
+        description: The account's new password.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordResetRequest"
+      responses:
+        "204":
+          description: The password is set and the account's sessions are over
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+        "400":
+          $ref: "#/components/responses/MalformedRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/UserNotFound"
+        "409":
+          description: The account signs in through its identity provider
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
   /api/admin/channels:
     get:
       operationId: listAdminChannels
@@ -7047,6 +7117,22 @@ components:
             Hands the refresh token out as the `burst_refresh` cookie, which
             scripts cannot read, instead of in the response body. For browsers.
           example: true
+
+    PasswordResetRequest:
+      type: object
+      description: The new password of a Burst account.
+      additionalProperties: false
+      required:
+        - password
+      properties:
+        password:
+          type: string
+          format: password
+          minLength: 12
+          maxLength: 256
+          pattern: "^[\\s\\S]+$"
+          description: The account's new password, at least 12 characters.
+          example: "a different horse battery"
 
     RefreshTokenRequest:
       type: object

@@ -294,7 +294,7 @@ Sign in without an identity provider (ADR-015).
 - [x] ES256 signing key generated on first start; `/.well-known/jwks.json`
 - [x] First-run admin bootstrap (endpoint and `burst admin create`); disabled once a user exists; the endpoint asks for a setup token, configured or generated at start and logged
 - [ ] Invitations; open self-registration as an instance setting, off by default
-- [ ] Admin password reset; session revocation on deactivation
+- [x] Admin password reset; session revocation on deactivation
 - [x] Login throttling per account; per client address as a gateway rate limit on `/api/auth/login` (ADR-018)
 
 ### Frontend

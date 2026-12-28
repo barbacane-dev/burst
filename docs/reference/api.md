@@ -169,6 +169,7 @@ A refused sign-in answers `401` with `urn:burst:error:invalid-credentials`, what
 |--------|------|-------------|
 | `GET` | `/admin/users` | List all users. |
 | `PATCH` | `/admin/users/{userId}` | Update a user's role or status. |
+| `PUT` | `/admin/users/{userId}/password` | Give a Burst account a new password and end its sessions. |
 | `GET` | `/admin/channels` | List all channels (including private). |
 | `POST` | `/admin/channels` | Create a public or private channel without becoming a member. |
 | `GET` | `/admin/channels/{channelId}` | Get any public or private channel, member or not. |

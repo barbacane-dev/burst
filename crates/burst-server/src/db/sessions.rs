@@ -78,6 +78,18 @@ pub async fn revoke(executor: impl sqlx::PgExecutor<'_>, id: Uuid) -> Result<(),
     Ok(())
 }
 
+/// Ends every session of the user.
+pub async fn revoke_all(
+    executor: impl sqlx::PgExecutor<'_>,
+    user_id: Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL")
+        .bind(user_id)
+        .execute(executor)
+        .await?;
+    Ok(())
+}
+
 /// Whether the user's session is neither revoked nor expired.
 pub async fn is_live(pool: &PgPool, id: Uuid, user_id: Uuid) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar(
