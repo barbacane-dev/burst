@@ -47,6 +47,14 @@ export async function updateAdminUser(
   });
 }
 
+/** Gives a Burst account a new password and ends its sessions. */
+export async function resetUserPassword(userId: string, password: string): Promise<void> {
+  return apiFetch<void>(`/admin/users/${userId}/password`, {
+    method: "PUT",
+    body: JSON.stringify({ password }),
+  });
+}
+
 export async function listAdminChannels(): Promise<PaginatedResponse<AdminChannel>> {
   return apiFetchAll<AdminChannel>("/admin/channels");
 }

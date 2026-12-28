@@ -1,10 +1,10 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { MessageSquare } from "lucide-react";
 import { useAuth } from "../lib/auth/use-auth";
 import { ApiError } from "../lib/api/client";
 import { getOidcConfig, buildAuthorizationUrl } from "../lib/auth/oidc";
-import { isBootstrapAvailable, isLocalAccountsEnabled } from "../lib/auth/local";
+import { isBootstrapAvailable, isLocalAccountsEnabled, isOpenRegistration } from "../lib/auth/local";
 import { mockProviderToken } from "../lib/auth/dev-login";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -167,6 +167,15 @@ export function LoginPage() {
               {oidcConfig ? "Sign in with credentials" : "Sign in"}
             </Button>
           </form>
+        )}
+
+        {localAccounts && isOpenRegistration() && (
+          <p className="text-center text-sm text-gray-500 dark:text-gray-400">
+            No account?{" "}
+            <Link to="/register" className="font-medium text-indigo-600 hover:underline dark:text-indigo-400">
+              Create one
+            </Link>
+          </p>
         )}
       </div>
     </div>

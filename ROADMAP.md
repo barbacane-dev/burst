@@ -302,8 +302,9 @@ Sign in without an identity provider (ADR-015).
 - [x] Login form targets `/api/auth/login`; shown only when local accounts are enabled (`/env.js` setting replaces `LOGIN_LOCAL`)
 - [x] Refresh token kept in an HttpOnly cookie; the client refreshes before expiry and after a `401`, tabs taking turns
 - [x] First-run setup page
-- [ ] Invitation acceptance page
-- [ ] Admin panel: create user with password, reset password, invitation management
+- [x] Invitation acceptance page, and a sign-up page while registration is open
+- [x] Admin panel: reset password, invitation management
+- [ ] Admin panel: create a user with a password
 
 ### Gateway tier
 

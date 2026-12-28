@@ -97,6 +97,18 @@ describe("the login page", () => {
     expect(screen.queryByLabelText("Password")).toBeNull();
   });
 
+  it("offers to create an account only while registration is open", async () => {
+    window.__BURST_ENV__ = { LOCAL_ACCOUNTS: "true" };
+    renderLogin();
+    expect(screen.queryByRole("link", { name: "Create one" })).toBeNull();
+  });
+
+  it("links to registration when it is open", () => {
+    window.__BURST_ENV__ = { LOCAL_ACCOUNTS: "true", OPEN_REGISTRATION: "true" };
+    renderLogin();
+    expect(screen.getByRole("link", { name: "Create one" })).toHaveAttribute("href", "/register");
+  });
+
   it("says so when no sign-in method is configured", () => {
     vi.stubEnv("DEV", false);
     renderLogin();

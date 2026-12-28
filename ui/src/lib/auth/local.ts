@@ -16,6 +16,21 @@ export interface AuthTokens {
   refreshTokenExpiresIn: number;
 }
 
+/** A new account, with the invitation it comes with, if any. */
+export interface RegisterRequest {
+  invitationToken?: string;
+  username: string;
+  password: string;
+  displayName?: string;
+  email?: string;
+}
+
+/** What an invitation still usable grants. */
+export interface InvitationSummary {
+  role: string;
+  expiresAt: string;
+}
+
 export interface BootstrapRequest {
   setupToken: string;
   username: string;
@@ -32,6 +47,11 @@ const REFRESH_LOCK = "burst-refresh";
 /** Whether the instance signs people in with Burst accounts (`LOCAL_ACCOUNTS`). */
 export function isLocalAccountsEnabled(): boolean {
   return runtimeEnv("LOCAL_ACCOUNTS") === "true";
+}
+
+/** Whether anyone may create an account without an invitation (`OPEN_REGISTRATION`). */
+export function isOpenRegistration(): boolean {
+  return runtimeEnv("OPEN_REGISTRATION") === "true";
 }
 
 export function hasLocalSession(): boolean {
@@ -80,6 +100,20 @@ export async function signIn(username: string, password: string): Promise<AuthTo
 /** Creates the first admin and signs them in. */
 export async function bootstrap(request: BootstrapRequest): Promise<AuthTokens> {
   return tokens(await post("bootstrap", { ...request, refreshTokenCookie: true }));
+}
+
+/** Creates an account, with an invitation or while registration is open, and signs it in. */
+export async function register(request: RegisterRequest): Promise<AuthTokens> {
+  return tokens(await post("register", { ...request, refreshTokenCookie: true }));
+}
+
+/** What an invitation grants, or an `ApiError` once it cannot be used. */
+export async function lookUpInvitation(token: string): Promise<InvitationSummary> {
+  const response = await post("invitation", { token });
+  if (!response.ok) {
+    throw await problem(response);
+  }
+  return response.json();
 }
 
 /** Whether the instance has no user yet, so the first admin can be created. */

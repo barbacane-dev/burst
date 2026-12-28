@@ -2,7 +2,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   hasLocalSession,
   isLocalAccountsEnabled,
+  isOpenRegistration,
+  lookUpInvitation,
   refreshSession,
+  register,
   signIn,
   signOut,
 } from "../local";
@@ -127,5 +130,44 @@ describe("signing out", () => {
     expect(body).toEqual({});
     expect(init.keepalive).toBe(true);
     expect(hasLocalSession()).toBe(false);
+  });
+});
+
+describe("registration", () => {
+  it("is offered only when the instance's registration is open", () => {
+    expect(isOpenRegistration()).toBe(false);
+    window.__BURST_ENV__ = { OPEN_REGISTRATION: "true" };
+    expect(isOpenRegistration()).toBe(true);
+  });
+
+  it("sends the invitation and asks for the refresh cookie", async () => {
+    fetchMock.mockResolvedValue(reply(201, tokens));
+    await register({ invitationToken: "burst_inv_x", username: "dana", password: "correct horse battery" });
+    const { url, body } = sent();
+    expect(url).toBe("/api/auth/register");
+    expect(body).toEqual({
+      invitationToken: "burst_inv_x",
+      username: "dana",
+      password: "correct horse battery",
+      refreshTokenCookie: true,
+    });
+    expect(hasLocalSession()).toBe(true);
+  });
+
+  it("looks an invitation up with its token in the body, never the URL", async () => {
+    fetchMock.mockResolvedValue(reply(200, { role: "guest", expiresAt: "2026-12-29T15:00:00Z" }));
+    await expect(lookUpInvitation("burst_inv_secret")).resolves.toEqual({
+      role: "guest",
+      expiresAt: "2026-12-29T15:00:00Z",
+    });
+    const { url, body } = sent();
+    expect(url).toBe("/api/auth/invitation");
+    expect(url).not.toContain("burst_inv_secret");
+    expect(body).toEqual({ token: "burst_inv_secret" });
+  });
+
+  it("reports an invitation that cannot be used", async () => {
+    fetchMock.mockResolvedValue(reply(401, { title: "Unauthorized", status: 401 }));
+    await expect(lookUpInvitation("burst_inv_used")).rejects.toBeInstanceOf(ApiError);
   });
 });

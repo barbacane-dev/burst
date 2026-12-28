@@ -1,9 +1,21 @@
 import { useState, useRef, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Shield, Users, Hash, FileText, Smile, Webhook, Bot, Archive } from "lucide-react";
+import { Shield, Users, Hash, FileText, Smile, Webhook, Bot, Archive, UserPlus } from "lucide-react";
 import { useAuth } from "../lib/auth/use-auth";
+import { isLocalAccountsEnabled } from "../lib/auth/local";
+import { ApiError } from "../lib/api/client";
+import {
+  INVITATION_ROLES,
+  createInvitation,
+  invitationLink,
+  listInvitations,
+  revokeInvitation,
+  type CreatedInvitation,
+  type Invitation,
+} from "../lib/api/invitations";
 import {
   listAdminUsers,
+  resetUserPassword,
   listAdminChannels,
   listAuditLog,
   updateAdminUser,
@@ -51,10 +63,19 @@ import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import type { PaginatedResponse } from "../lib/api/types";
 
-type Tab = "users" | "channels" | "webhooks" | "bots" | "emojis" | "exports" | "audit";
+type Tab =
+  | "users"
+  | "invitations"
+  | "channels"
+  | "webhooks"
+  | "bots"
+  | "emojis"
+  | "exports"
+  | "audit";
 
 const allTabs: { key: Tab; label: string; icon: React.ReactNode; adminOnly: boolean }[] = [
   { key: "users", label: "Users", icon: <Users className="h-4 w-4" />, adminOnly: true },
+  { key: "invitations", label: "Invitations", icon: <UserPlus className="h-4 w-4" />, adminOnly: true },
   { key: "channels", label: "Channels", icon: <Hash className="h-4 w-4" />, adminOnly: true },
   { key: "webhooks", label: "Webhooks", icon: <Webhook className="h-4 w-4" />, adminOnly: false },
   { key: "bots", label: "Bots", icon: <Bot className="h-4 w-4" />, adminOnly: false },
@@ -67,7 +88,11 @@ export function AdminPage() {
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
   const tabs = useMemo(
-    () => allTabs.filter((t) => !t.adminOnly || isAdmin),
+    () =>
+      allTabs.filter(
+        (t) =>
+          (!t.adminOnly || isAdmin) && (t.key !== "invitations" || isLocalAccountsEnabled()),
+      ),
     [isAdmin],
   );
   const [tab, setTab] = useState<Tab>(isAdmin ? "users" : "webhooks");
@@ -98,6 +123,7 @@ export function AdminPage() {
         </div>
 
         {tab === "users" && <UsersTab />}
+        {tab === "invitations" && <InvitationsTab />}
         {tab === "channels" && <ChannelsTab />}
         {tab === "webhooks" && <WebhooksTab />}
         {tab === "bots" && <BotsTab />}
@@ -123,6 +149,8 @@ function UsersTab() {
   });
 
   const users = data?.items ?? [];
+  const [resetting, setResetting] = useState<string | null>(null);
+  const passwords = isLocalAccountsEnabled();
 
   return (
     <div className="space-y-3">
@@ -131,53 +159,246 @@ function UsersTab() {
       {users.map((u) => (
         <div
           key={u.id}
+          className="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900"
+        >
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="flex items-center gap-2">
+                <p className="font-medium text-gray-900 dark:text-gray-100">{u.displayName}</p>
+                <span className="text-xs text-gray-500">@{u.username}</span>
+                {u.isBot && (
+                  <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-medium text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">
+                    Bot
+                  </span>
+                )}
+                {u.deactivatedAt && (
+                  <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-medium text-red-700 dark:bg-red-900/30 dark:text-red-400">
+                    Deactivated
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-gray-500 dark:text-gray-400">
+                {u.email ?? "No email"} &middot; {u.role} &middot; {new Date(u.createdAt).toLocaleDateString()}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <select
+                value={u.role}
+                onChange={(e) =>
+                  mutation.mutate({ userId: u.id, body: { role: e.target.value } })
+                }
+                className="rounded-md border border-gray-300 bg-white px-2 py-1 text-xs dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200"
+              >
+                <option value="admin">Admin</option>
+                <option value="integrator">Integrator</option>
+                <option value="moderator">Moderator</option>
+                <option value="member">Member</option>
+                <option value="guest">Guest</option>
+              </select>
+              <Button
+                variant="secondary"
+                onClick={() =>
+                  mutation.mutate({
+                    userId: u.id,
+                    body: { deactivated: !u.deactivatedAt },
+                  })
+                }
+              >
+                {u.deactivatedAt ? "Reactivate" : "Deactivate"}
+              </Button>
+              {passwords && !u.isBot && (
+                <Button
+                  variant="secondary"
+                  onClick={() => setResetting(resetting === u.id ? null : u.id)}
+                >
+                  Reset password
+                </Button>
+              )}
+            </div>
+          </div>
+          {resetting === u.id && <ResetPassword userId={u.id} username={u.username} />}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Gives a Burst account a new password; its sessions end. */
+export function ResetPassword({ userId, username }: { userId: string; username: string }) {
+  const [password, setPassword] = useState("");
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const reset = useMutation({
+    mutationFn: () => resetUserPassword(userId, password),
+    onSuccess: () => {
+      setPassword("");
+      setResult({ ok: true, message: `@${username} has a new password; their sessions have ended.` });
+    },
+    onError: (err) =>
+      setResult({
+        ok: false,
+        message: err instanceof ApiError ? (err.problem.detail ?? err.problem.title) : "The password was not set.",
+      }),
+  });
+
+  return (
+    <form
+      className="mt-3 flex items-end gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setResult(null);
+        reset.mutate();
+      }}
+    >
+      <div className="flex-1">
+        <Input
+          id={`new-password-${userId}`}
+          label={`New password for @${username}`}
+          type="password"
+          autoComplete="new-password"
+          minLength={12}
+          required
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+      </div>
+      <Button type="submit" disabled={reset.isPending}>
+        Set password
+      </Button>
+      {result && (
+        <p role="status" className={`text-xs ${result.ok ? "text-green-600" : "text-red-600"}`}>
+          {result.message}
+        </p>
+      )}
+    </form>
+  );
+}
+
+// ── Invitations Tab ──
+
+/**
+ * Invitations to create an account: the link of a new one, shown once, and
+ * the ones still usable, which can be revoked.
+ */
+export function InvitationsTab() {
+  const queryClient = useQueryClient();
+  const { data, isLoading } = useQuery<PaginatedResponse<Invitation>>({
+    queryKey: ["admin-invitations"],
+    queryFn: listInvitations,
+  });
+  const [role, setRole] = useState<string>("member");
+  const [note, setNote] = useState("");
+  const [created, setCreated] = useState<CreatedInvitation | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState("");
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["admin-invitations"] });
+
+  const create = useMutation({
+    mutationFn: () => createInvitation({ role, note: note.trim() || undefined }),
+    onSuccess: (invitation) => {
+      setCreated(invitation);
+      setCopied(false);
+      setNote("");
+      void refresh();
+    },
+    onError: (err) =>
+      setError(err instanceof ApiError ? (err.problem.detail ?? err.problem.title) : "The invitation was not created."),
+  });
+  const revoke = useMutation({
+    mutationFn: (id: string) => revokeInvitation(id),
+    onSuccess: () => void refresh(),
+  });
+  const invitations = data?.items ?? [];
+
+  return (
+    <div className="space-y-4">
+      <form
+        className="flex items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setError("");
+          create.mutate();
+        }}
+      >
+        <div className="space-y-1">
+          <label htmlFor="invitation-role" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+            Role
+          </label>
+          <select
+            id="invitation-role"
+            value={role}
+            onChange={(e) => setRole(e.target.value)}
+            className="rounded-md border border-gray-300 bg-white px-2 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200"
+          >
+            {INVITATION_ROLES.map((r) => (
+              <option key={r} value={r}>
+                {r[0].toUpperCase() + r.slice(1)}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex-1">
+          <Input
+            id="invitation-note"
+            label="For (optional)"
+            maxLength={200}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="Dana"
+          />
+        </div>
+        <Button type="submit" disabled={create.isPending}>
+          Invite
+        </Button>
+      </form>
+      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+
+      {created && (
+        <div className="space-y-2 rounded-lg border border-indigo-200 bg-indigo-50 p-4 dark:border-indigo-800 dark:bg-indigo-900/20">
+          <p className="text-sm text-gray-700 dark:text-gray-300">
+            Send this link. It creates one {created.role} account, within 24 hours, and is shown only now.
+          </p>
+          <div className="flex gap-2">
+            <Input
+              id="invitation-link"
+              aria-label="Invitation link"
+              readOnly
+              value={invitationLink(created.token)}
+              onFocus={(e) => e.target.select()}
+            />
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                void navigator.clipboard?.writeText(invitationLink(created.token)).then(() => setCopied(true));
+              }}
+            >
+              {copied ? "Copied" : "Copy"}
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {isLoading && <p className="text-sm text-gray-400">Loading invitations...</p>}
+      {!isLoading && invitations.length === 0 && (
+        <p className="text-sm text-gray-400">No invitation is waiting to be used.</p>
+      )}
+      {invitations.map((invitation) => (
+        <div
+          key={invitation.id}
           className="flex items-center justify-between rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900"
         >
           <div>
-            <div className="flex items-center gap-2">
-              <p className="font-medium text-gray-900 dark:text-gray-100">{u.displayName}</p>
-              <span className="text-xs text-gray-500">@{u.username}</span>
-              {u.isBot && (
-                <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-medium text-blue-700 dark:bg-blue-900/30 dark:text-blue-400">
-                  Bot
-                </span>
-              )}
-              {u.deactivatedAt && (
-                <span className="rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-medium text-red-700 dark:bg-red-900/30 dark:text-red-400">
-                  Deactivated
-                </span>
-              )}
-            </div>
+            <p className="font-medium text-gray-900 dark:text-gray-100">
+              {invitation.note ?? "Invitation"}{" "}
+              <span className="text-xs font-normal text-gray-500">as {invitation.role}</span>
+            </p>
             <p className="text-xs text-gray-500 dark:text-gray-400">
-              {u.email ?? "No email"} &middot; {u.role} &middot; {new Date(u.createdAt).toLocaleDateString()}
+              Expires {new Date(invitation.expiresAt).toLocaleString()}
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <select
-              value={u.role}
-              onChange={(e) =>
-                mutation.mutate({ userId: u.id, body: { role: e.target.value } })
-              }
-              className="rounded-md border border-gray-300 bg-white px-2 py-1 text-xs dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200"
-            >
-              <option value="admin">Admin</option>
-              <option value="integrator">Integrator</option>
-              <option value="moderator">Moderator</option>
-              <option value="member">Member</option>
-              <option value="guest">Guest</option>
-            </select>
-            <Button
-              variant="secondary"
-              onClick={() =>
-                mutation.mutate({
-                  userId: u.id,
-                  body: { deactivated: !u.deactivatedAt },
-                })
-              }
-            >
-              {u.deactivatedAt ? "Reactivate" : "Deactivate"}
-            </Button>
-          </div>
+          <Button variant="secondary" onClick={() => revoke.mutate(invitation.id)}>
+            Revoke
+          </Button>
         </div>
       ))}
     </div>
