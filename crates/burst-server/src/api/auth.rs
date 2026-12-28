@@ -59,6 +59,8 @@ struct RefreshRequest {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct BootstrapRequest {
+    /// The configured setup token, or the one Burst logged at start.
+    setup_token: String,
     username: String,
     password: String,
     #[serde(default)]
@@ -133,13 +135,17 @@ async fn bootstrap_status(
     Ok(Json(BootstrapStatus { available }))
 }
 
-/// Creates the instance's first user, an admin, and signs them in. Refused
-/// once the instance has a user.
+/// Creates the instance's first user, an admin, and signs them in. Asks for
+/// the setup token; refused once the instance has a user.
 async fn bootstrap(
     State(state): State<AppState>,
     Json(body): Json<BootstrapRequest>,
 ) -> Result<Response, ApiError> {
     let local = local(&state)?;
+    if !local.setup_token().matches(&body.setup_token) {
+        tracing::warn!("first admin refused: the setup token does not match");
+        return Err(ApiError::InvalidSetupToken);
+    }
     let account = NewAccount::new(
         &body.username,
         body.display_name.as_deref(),

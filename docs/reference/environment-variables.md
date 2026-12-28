@@ -35,6 +35,7 @@ key in `burst.toml` (see [Configuration Reference](./configuration.md)).
 | `BURST_AUTH_LOCAL_REFRESH_TOKEN_TTL_SECS` | `auth.local.refresh_token_ttl_secs` | `604800` | How long a session lasts without a refresh |
 | `BURST_AUTH_LOCAL_MAX_FAILED_LOGINS` | `auth.local.max_failed_logins` | `5` | Failed sign-ins per username before it is refused for the window |
 | `BURST_AUTH_LOCAL_FAILED_LOGIN_WINDOW_SECS` | `auth.local.failed_login_window_secs` | `900` | Window failed sign-ins are counted in |
+| `BURST_AUTH_LOCAL_SETUP_TOKEN` | `auth.local.setup_token` | generated at start | Token the first-admin bootstrap asks for; empty means unset |
 | `BURST_STORAGE_BACKEND` | `storage.backend` | `local` | Storage backend: `local` or `gateway` |
 | `BURST_STORAGE_LOCAL_PATH` | `storage.local_path` | `./uploads` | Local storage directory |
 | `BURST_STORAGE_GATEWAY_URL` | `storage.gateway_url` | *none* | S3 sidecar URL |

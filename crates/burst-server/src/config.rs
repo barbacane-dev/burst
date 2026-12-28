@@ -106,6 +106,10 @@ pub struct LocalAccountsConfig {
     pub max_failed_logins: u32,
     #[serde(default = "default_failed_login_window_secs")]
     pub failed_login_window_secs: u64,
+    /// The token the first-run bootstrap asks for. When absent, Burst
+    /// generates one at each start and logs it while the instance has no user.
+    #[serde(default)]
+    pub setup_token: Option<String>,
 }
 
 impl Default for LocalAccountsConfig {
@@ -117,9 +121,13 @@ impl Default for LocalAccountsConfig {
             refresh_token_ttl_secs: default_refresh_token_ttl_secs(),
             max_failed_logins: default_max_failed_logins(),
             failed_login_window_secs: default_failed_login_window_secs(),
+            setup_token: None,
         }
     }
 }
+
+/// The length bounds of a configured setup token, in characters.
+pub const SETUP_TOKEN_LENGTH: std::ops::RangeInclusive<usize> = 16..=256;
 
 fn default_true() -> bool {
     true
@@ -552,6 +560,16 @@ impl Config {
                     "auth.local.max_failed_logins must be at least 1".into(),
                 ));
             }
+            if let Some(token) = &local.setup_token
+                && !SETUP_TOKEN_LENGTH.contains(&token.chars().count())
+            {
+                return Err(ConfigError::Invalid(format!(
+                    "auth.local.setup_token (or BURST_AUTH_LOCAL_SETUP_TOKEN) must have {} to {} \
+                     characters",
+                    SETUP_TOKEN_LENGTH.start(),
+                    SETUP_TOKEN_LENGTH.end()
+                )));
+            }
         }
         for entry in &self.auth.trusted_proxies {
             if !crate::api::trusted_peer::is_valid_entry(entry) {
@@ -664,6 +682,10 @@ fn apply_overrides(
         var("BURST_AUTH_LOCAL_FAILED_LOGIN_WINDOW_SECS"),
     )? {
         config.auth.local.failed_login_window_secs = n;
+    }
+    // Empty means unset, as a compose file's `${VAR:-}` passes it.
+    if let Some(v) = var("BURST_AUTH_LOCAL_SETUP_TOKEN") {
+        config.auth.local.setup_token = Some(v).filter(|v| !v.is_empty());
     }
     if let Some(v) = var("BURST_BROKER_BACKEND") {
         config.broker.backend = v;
@@ -911,6 +933,7 @@ mod tests {
             ("BURST_AUTH_LOCAL_REFRESH_TOKEN_TTL_SECS", "86400"),
             ("BURST_AUTH_LOCAL_MAX_FAILED_LOGINS", "3"),
             ("BURST_AUTH_LOCAL_FAILED_LOGIN_WINDOW_SECS", "60"),
+            ("BURST_AUTH_LOCAL_SETUP_TOKEN", "a-setup-token-of-24-chars"),
         ]);
         let local = &config.auth.local;
         assert!(!local.enabled);
@@ -919,6 +942,32 @@ mod tests {
         assert_eq!(local.refresh_token_ttl_secs, 86400);
         assert_eq!(local.max_failed_logins, 3);
         assert_eq!(local.failed_login_window_secs, 60);
+        assert_eq!(
+            local.setup_token.as_deref(),
+            Some("a-setup-token-of-24-chars")
+        );
+        let unset = with(&[("BURST_AUTH_LOCAL_SETUP_TOKEN", "")]);
+        assert_eq!(unset.auth.local.setup_token, None, "empty is unset");
+    }
+
+    #[test]
+    fn a_setup_token_outside_its_length_bounds_is_refused() {
+        for (token, valid) in [
+            ("x".repeat(15), false),
+            ("x".repeat(16), true),
+            ("x".repeat(256), true),
+            ("x".repeat(257), false),
+        ] {
+            let mut config = base();
+            config.auth.local.setup_token = Some(token.clone());
+            match config.validate() {
+                Ok(()) => assert!(valid, "{} characters accepted", token.len()),
+                Err(err) => {
+                    assert!(!valid, "{} characters refused: {err}", token.len());
+                    assert!(err.to_string().contains("setup_token"), "{err}");
+                }
+            }
+        }
     }
 
     #[test]

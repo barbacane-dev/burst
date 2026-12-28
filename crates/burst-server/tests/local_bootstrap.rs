@@ -11,6 +11,7 @@ use sqlx::PgPool;
 use tower::ServiceExt;
 
 const PASSWORD: &str = "correct horse battery";
+const SETUP_TOKEN: &str = "a-setup-token-for-tests";
 
 async fn send(app: &TestApp, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
     let builder = with_peer(Request::builder(), "127.0.0.1:54321")
@@ -42,7 +43,7 @@ async fn available(app: &TestApp) -> bool {
 
 async fn standalone(pool: &PgPool) -> TestApp {
     TestApp::new_standalone(pool.clone())
-        .with_local_accounts(|_| {})
+        .with_local_accounts(|local| local.setup_token = Some(SETUP_TOKEN.into()))
         .await
 }
 
@@ -67,6 +68,7 @@ async fn the_bootstrap_creates_the_first_admin_and_signs_them_in(pool: PgPool) {
         "POST",
         "/api/auth/bootstrap",
         Some(json!({
+            "setupToken": SETUP_TOKEN,
             "username": "alice",
             "password": PASSWORD,
             "displayName": "Alice Liddell",
@@ -111,6 +113,69 @@ async fn the_bootstrap_creates_the_first_admin_and_signs_them_in(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn the_bootstrap_asks_for_the_setup_token(pool: PgPool) {
+    let app = standalone(&pool).await;
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/api/auth/bootstrap",
+        Some(json!({ "setupToken": "a-wrong-setup-token", "username": "mallory", "password": PASSWORD })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{body}");
+    assert_eq!(body["type"], "urn:burst:error:invalid-credentials");
+    assert_eq!(body["detail"], "Invalid setup token");
+
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/api/auth/bootstrap",
+        Some(json!({ "username": "mallory", "password": PASSWORD })),
+    )
+    .await;
+    assert!(status.is_client_error(), "without a token: {status} {body}");
+
+    assert_eq!(user_count(&pool).await, 0);
+    assert!(available(&app).await, "still open to the operator");
+}
+
+/// With no token configured, the one Burst generated at start opens the
+/// bootstrap.
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_generated_setup_token_opens_the_bootstrap(pool: PgPool) {
+    let app = TestApp::new_standalone(pool.clone())
+        .with_local_accounts(|_| {})
+        .await;
+    let generated = app
+        .state
+        .local_auth
+        .as_ref()
+        .expect("local accounts")
+        .setup_token()
+        .generated()
+        .expect("a generated token")
+        .to_owned();
+
+    let (status, _) = send(
+        &app,
+        "POST",
+        "/api/auth/bootstrap",
+        Some(json!({ "setupToken": SETUP_TOKEN, "username": "mallory", "password": PASSWORD })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let (status, body) = send(
+        &app,
+        "POST",
+        "/api/auth/bootstrap",
+        Some(json!({ "setupToken": generated, "username": "alice", "password": PASSWORD })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    assert_eq!(user_count(&pool).await, 1);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn the_bootstrap_is_refused_once_the_instance_has_a_user(pool: PgPool) {
     let app = standalone(&pool).await;
     common::seed_user(&pool, "oidc-erin").await;
@@ -120,7 +185,7 @@ async fn the_bootstrap_is_refused_once_the_instance_has_a_user(pool: PgPool) {
         &app,
         "POST",
         "/api/auth/bootstrap",
-        Some(json!({ "username": "mallory", "password": PASSWORD })),
+        Some(json!({ "setupToken": SETUP_TOKEN, "username": "mallory", "password": PASSWORD })),
     )
     .await;
     assert_eq!(status, StatusCode::CONFLICT, "{body}");
@@ -177,9 +242,14 @@ async fn bootstraps_racing_create_one_admin(pool: PgPool) {
 async fn a_bootstrap_breaking_the_account_rules_creates_nothing(pool: PgPool) {
     let app = standalone(&pool).await;
     for body in [
-        json!({ "username": "alice", "password": "too short" }),
-        json!({ "username": "Alice", "password": PASSWORD }),
-        json!({ "username": "alice", "password": PASSWORD, "email": "not an address" }),
+        json!({ "setupToken": SETUP_TOKEN, "username": "alice", "password": "too short" }),
+        json!({ "setupToken": SETUP_TOKEN, "username": "Alice", "password": PASSWORD }),
+        json!({
+            "setupToken": SETUP_TOKEN,
+            "username": "alice",
+            "password": PASSWORD,
+            "email": "not an address",
+        }),
     ] {
         let (status, reply) = send(&app, "POST", "/api/auth/bootstrap", Some(body.clone())).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}: {reply}");
@@ -197,7 +267,7 @@ async fn without_local_accounts_the_bootstrap_is_not_found(pool: PgPool) {
         &app,
         "POST",
         "/api/auth/bootstrap",
-        Some(json!({ "username": "alice", "password": PASSWORD })),
+        Some(json!({ "setupToken": SETUP_TOKEN, "username": "alice", "password": PASSWORD })),
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);

@@ -195,6 +195,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let local =
             burst_server::auth::local::LocalAuth::load(&pool, config.auth.local.clone()).await?;
         tracing::info!(issuer = %config.auth.local.issuer, "signing in with Burst accounts");
+        if let Some(token) = local.setup_token().generated()
+            && !burst_server::db::users::any_exist(&pool).await?
+        {
+            tracing::warn!(
+                setup_token = token,
+                "the instance has no user yet: create the first admin with this setup token, \
+                 or with `burst admin create`"
+            );
+        }
         state.with_local_auth(local)
     } else {
         state

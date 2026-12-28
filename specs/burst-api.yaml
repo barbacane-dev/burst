@@ -852,8 +852,10 @@ paths:
       summary: Create the first admin
       description: >-
         Creates the instance's first user, an admin with a password, and signs
-        them in. Refused once the instance has a user. Each client address may
-        call this 10 times a minute.
+        them in. Asks for the setup token: the configured one, or the one Burst
+        generates and logs at start while the instance has no user. Refused
+        once the instance has a user. Each client address may call this 10
+        times a minute.
       tags:
         - Auth
       security:
@@ -904,6 +906,8 @@ paths:
                 refreshTokenExpiresIn: 604800
         "400":
           $ref: "#/components/responses/MalformedRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
@@ -7075,9 +7079,18 @@ components:
       description: The account of the instance's first user, an admin.
       additionalProperties: false
       required:
+        - setupToken
         - username
         - password
       properties:
+        setupToken:
+          type: string
+          format: password
+          minLength: 1
+          maxLength: 256
+          pattern: "^[\\s\\S]+$"
+          description: The configured setup token, or the one Burst logged at start.
+          example: "burst_st_6f1c0e9a4b2d8e7f5a3c1b0d9e8f7a6b"
         username:
           type: string
           minLength: 1

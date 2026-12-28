@@ -13,18 +13,30 @@ Local accounts are enabled by default. The settings are in
 A new instance has no user. Create its first admin in either of two ways.
 
 **From the API.** While the instance has no user, the bootstrap endpoint
-creates one, as an admin, and signs them in:
+creates one, as an admin, and signs them in. It asks for the setup token.
+
+Unless `auth.local.setup_token` (or `BURST_AUTH_LOCAL_SETUP_TOKEN`) sets one,
+Burst generates a setup token at each start and, while the instance has no
+user, logs it:
+
+```bash
+docker compose logs burst | grep setup_token
+```
 
 ```bash
 curl -X POST https://chat.example.com/api/auth/bootstrap \
   -H 'Content-Type: application/json' \
-  -d '{"username": "alice", "password": "correct horse battery", "displayName": "Alice", "email": "alice@example.com"}'
+  -d '{"setupToken": "burst_st_…", "username": "alice", "password": "correct horse battery", "displayName": "Alice", "email": "alice@example.com"}'
 ```
 
-`GET /api/auth/bootstrap` answers `{"available": true}` while it is open. Once
-the instance has any user, including one who signed in through an identity
-provider, the bootstrap answers `409`. Until then, anyone who reaches it can
-create the first admin, so create it as soon as the instance is up.
+A wrong setup token answers `401`. `GET /api/auth/bootstrap` answers
+`{"available": true}` while the bootstrap is open. Once the instance has any
+user, including one who signed in through an identity provider, the bootstrap
+answers `409`.
+
+Each instance generates its own token, so instances sharing a database need
+`setup_token` set. Set it too when the logs are not at hand, or when a
+deployment tool creates the instance.
 
 **From the command line.** `burst admin create` creates an admin whether or not
 the instance has users, which also recovers an instance whose admins cannot

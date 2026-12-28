@@ -1,6 +1,6 @@
 # ADR-015: Local Accounts
 
-**Status:** Accepted, amended by [ADR-018](018-all-in-one-default-install.md) (2026-12-23): login throttling per client address is a gateway rate limit on `/api/auth/login`; throttling per account stays in Burst. Amended 2026-12-24: access tokens are signed with ES256, which Barbacane's `oidc-auth` verifies, and name their session.
+**Status:** Accepted, amended by [ADR-018](018-all-in-one-default-install.md) (2026-12-23): login throttling per client address is a gateway rate limit on `/api/auth/login`; throttling per account stays in Burst. Amended 2026-12-24: access tokens are signed with ES256, which Barbacane's `oidc-auth` verifies, and name their session. Amended 2026-12-28: the bootstrap endpoint asks for a setup token.
 **Date:** 2026-09-15
 
 ## Context
@@ -24,7 +24,7 @@ Burst provides built-in local accounts alongside OIDC. Both produce the same `Au
 - Users may have a local password, an external identity (`external_id` from OIDC), or both. The existing `users.password_hash` column is used.
 - Passwords are hashed with Argon2id using library defaults for memory, iterations and parallelism. A minimum length of 12 characters is enforced; no composition rules.
 - Registration is invite-only by default. Admins create users or issue invitation links; open self-registration is an explicit instance setting, off by default.
-- **First-run bootstrap.** When the `users` table is empty, the first local account created through the bootstrap endpoint or the `burst admin create` command becomes an admin. The endpoint is disabled as soon as one user exists.
+- **First-run bootstrap.** When the `users` table is empty, the first local account created through the bootstrap endpoint or the `burst admin create` command becomes an admin. The endpoint asks for a setup token, configured or generated at start and logged, so an instance on a public address is not claimed by whoever reaches it first. The endpoint is disabled as soon as one user exists.
 
 ### Sessions
 
