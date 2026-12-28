@@ -1,6 +1,6 @@
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
-use axum::routing::{get, put};
+use axum::routing::{delete, get, put};
 use axum::{Json, Router};
 use burst_core::time::rfc3339;
 use bytes::Bytes;
@@ -23,6 +23,14 @@ pub fn router() -> Router<AppState> {
         .route("/admin/users", get(list_users))
         .route("/admin/users/{user_id}", get(get_user).patch(update_user))
         .route("/admin/users/{user_id}/password", put(reset_password))
+        .route(
+            "/admin/invitations",
+            get(list_invitations).post(create_invitation),
+        )
+        .route(
+            "/admin/invitations/{invitation_id}",
+            delete(revoke_invitation),
+        )
         .route("/admin/channels", get(list_channels).post(create_channel))
         .route(
             "/admin/channels/{channel_id}",
@@ -267,6 +275,99 @@ async fn reset_password(
         admin.actor(),
     )
     .await?;
+    Ok(axum::http::StatusCode::NO_CONTENT)
+}
+
+// ── Invitations ──
+
+/// An invitation to create an account, as the admins see it.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InvitationResponse {
+    pub id: String,
+    pub role: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub created_by: Option<String>,
+    pub created_at: String,
+    pub expires_at: String,
+}
+
+/// A new invitation, with the token its link carries. The token is shown
+/// only here.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CreatedInvitationResponse {
+    #[serde(flatten)]
+    pub invitation: InvitationResponse,
+    pub token: String,
+}
+
+fn invitation_response(row: db::invitations::InvitationRow) -> InvitationResponse {
+    InvitationResponse {
+        id: burst_core::id::format_invitation_id(row.id),
+        role: row.role,
+        note: row.note,
+        created_by: row.created_by.map(burst_core::id::format_user_id),
+        created_at: rfc3339(row.created_at),
+        expires_at: rfc3339(row.expires_at),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CreateInvitationRequest {
+    role: String,
+    #[serde(default)]
+    note: Option<String>,
+}
+
+/// The invitations that can still be used, newest first.
+async fn list_invitations(
+    _admin: AdminUser,
+    State(state): State<AppState>,
+) -> Result<Json<PaginatedResponse<InvitationResponse>>, ApiError> {
+    let items = db::invitations::list_pending(&state.db)
+        .await?
+        .into_iter()
+        .map(invitation_response)
+        .collect();
+    Ok(Json(PaginatedResponse {
+        items,
+        cursor: None,
+    }))
+}
+
+async fn create_invitation(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Json(body): Json<CreateInvitationRequest>,
+) -> Result<(axum::http::StatusCode, Json<CreatedInvitationResponse>), ApiError> {
+    let created = crate::services::local_accounts::invite(
+        &state.db,
+        &body.role,
+        body.note.as_deref(),
+        admin.actor(),
+    )
+    .await?;
+    Ok((
+        axum::http::StatusCode::CREATED,
+        Json(CreatedInvitationResponse {
+            invitation: invitation_response(created.invitation),
+            token: created.token,
+        }),
+    ))
+}
+
+async fn revoke_invitation(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Path(invitation_id): Path<String>,
+) -> Result<axum::http::StatusCode, ApiError> {
+    let id = burst_core::id::parse_prefixed_id(&invitation_id, "inv_")
+        .ok_or_else(|| ApiError::BadRequest("invalid invitation ID".into()))?;
+    crate::services::local_accounts::revoke_invitation(&state.db, id, admin.actor()).await?;
     Ok(axum::http::StatusCode::NO_CONTENT)
 }
 

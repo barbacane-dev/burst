@@ -89,6 +89,8 @@ These need no token. The `/auth` routes are under `/api`, the `/.well-known` one
 | `POST` | `/auth/logout` | End the session of a refresh token, from the body or the cookie, and remove the cookie. Its access tokens stop working at once. |
 | `GET` | `/auth/bootstrap` | Whether the instance has no user yet, so the first admin can be created. |
 | `POST` | `/auth/bootstrap` | Create the first admin and sign them in, given the setup token. Refused once the instance has a user. |
+| `POST` | `/auth/invitation` | The role an invitation grants and when it expires, while it can be used. |
+| `POST` | `/auth/register` | Create an account and sign it in: with an invitation's role, or as a member while registration is open. |
 | `GET` | `/.well-known/openid-configuration` | Discovery document of Burst's token issuer. |
 | `GET` | `/.well-known/jwks.json` | Public keys that verify Burst's access tokens. |
 
@@ -170,6 +172,9 @@ A refused sign-in answers `401` with `urn:burst:error:invalid-credentials`, what
 | `GET` | `/admin/users` | List all users. |
 | `PATCH` | `/admin/users/{userId}` | Update a user's role or status. |
 | `PUT` | `/admin/users/{userId}/password` | Give a Burst account a new password and end its sessions. |
+| `GET` | `/admin/invitations` | List the invitations still usable. |
+| `POST` | `/admin/invitations` | Invite someone, with any role but admin, for 24 hours. The token is shown only in the response. |
+| `DELETE` | `/admin/invitations/{invitationId}` | Revoke an invitation. |
 | `GET` | `/admin/channels` | List all channels (including private). |
 | `POST` | `/admin/channels` | Create a public or private channel without becoming a member. |
 | `GET` | `/admin/channels/{channelId}` | Get any public or private channel, member or not. |

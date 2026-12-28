@@ -1,7 +1,11 @@
 //! Creating local accounts (ADR-015): the rules every new account meets, the
-//! first-run bootstrap, and the admins an operator creates.
+//! first-run bootstrap, the admins an operator creates, invitations, and
+//! registration.
 
+use rand::RngExt;
+use sha2::{Digest, Sha256};
 use sqlx::PgPool;
+use uuid::Uuid;
 
 use crate::auth::password;
 use crate::db;
@@ -10,6 +14,14 @@ use crate::error::ApiError;
 const MAX_USERNAME_LENGTH: usize = 64;
 const MAX_DISPLAY_NAME_LENGTH: usize = 128;
 const MAX_EMAIL_LENGTH: usize = 320;
+const MAX_NOTE_LENGTH: usize = 200;
+
+/// Every invitation token starts with this.
+const INVITATION_PREFIX: &str = "burst_inv_";
+/// How long an invitation can be used.
+pub const INVITATION_TTL: jiff::SignedDuration = jiff::SignedDuration::from_hours(24);
+/// The roles an invitation grants: any but admin.
+pub const INVITATION_ROLES: [&str; 4] = ["integrator", "moderator", "member", "guest"];
 
 /// A local account that meets the rules, not yet created.
 #[derive(Debug, Clone)]
@@ -27,6 +39,10 @@ pub enum Origin {
     Bootstrap,
     /// `burst admin create`.
     Cli,
+    /// Registration with an invitation.
+    Invitation,
+    /// Registration without one, while it is open.
+    Registration,
 }
 
 impl Origin {
@@ -34,6 +50,8 @@ impl Origin {
         match self {
             Origin::Bootstrap => "bootstrap",
             Origin::Cli => "cli",
+            Origin::Invitation => "invitation",
+            Origin::Registration => "registration",
         }
     }
 }
@@ -94,17 +112,21 @@ impl NewAccount {
         })
     }
 
-    async fn into_row(self) -> Result<db::users::CreateUser, ApiError> {
-        let hash = hash(self.password).await?;
-        Ok(db::users::CreateUser {
+    fn row(self, password_hash: String, role: &str) -> db::users::CreateUser {
+        db::users::CreateUser {
             id: burst_core::id::new_id(),
             username: self.username,
             display_name: self.display_name,
             email: self.email,
-            password_hash: Some(hash),
+            password_hash: Some(password_hash),
             external_id: None,
-            role: "admin".into(),
-        })
+            role: role.into(),
+        }
+    }
+
+    async fn into_row(self, role: &str) -> Result<db::users::CreateUser, ApiError> {
+        let hash = hash(self.password.clone()).await?;
+        Ok(self.row(hash, role))
     }
 }
 
@@ -117,7 +139,7 @@ pub async fn bootstrap(
     if db::users::any_exist(pool).await? {
         return Ok(None);
     }
-    let row = account.into_row().await?;
+    let row = account.into_row("admin").await?;
     let Some(user) = db::users::create_first(pool, &row).await? else {
         return Ok(None);
     };
@@ -131,6 +153,15 @@ pub async fn create_admin(
     account: NewAccount,
     origin: Origin,
 ) -> Result<db::users::UserRow, ApiError> {
+    ensure_available(pool, &account).await?;
+    let row = account.into_row("admin").await?;
+    let user = db::users::create(pool, &row).await?;
+    record(pool, &user, origin).await;
+    Ok(user)
+}
+
+/// Refuses an account whose username or email address another user has.
+async fn ensure_available(pool: &PgPool, account: &NewAccount) -> Result<(), ApiError> {
     if db::users::find_by_username(pool, &account.username)
         .await?
         .is_some()
@@ -147,9 +178,127 @@ pub async fn create_admin(
             "the email address '{email}' is taken"
         )));
     }
-    let row = account.into_row().await?;
-    let user = db::users::create(pool, &row).await?;
-    record(pool, &user, origin).await;
+    Ok(())
+}
+
+/// An invitation, with the token its link carries: shown once.
+pub struct CreatedInvitation {
+    pub invitation: db::invitations::InvitationRow,
+    pub token: String,
+}
+
+fn token_hash(token: &str) -> Vec<u8> {
+    Sha256::digest(token.as_bytes()).to_vec()
+}
+
+/// Invites someone to create an account with `role`, any but admin, within
+/// `INVITATION_TTL`. `note` reminds the admins whom it is for.
+pub async fn invite(
+    pool: &PgPool,
+    role: &str,
+    note: Option<&str>,
+    actor: db::audit_log::Actor,
+) -> Result<CreatedInvitation, ApiError> {
+    if !INVITATION_ROLES.contains(&role) {
+        return Err(ApiError::BadRequest(
+            "an invitation grants integrator, moderator, member or guest".into(),
+        ));
+    }
+    let note = note.map(str::trim).filter(|n| !n.is_empty());
+    if note.is_some_and(|n| n.chars().count() > MAX_NOTE_LENGTH || n.chars().any(char::is_control))
+    {
+        return Err(ApiError::BadRequest(format!(
+            "a note has up to {MAX_NOTE_LENGTH} characters and no control characters"
+        )));
+    }
+    let bytes: [u8; 32] = rand::rng().random();
+    let token = format!("{INVITATION_PREFIX}{}", hex::encode(bytes));
+    let invitation = db::invitations::create(
+        pool,
+        db::invitations::NewInvitation {
+            id: burst_core::id::new_id(),
+            token_hash: &token_hash(&token),
+            role,
+            note,
+            created_by: actor.user_id,
+            expires_at: jiff::Timestamp::now() + INVITATION_TTL,
+        },
+    )
+    .await?;
+    db::audit_log::insert(
+        pool,
+        burst_core::id::new_id(),
+        actor,
+        "invitation.created",
+        "invitation",
+        invitation.id,
+        Some(serde_json::json!({ "role": role })),
+    )
+    .await?;
+    Ok(CreatedInvitation { invitation, token })
+}
+
+/// Revokes an invitation that can still be used.
+pub async fn revoke_invitation(
+    pool: &PgPool,
+    id: Uuid,
+    actor: db::audit_log::Actor,
+) -> Result<(), ApiError> {
+    if !db::invitations::revoke(pool, id).await? {
+        return Err(ApiError::NotFound("Invitation".into()));
+    }
+    db::audit_log::insert(
+        pool,
+        burst_core::id::new_id(),
+        actor,
+        "invitation.revoked",
+        "invitation",
+        id,
+        None,
+    )
+    .await?;
+    Ok(())
+}
+
+/// The invitation a token names, while it can be used.
+pub async fn find_invitation(
+    pool: &PgPool,
+    token: &str,
+) -> Result<db::invitations::InvitationRow, ApiError> {
+    db::invitations::find_valid(pool, &token_hash(token))
+        .await?
+        .ok_or(ApiError::InvalidInvitation)
+}
+
+/// Creates an account: with the role an invitation grants, which it uses
+/// up, or as a member while `open_registration` holds.
+pub async fn register(
+    pool: &PgPool,
+    account: NewAccount,
+    invitation: Option<&str>,
+    open_registration: bool,
+) -> Result<db::users::UserRow, ApiError> {
+    let Some(token) = invitation else {
+        if !open_registration {
+            return Err(ApiError::Forbidden);
+        }
+        ensure_available(pool, &account).await?;
+        let row = account.into_row("member").await?;
+        let user = db::users::create(pool, &row).await?;
+        record(pool, &user, Origin::Registration).await;
+        return Ok(user);
+    };
+    find_invitation(pool, token).await?;
+    ensure_available(pool, &account).await?;
+    let password_hash = hash(account.password.clone()).await?;
+    let mut tx = pool.begin().await?;
+    let invitation = db::invitations::find_valid_for_update(&mut tx, &token_hash(token))
+        .await?
+        .ok_or(ApiError::InvalidInvitation)?;
+    let user = db::users::insert(&mut *tx, &account.row(password_hash, &invitation.role)).await?;
+    db::invitations::mark_accepted(&mut tx, invitation.id, user.id).await?;
+    tx.commit().await?;
+    record(pool, &user, Origin::Invitation).await;
     Ok(user)
 }
 

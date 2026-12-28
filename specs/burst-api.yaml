@@ -945,6 +945,156 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /api/auth/invitation:
+    post:
+      operationId: lookUpInvitation
+      summary: What an invitation grants
+      description: >-
+        Returns the role an invitation grants and when it expires, while it
+        can still be used, for the page that creates its account. The token
+        travels in the body, never in a URL. Each client address may call this
+        30 times a minute.
+      tags:
+        - Auth
+      security:
+        - {}
+      x-barbacane-dispatch:
+        name: http-upstream
+        config:
+          url: "env://BURST_UPSTREAM_URL"
+      x-barbacane-middlewares:
+        - name: oidc-auth
+          enabled: false
+        - name: rate-limit
+          config:
+            quota: 30
+            window: 60
+            policy_name: invitation
+            partition_key: client_ip
+      requestBody:
+        required: true
+        description: The invitation's token.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/InvitationLookupRequest"
+      responses:
+        "200":
+          description: The invitation can be used
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvitationSummary"
+              example:
+                role: member
+                expiresAt: "2026-12-29T15:00:00Z"
+        "400":
+          $ref: "#/components/responses/MalformedRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/auth/register:
+    post:
+      operationId: register
+      summary: Create an account
+      description: >-
+        Creates a Burst account and signs it in: with the role an invitation
+        grants, which it uses up, or as a member without one while the
+        instance's registration is open. Each client address may call this 10
+        times a minute.
+      tags:
+        - Auth
+      security:
+        - {}
+      x-barbacane-dispatch:
+        name: http-upstream
+        config:
+          url: "env://BURST_UPSTREAM_URL"
+      x-barbacane-middlewares:
+        - name: oidc-auth
+          enabled: false
+        - name: rate-limit
+          config:
+            quota: 10
+            window: 60
+            policy_name: register
+            partition_key: client_ip
+      requestBody:
+        required: true
+        description: The new account, and the invitation it comes with.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: The account is created and signed in
+          headers:
+            Cache-Control:
+              $ref: "#/components/headers/Cache-Control-No-Store"
+            Set-Cookie:
+              $ref: "#/components/headers/Set-Cookie-Refresh"
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthTokens"
+              example:
+                accessToken: "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ1c3JfIn0.c2lnbmF0dXJl"
+                tokenType: Bearer
+                expiresIn: 900
+                refreshToken: "burst_rt_0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
+                refreshTokenExpiresIn: 604800
+        "400":
+          $ref: "#/components/responses/MalformedRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: The username or email address is taken
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /.well-known/openid-configuration:
     get:
       operationId: getIssuerDiscovery
@@ -3010,6 +3160,167 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetails"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/admin/invitations:
+    get:
+      operationId: listInvitations
+      summary: List invitations (admin)
+      description: >-
+        The invitations that can still be used, newest first: neither used,
+        revoked nor expired. Their tokens are not shown.
+      tags:
+        - Admin
+      security:
+        - BearerAuth: []
+      x-barbacane-dispatch:
+        name: http-upstream
+        config:
+          url: "env://BURST_UPSTREAM_URL"
+      x-barbacane-middlewares:
+        - name: acl
+          config:
+            allow:
+              - admin
+      responses:
+        "200":
+          description: The invitations still usable
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InvitationList"
+              example:
+                items:
+                  - id: "inv_0193a5e0-7c1a-7000-8000-000000000050"
+                    role: member
+                    note: "for Dana"
+                    createdBy: "usr_0193a5e0-7c1a-7000-8000-000000000001"
+                    createdAt: "2026-12-28T15:00:00Z"
+                    expiresAt: "2026-12-29T15:00:00Z"
+        "400":
+          $ref: "#/components/responses/MalformedRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      operationId: createInvitation
+      summary: Invite someone (admin)
+      description: >-
+        Creates an invitation to make an account with a role, any but admin,
+        usable once within 24 hours. The response carries its token, shown
+        only here; the link to send is `/invite#<token>`. Audit-logged.
+      tags:
+        - Admin
+      security:
+        - BearerAuth: []
+      x-barbacane-dispatch:
+        name: http-upstream
+        config:
+          url: "env://BURST_UPSTREAM_URL"
+      x-barbacane-middlewares:
+        - name: acl
+          config:
+            allow:
+              - admin
+      requestBody:
+        required: true
+        description: The role the account gets, and whom the invitation is for.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateInvitationRequest"
+      responses:
+        "201":
+          description: The invitation, with its token
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedInvitation"
+              example:
+                id: "inv_0193a5e0-7c1a-7000-8000-000000000050"
+                role: member
+                note: "for Dana"
+                createdBy: "usr_0193a5e0-7c1a-7000-8000-000000000001"
+                createdAt: "2026-12-28T15:00:00Z"
+                expiresAt: "2026-12-29T15:00:00Z"
+                token: "burst_inv_0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
+        "400":
+          $ref: "#/components/responses/MalformedRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/admin/invitations/{invitationId}:
+    delete:
+      operationId: revokeInvitation
+      summary: Revoke an invitation (admin)
+      description: >-
+        Revokes an invitation that can still be used, so its link stops
+        working. Audit-logged.
+      tags:
+        - Admin
+      security:
+        - BearerAuth: []
+      x-barbacane-dispatch:
+        name: http-upstream
+        config:
+          url: "env://BURST_UPSTREAM_URL"
+      x-barbacane-middlewares:
+        - name: acl
+          config:
+            allow:
+              - admin
+      parameters:
+        - $ref: "#/components/parameters/InvitationId"
+      responses:
+        "204":
+          description: Revoked
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+        "400":
+          $ref: "#/components/responses/MalformedRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "429":
           $ref: "#/components/responses/RateLimited"
         "500":
@@ -5663,6 +5974,16 @@ components:
         maxLength: 73
         pattern: "^burst_rt_[0-9a-f]{64}$"
         example: "burst_rt_0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
+    InvitationId:
+      name: invitationId
+      in: path
+      required: true
+      description: Invitation ID, prefixed with inv_.
+      schema:
+        type: string
+        pattern: "^inv_[0-9a-f-]{36}$"
+        maxLength: 40
+        example: "inv_0193a5e0-7c1a-7000-8000-000000000050"
     UserId:
       name: userId
       in: path
@@ -7117,6 +7438,193 @@ components:
             Hands the refresh token out as the `burst_refresh` cookie, which
             scripts cannot read, instead of in the response body. For browsers.
           example: true
+
+    InvitationLookupRequest:
+      type: object
+      description: An invitation's token.
+      additionalProperties: false
+      required:
+        - token
+      properties:
+        token:
+          type: string
+          minLength: 74
+          maxLength: 74
+          pattern: "^burst_inv_[0-9a-f]{64}$"
+          description: The token the invitation's link carries after `#`.
+          example: "burst_inv_0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
+
+    InvitationSummary:
+      type: object
+      description: What an invitation still usable grants.
+      required:
+        - role
+        - expiresAt
+      properties:
+        role:
+          description: The role of the account it creates.
+          type: string
+          enum: [integrator, moderator, member, guest]
+          example: member
+        expiresAt:
+          type: string
+          format: date-time
+          maxLength: 40
+          description: When the invitation stops working.
+          example: "2026-12-29T15:00:00Z"
+
+    RegisterRequest:
+      type: object
+      description: A new account, with the invitation it comes with.
+      additionalProperties: false
+      required:
+        - username
+        - password
+      properties:
+        invitationToken:
+          type: string
+          minLength: 74
+          maxLength: 74
+          pattern: "^burst_inv_[0-9a-f]{64}$"
+          description: >-
+            The invitation's token. Without it, the instance's registration
+            must be open, and the account is a member.
+          example: "burst_inv_0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
+        username:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: "^[a-z0-9_-]+$"
+          description: The new account's username, in lowercase letters, digits, underscores and hyphens.
+          example: "dana"
+        password:
+          type: string
+          format: password
+          minLength: 12
+          maxLength: 256
+          pattern: "^[\\s\\S]+$"
+          description: The new account's password, at least 12 characters.
+          example: "correct horse battery"
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: "^[^\\x00-\\x1f]+$"
+          description: The name others see; the username when absent.
+          example: "Dana Scully"
+        email:
+          type: string
+          format: email
+          maxLength: 320
+          description: The new account's email address, which also signs it in.
+          example: "dana@example.org"
+        refreshTokenCookie:
+          type: boolean
+          default: false
+          description: >-
+            Like a browser's sign-in, puts the new session's refresh token in
+            the `burst_refresh` cookie rather than the body.
+          example: true
+
+    CreateInvitationRequest:
+      type: object
+      description: The role an invitation grants, and whom it is for.
+      additionalProperties: false
+      required:
+        - role
+      properties:
+        role:
+          description: The role of the account it creates; any but admin.
+          type: string
+          enum: [integrator, moderator, member, guest]
+          example: member
+        note:
+          type: string
+          maxLength: 200
+          pattern: "^[^\\x00-\\x1f]*$"
+          description: Whom the invitation is for, for the admins.
+          example: "for Dana"
+
+    Invitation:
+      type: object
+      description: An invitation to create an account, as the admins see it.
+      required:
+        - id
+        - role
+        - createdAt
+        - expiresAt
+      properties:
+        id:
+          type: string
+          pattern: "^inv_[0-9a-f-]{36}$"
+          maxLength: 40
+          description: The invitation's ID.
+          example: "inv_0193a5e0-7c1a-7000-8000-000000000050"
+        role:
+          description: The role the invitation grants.
+          type: string
+          enum: [integrator, moderator, member, guest]
+          example: member
+        note:
+          type: string
+          maxLength: 200
+          pattern: "^[^\\x00-\\x1f]*$"
+          description: Whom the invitation is for.
+          example: "for Dana"
+        createdBy:
+          type: string
+          pattern: "^usr_[0-9a-f-]{36}$"
+          maxLength: 40
+          description: The admin who created it; absent once that account is deleted.
+          example: "usr_0193a5e0-7c1a-7000-8000-000000000001"
+        createdAt:
+          type: string
+          format: date-time
+          maxLength: 40
+          description: When the invitation was created.
+          example: "2026-12-28T15:00:00Z"
+        expiresAt:
+          type: string
+          format: date-time
+          maxLength: 40
+          description: When the invitation stops working, 24 hours after its creation.
+          example: "2026-12-29T15:00:00Z"
+
+    CreatedInvitation:
+      description: A new invitation, with its token, shown only here.
+      allOf:
+        - $ref: "#/components/schemas/Invitation"
+        - type: object
+          required:
+            - token
+          properties:
+            token:
+              type: string
+              minLength: 74
+              maxLength: 74
+              pattern: "^burst_inv_[0-9a-f]{64}$"
+              description: The token the link `/invite#<token>` carries.
+              example: "burst_inv_0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
+
+    InvitationList:
+      type: object
+      description: The invitations that can still be used.
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          maxItems: 1000
+          description: The invitations, newest first.
+          items:
+            $ref: "#/components/schemas/Invitation"
+          example:
+            - id: "inv_0193a5e0-7c1a-7000-8000-000000000050"
+              role: member
+              note: "for Dana"
+              createdBy: "usr_0193a5e0-7c1a-7000-8000-000000000001"
+              createdAt: "2026-12-28T15:00:00Z"
+              expiresAt: "2026-12-29T15:00:00Z"
 
     PasswordResetRequest:
       type: object

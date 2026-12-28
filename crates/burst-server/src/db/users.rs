@@ -127,7 +127,8 @@ pub async fn create(pool: &PgPool, user: &CreateUser) -> Result<UserRow, sqlx::E
     insert(pool, user).await
 }
 
-async fn insert(
+/// Inserts a user with `executor`, inside a caller's transaction or not.
+pub async fn insert(
     executor: impl sqlx::PgExecutor<'_>,
     user: &CreateUser,
 ) -> Result<UserRow, sqlx::Error> {

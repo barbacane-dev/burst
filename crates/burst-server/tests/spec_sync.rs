@@ -32,31 +32,44 @@ fn load_spec_schemas() -> HashMap<String, SpecSchema> {
         .expect("no components/schemas in spec");
 
     schemas
-        .iter()
-        .map(|(name, schema)| {
-            let properties = schema["properties"]
-                .as_object()
-                .map(|p| p.keys().cloned().collect())
-                .unwrap_or_default();
-
-            let required = schema["required"]
-                .as_array()
-                .map(|arr| {
-                    arr.iter()
-                        .filter_map(|v| v.as_str().map(String::from))
-                        .collect()
-                })
-                .unwrap_or_default();
-
-            (
-                name.clone(),
-                SpecSchema {
-                    properties,
-                    required,
-                },
-            )
-        })
+        .keys()
+        .map(|name| (name.clone(), resolve_schema(schemas, &schemas[name])))
         .collect()
+}
+
+/// A schema's properties and required fields, with those of its `allOf`
+/// members, each a `$ref` to another schema or written in place.
+fn resolve_schema(schemas: &serde_json::Map<String, Value>, schema: &Value) -> SpecSchema {
+    let mut properties: BTreeSet<String> = schema["properties"]
+        .as_object()
+        .map(|p| p.keys().cloned().collect())
+        .unwrap_or_default();
+    let mut required: BTreeSet<String> = schema["required"]
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str().map(String::from))
+                .collect()
+        })
+        .unwrap_or_default();
+    for member in schema["allOf"].as_array().into_iter().flatten() {
+        let member = match member["$ref"].as_str() {
+            Some(reference) => {
+                let name = reference
+                    .strip_prefix("#/components/schemas/")
+                    .unwrap_or_else(|| panic!("unsupported $ref {reference}"));
+                &schemas[name]
+            }
+            None => member,
+        };
+        let resolved = resolve_schema(schemas, member);
+        properties.extend(resolved.properties);
+        required.extend(resolved.required);
+    }
+    SpecSchema {
+        properties,
+        required,
+    }
 }
 
 /// Compare JSON field names from a serialized Rust struct against the spec schema.
@@ -199,6 +212,40 @@ fn auth_tokens_match_spec() {
         refresh_token_expires_in: 604_800,
     };
     assert_fields_match("Tokens", "AuthTokens", &example);
+}
+
+fn example_invitation() -> burst_server::api::admin::InvitationResponse {
+    burst_server::api::admin::InvitationResponse {
+        id: "inv_00000000-0000-0000-0000-000000000050".into(),
+        role: "member".into(),
+        note: Some("for Dana".into()),
+        created_by: Some("usr_00000000-0000-0000-0000-000000000001".into()),
+        created_at: "2026-12-28T15:00:00Z".into(),
+        expires_at: "2026-12-29T15:00:00Z".into(),
+    }
+}
+
+#[test]
+fn invitation_matches_spec() {
+    assert_fields_match("InvitationResponse", "Invitation", &example_invitation());
+}
+
+#[test]
+fn created_invitation_matches_spec() {
+    let example = burst_server::api::admin::CreatedInvitationResponse {
+        invitation: example_invitation(),
+        token: "burst_inv_".into(),
+    };
+    assert_fields_match("CreatedInvitationResponse", "CreatedInvitation", &example);
+}
+
+#[test]
+fn invitation_summary_matches_spec() {
+    let example = burst_server::api::auth::InvitationSummary {
+        role: "member".into(),
+        expires_at: "2026-12-29T15:00:00Z".into(),
+    };
+    assert_fields_match("InvitationSummary", "InvitationSummary", &example);
 }
 
 #[test]

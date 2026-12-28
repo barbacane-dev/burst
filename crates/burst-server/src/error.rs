@@ -12,6 +12,10 @@ impl IntoResponse for ApiError {
                 detail: Some("Invalid setup token".into()),
                 ..ProblemDetails::invalid_credentials()
             },
+            ApiError::InvalidInvitation => ProblemDetails {
+                detail: Some("Invalid, used or expired invitation".into()),
+                ..ProblemDetails::invalid_credentials()
+            },
             ApiError::TooManyRequests { detail, .. } => {
                 ProblemDetails::too_many_requests(detail.as_str())
             }
@@ -59,6 +63,9 @@ pub enum ApiError {
     /// A first-run bootstrap with a wrong setup token.
     #[error("invalid setup token")]
     InvalidSetupToken,
+    /// An invitation token that names no invitation still usable.
+    #[error("invalid invitation")]
+    InvalidInvitation,
     #[error("too many requests: {detail}")]
     TooManyRequests {
         detail: String,
