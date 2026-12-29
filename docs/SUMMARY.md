@@ -16,14 +16,15 @@
 
 # Deployment
 
-- [Quick Start](guide/deployment.md)
-- [Configuration Reference](reference/configuration.md)
-- [Docker Compose](guide/docker.md)
+- [Quick Start](guide/quick-start.md)
 - [Backup, Restore and Upgrades](guide/backup.md)
-- [Kubernetes](guide/kubernetes.md)
-- [Barbacane Gateway](guide/barbacane.md)
 - [S3 Storage](guide/s3-storage.md)
-- [Multi-Node](guide/multi-node.md)
+- [Barbacane Gateway](guide/barbacane.md)
+- [Configuration Reference](reference/configuration.md)
+- [Installs for Several Nodes](guide/multi-node.md)
+  - [Kubernetes](guide/kubernetes.md)
+  - [Docker Compose, One Container per Service](guide/docker.md)
+- [Burst Without the Gateway](guide/without-gateway.md)
 
 # Administration
 

@@ -1,7 +1,10 @@
-## Multi-Node Deployment
+## Installs for Several Nodes
 
-You can run multiple Burst instances behind a load balancer for high availability
-and horizontal scaling. This guide covers the requirements and configuration.
+The [all-in-one install](quick-start.md) runs on one host. For high availability or
+more load, Burst runs as several instances behind a load balancer, with the gateway
+in front of them: the [Helm chart](kubernetes.md) on Kubernetes, or the
+[compose file with one container per service](docker.md) as a starting point. This
+page covers what every such install needs.
 
 ## Prerequisites
 

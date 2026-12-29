@@ -9,7 +9,9 @@ Open-source team messaging built on [Barbacane](https://github.com/barbacane-dev
 - Docker
 - [k6](https://grafana.com/docs/k6/) (for smoke tests)
 
-## Quick start
+## Development setup
+
+To run Burst rather than work on it, follow the [Quick Start](docs/guide/quick-start.md): the all-in-one image and PostgreSQL.
 
 ```bash
 # 1. Start PostgreSQL + mock OIDC server
