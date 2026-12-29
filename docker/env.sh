@@ -6,7 +6,8 @@
 #
 # LOCAL_ACCOUNTS=true shows the sign-in form for Burst accounts (ADR-015); off
 # by default, since behind a gateway they sign in only with Burst as the
-# gateway's issuer.
+# gateway's issuer. OPEN_REGISTRATION=true offers to create an account, for an
+# instance whose registration is open.
 set -eu
 
 target="${BURST_ENV_JS:-/usr/share/burst/html/env.js}"
@@ -18,5 +19,6 @@ window.__BURST_ENV__ = {
   OIDC_REDIRECT_URI: "${OIDC_REDIRECT_URI:-}",
   OIDC_SCOPE: "${OIDC_SCOPE:-}",
   LOCAL_ACCOUNTS: "${LOCAL_ACCOUNTS:-false}",
+  OPEN_REGISTRATION: "${OPEN_REGISTRATION:-false}",
 };
 JS

@@ -11,6 +11,7 @@ import { SettingsPage } from "./pages/settings";
 import { AdminPage } from "./pages/admin";
 import { CallbackPage } from "./pages/callback";
 import { SetupPage } from "./pages/setup";
+import { JoinPage } from "./pages/join";
 import { ErrorBoundary } from "./components/error-boundary";
 import { Spinner } from "./components/ui/spinner";
 import { queryClient } from "./lib/query-client";
@@ -55,6 +56,14 @@ function AppRoutes() {
       <Route
         path="/setup"
         element={user ? <Navigate to="/" replace /> : <SetupPage />}
+      />
+      <Route
+        path="/invite"
+        element={user ? <Navigate to="/" replace /> : <JoinPage mode="invite" />}
+      />
+      <Route
+        path="/register"
+        element={user ? <Navigate to="/" replace /> : <JoinPage mode="register" />}
       />
       <Route path="/index.html" element={<Navigate to="/" replace />} />
       <Route

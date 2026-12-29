@@ -29,6 +29,7 @@ describe("docker/env.sh", () => {
       OIDC_REDIRECT_URI: "",
       OIDC_SCOPE: "",
       LOCAL_ACCOUNTS: "true",
+      OPEN_REGISTRATION: "false",
     });
   });
 

@@ -47,7 +47,7 @@ async fn the_web_client_answers_beside_the_api() {
             oidc_client_id: Some("burst-web".into()),
             ..WebConfig::default()
         },
-        true,
+        &burst_server::config::LocalAccountsConfig::default(),
     )
     .expect("web");
     let served = app.router.clone().merge(router(web));

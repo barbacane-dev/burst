@@ -12,7 +12,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use rust_embed::RustEmbed;
 
-use crate::config::WebConfig;
+use crate::config::{LocalAccountsConfig, WebConfig};
 use crate::error::ApiError;
 
 /// `ui/dist`: compiled in by release builds, read from disk by debug builds.
@@ -65,9 +65,9 @@ pub struct Web {
 
 impl Web {
     /// The client named by `config`: the files in `root` when it is set, else
-    /// the one compiled into the binary. `local_accounts` tells the client to
-    /// offer sign-in with a Burst account.
-    pub fn from_config(config: &WebConfig, local_accounts: bool) -> Result<Self, String> {
+    /// the one compiled into the binary. `accounts` tells the client whether
+    /// to offer sign-in with a Burst account, and registration.
+    pub fn from_config(config: &WebConfig, accounts: &LocalAccountsConfig) -> Result<Self, String> {
         let assets = match &config.root {
             Some(root) => {
                 let dir =
@@ -81,7 +81,7 @@ impl Web {
         };
         Ok(Self {
             assets: Arc::new(assets),
-            env_js: render_env_js(config, local_accounts).into(),
+            env_js: render_env_js(config, accounts).into(),
         })
     }
 
@@ -103,14 +103,16 @@ pub fn router(web: Web) -> Router {
 
 /// The settings `ui/src/lib/env.ts` reads from `window.__BURST_ENV__`.
 /// The values are JSON-encoded, so no setting can end the script early.
-fn render_env_js(config: &WebConfig, local_accounts: bool) -> String {
+fn render_env_js(config: &WebConfig, accounts: &LocalAccountsConfig) -> String {
+    let flag = |on: bool| if on { "true" } else { "false" };
     let text = |v: &Option<String>| v.clone().unwrap_or_default();
     let settings = serde_json::json!({
         "OIDC_AUTHORITY": text(&config.oidc_authority),
         "OIDC_CLIENT_ID": text(&config.oidc_client_id),
         "OIDC_REDIRECT_URI": text(&config.oidc_redirect_uri),
         "OIDC_SCOPE": text(&config.oidc_scope),
-        "LOCAL_ACCOUNTS": if local_accounts { "true" } else { "false" },
+        "LOCAL_ACCOUNTS": flag(accounts.enabled),
+        "OPEN_REGISTRATION": flag(accounts.enabled && accounts.open_registration),
     });
     format!("window.__BURST_ENV__ = {settings};\n")
 }
@@ -199,7 +201,9 @@ mod tests {
             ..config
         };
         Client {
-            router: router(Web::from_config(&config, true).expect("web")),
+            router: router(
+                Web::from_config(&config, &LocalAccountsConfig::default()).expect("web"),
+            ),
             _dir: dir,
         }
     }
@@ -371,8 +375,13 @@ mod tests {
 
     #[test]
     fn env_js_tells_the_client_whether_burst_accounts_sign_in() {
-        let settings = |local| {
-            let js = render_env_js(&WebConfig::default(), local);
+        let settings = |enabled, open_registration| {
+            let accounts = LocalAccountsConfig {
+                enabled,
+                open_registration,
+                ..LocalAccountsConfig::default()
+            };
+            let js = render_env_js(&WebConfig::default(), &accounts);
             let json = js
                 .strip_prefix("window.__BURST_ENV__ = ")
                 .and_then(|b| b.strip_suffix(";\n"))
@@ -380,9 +389,16 @@ mod tests {
                 .to_string();
             serde_json::from_str::<serde_json::Value>(&json).expect("valid JSON")
         };
-        assert_eq!(settings(true)["LOCAL_ACCOUNTS"], "true");
-        assert_eq!(settings(false)["LOCAL_ACCOUNTS"], "false");
-        assert!(settings(true).get("LOGIN_LOCAL").is_none());
+        assert_eq!(settings(true, false)["LOCAL_ACCOUNTS"], "true");
+        assert_eq!(settings(true, false)["OPEN_REGISTRATION"], "false");
+        assert_eq!(settings(true, true)["OPEN_REGISTRATION"], "true");
+        assert_eq!(settings(false, true)["LOCAL_ACCOUNTS"], "false");
+        assert_eq!(
+            settings(false, true)["OPEN_REGISTRATION"],
+            "false",
+            "no registration without Burst accounts"
+        );
+        assert!(settings(true, false).get("LOGIN_LOCAL").is_none());
     }
 
     /// The only guard for the compiled-in client, and the first for a directory.
@@ -405,7 +421,7 @@ mod tests {
             root: Some(dir.path().to_string_lossy().into_owned()),
             ..WebConfig::default()
         };
-        let err = Web::from_config(&config, true)
+        let err = Web::from_config(&config, &LocalAccountsConfig::default())
             .err()
             .expect("no index.html");
         assert!(err.contains("index.html"), "{err}");
@@ -415,7 +431,7 @@ mod tests {
                     root: Some("/nonexistent/burst/web".into()),
                     ..WebConfig::default()
                 },
-                true
+                &LocalAccountsConfig::default()
             )
             .is_err()
         );

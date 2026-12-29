@@ -71,7 +71,11 @@ Both record a `user.created` entry in the [audit log](audit-log.md).
 
 ## Invitations
 
-An admin invites someone to create an account, with any role but admin:
+An admin invites someone to create an account, with any role but admin, from
+the Invitations tab of the admin panel: it shows the link to send, once, with
+a button to copy it, and the invitations still usable, each with a button to
+revoke it. The person who opens the link sees the role it grants, chooses a
+username and a password, and is signed in. From the API:
 
 ```bash
 curl -X POST https://chat.example.com/api/admin/invitations \
@@ -93,8 +97,8 @@ the invitation and its use are recorded in the [audit log](audit-log.md).
 
 With `auth.local.open_registration` (or `BURST_AUTH_LOCAL_OPEN_REGISTRATION`)
 set to `true`, anyone who reaches the instance creates a member account
-without an invitation. It is off by default. Behind Barbacane, each client
-address may register 10 times a minute.
+without an invitation, from the sign-up link on the login page. It is off by
+default. Behind Barbacane, each client address may register 10 times a minute.
 
 ## Passwords
 
@@ -136,8 +140,8 @@ ends all their sessions; reactivating the account does not bring them back.
 
 ## Resetting a Password
 
-An admin gives a Burst account a new password with
-`PUT /api/admin/users/{userId}/password`:
+An admin gives a Burst account a new password from the Users tab of the admin
+panel, or with `PUT /api/admin/users/{userId}/password`:
 
 ```bash
 curl -X PUT https://chat.example.com/api/admin/users/usr_…/password \
