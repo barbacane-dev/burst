@@ -114,7 +114,9 @@ jobs:
 
   build-macos:
     needs: build-ui
-    runs-on: macos-latest
+    # GitHub's hosted Mac, or the runner label the MACOS_RUNNER repository
+    # variable names: a self-hosted Mac, for when hosted ones are unavailable.
+    runs-on: ${{ vars.MACOS_RUNNER || 'macos-latest' }}
 
     steps:
       - uses: actions/checkout@v7
@@ -127,8 +129,10 @@ jobs:
           name: web-client
           path: ui/dist
 
-      - name: Install Rust toolchain
-        run: rustup target add aarch64-apple-darwin
+      # Installs rustup too, which a self-hosted Mac may not have.
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -332,6 +336,9 @@ jobs:
   release:
     runs-on: ubuntu-latest
     needs: [build-linux, build-macos]
+    # Runs once the Linux binaries are built, whatever the macOS build did. A
+    # rerun of a failed build-macos runs this job again, which adds its binary.
+    if: ${{ !cancelled() && needs.build-linux.result == 'success' }}
 
     steps:
       - uses: actions/checkout@v7
