@@ -76,6 +76,15 @@ Used by the public Barbacane gateway (port 8080).
 | `BURST_OIDC_ISSUER_OVERRIDE` | Optional internal OIDC issuer URL when the gateway reaches the IdP via a different address |
 | `BURST_OIDC_GROUPS_CLAIM` | JWT claim containing user groups/roles. Defaults to `roles`. Set to `groups` for Authelia, or whatever claim your IdP uses |
 
+### All-in-One Image Variables
+
+Read by the all-in-one image's entrypoint.
+
+| Variable | Description |
+|----------|-------------|
+| `BURST_TLS_CERT` | Certificate chain, PEM, the public gateway serves HTTPS with. Defaults to `/etc/burst/tls/tls.crt`. When this variable or `BURST_TLS_KEY` is set, or either default file exists, port 8080 serves HTTPS and both files must be readable ([HTTPS](../guide/https.md)) |
+| `BURST_TLS_KEY` | The certificate's private key, PEM. Defaults to `/etc/burst/tls/tls.key` |
+
 ### S3 Sidecar Variables
 
 Used by the S3 Barbacane sidecar (port 8081).

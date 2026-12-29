@@ -70,6 +70,9 @@ services:
       BURST_STORAGE_MAX_EXPORT_SIZE: ${BURST_STORAGE_MAX_EXPORT_SIZE:-104857600}
     volumes:
       - burstdata:/var/lib/burst
+      # HTTPS: a directory holding tls.crt and tls.key, then publish port 443
+      # instead of 8080 ("443:8080").
+      # - ./tls:/etc/burst/tls:ro
     depends_on:
       postgres:
         condition: service_healthy
