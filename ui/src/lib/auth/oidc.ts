@@ -1,19 +1,8 @@
 /**
- * OIDC configuration. At runtime, values come from /env.js (injected by the
- * Docker entrypoint). In dev mode, falls back to Vite's VITE_OIDC_* env vars.
- * When not configured, the login page shows the local credential form.
+ * OIDC configuration, from the runtime settings (`OIDC_*`).
  */
 
-declare global {
-  interface Window {
-    __BURST_ENV__?: Record<string, string>;
-  }
-}
-
-function env(key: string): string | undefined {
-  const val = window.__BURST_ENV__?.[key] ?? import.meta.env[`VITE_${key}`];
-  return val || undefined;
-}
+import { runtimeEnv as env } from "../env";
 
 export interface OidcConfig {
   authority: string; // OIDC issuer URL (e.g. https://accounts.google.com)
@@ -62,11 +51,6 @@ export function getOidcConfig(): OidcConfig | null {
       env("OIDC_REDIRECT_URI") ?? `${window.location.origin}/callback`,
     scope: env("OIDC_SCOPE") ?? "openid email profile groups",
   };
-}
-
-/** Whether the local username/password login form should be shown. */
-export function isLocalLoginEnabled(): boolean {
-  return env("LOGIN_LOCAL") !== "false";
 }
 
 /**

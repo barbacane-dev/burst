@@ -10,6 +10,7 @@ import { ChannelPage } from "./pages/channel";
 import { SettingsPage } from "./pages/settings";
 import { AdminPage } from "./pages/admin";
 import { CallbackPage } from "./pages/callback";
+import { SetupPage } from "./pages/setup";
 import { ErrorBoundary } from "./components/error-boundary";
 import { Spinner } from "./components/ui/spinner";
 import { queryClient } from "./lib/query-client";
@@ -51,6 +52,10 @@ function AppRoutes() {
         element={user ? <Navigate to="/" replace /> : <LoginPage />}
       />
       <Route path="/callback" element={<CallbackPage />} />
+      <Route
+        path="/setup"
+        element={user ? <Navigate to="/" replace /> : <SetupPage />}
+      />
       <Route path="/index.html" element={<Navigate to="/" replace />} />
       <Route
         path="/"

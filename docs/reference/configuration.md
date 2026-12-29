@@ -263,7 +263,9 @@ serves the API alone and logs so at startup.
 | `oidc_client_id` | string | *none* | The client's ID at the identity provider |
 | `oidc_redirect_uri` | string | *none* | Where the identity provider sends the user back |
 | `oidc_scope` | string | *none* | Scopes the client requests |
-| `login_local` | boolean | `false` | Shows the username and password form |
+
+`/env.js` also tells the client whether to offer sign-in with a Burst
+account, from [`auth.local.enabled`](#authlocal).
 
 Every path outside `/api`, `/ws` and `/env.js` is the client: a file it
 contains, or `index.html` for a client-side route such as `/settings`. A

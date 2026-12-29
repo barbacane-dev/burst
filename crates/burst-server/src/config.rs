@@ -36,9 +36,6 @@ pub struct WebConfig {
     pub oidc_redirect_uri: Option<String>,
     #[serde(default)]
     pub oidc_scope: Option<String>,
-    /// Shows the username and password form.
-    #[serde(default)]
-    pub login_local: bool,
 }
 
 /// How Burst establishes the caller's identity (ADR-014).
@@ -794,11 +791,6 @@ fn apply_overrides(
     if let Some(v) = text("BURST_WEB_OIDC_SCOPE") {
         config.web.oidc_scope = v;
     }
-    if let Some(v) = var("BURST_WEB_LOGIN_LOCAL") {
-        config.web.login_local = v.trim().parse().map_err(|_| {
-            ConfigError::Invalid(format!("BURST_WEB_LOGIN_LOCAL '{v}' is not true or false"))
-        })?;
-    }
     if let Some(v) = var("BURST_TELEMETRY_OTLP_ENDPOINT") {
         config.telemetry.otlp_endpoint = Some(v).filter(|e| !e.is_empty());
     }
@@ -909,7 +901,6 @@ mod tests {
                 "https://chat.example/callback",
             ),
             ("BURST_WEB_OIDC_SCOPE", "openid profile email"),
-            ("BURST_WEB_LOGIN_LOCAL", "true"),
         ]);
         assert_eq!(config.web.root.as_deref(), Some("/srv/burst/web"));
         assert_eq!(
@@ -925,8 +916,6 @@ mod tests {
             config.web.oidc_scope.as_deref(),
             Some("openid profile email")
         );
-        assert!(config.web.login_local);
-        assert!(!with(&[("BURST_WEB_LOGIN_LOCAL", "false")]).web.login_local);
     }
 
     #[test]
