@@ -43,7 +43,7 @@ services:
       - rustfsdata:/data
 
   burst:
-    image: ghcr.io/barbacane-dev/burst-aio:0.3.0  # x-release-please-version
+    image: ghcr.io/barbacane-dev/burst-aio:0.3.1  # x-release-please-version
     build:
       context: ..
       dockerfile: docker/Dockerfile.all-in-one
