@@ -69,6 +69,33 @@ printf '%s' "$PASSWORD" | docker compose exec -T burst \
 
 Both record a `user.created` entry in the [audit log](audit-log.md).
 
+## Invitations
+
+An admin invites someone to create an account, with any role but admin:
+
+```bash
+curl -X POST https://chat.example.com/api/admin/invitations \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"role": "member", "note": "for Dana"}'
+```
+
+The response carries the invitation's token, shown only then. Send the link
+`https://chat.example.com/invite#<token>`: the token after `#` never reaches a
+server, so no access log records it. The invitation works once, within 24
+hours. Creating the account with it (`POST /api/auth/register`) gives the
+account the invitation's role and signs it in.
+
+`GET /api/admin/invitations` lists the invitations still usable, without their
+tokens, and `DELETE /api/admin/invitations/{invitationId}` revokes one. Both
+the invitation and its use are recorded in the [audit log](audit-log.md).
+
+## Open Registration
+
+With `auth.local.open_registration` (or `BURST_AUTH_LOCAL_OPEN_REGISTRATION`)
+set to `true`, anyone who reaches the instance creates a member account
+without an invitation. It is off by default. Behind Barbacane, each client
+address may register 10 times a minute.
+
 ## Passwords
 
 A password has at least 12 characters, with no rules on what they are. Burst

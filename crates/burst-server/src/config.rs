@@ -108,6 +108,10 @@ pub struct LocalAccountsConfig {
     /// only. Off for an instance served over plain HTTP.
     #[serde(default = "default_true")]
     pub secure_cookie: bool,
+    /// Lets anyone who reaches the instance create a member account, without
+    /// an invitation.
+    #[serde(default)]
+    pub open_registration: bool,
     /// The token the first-run bootstrap asks for. When absent, Burst
     /// generates one at each start and logs it while the instance has no user.
     #[serde(default)]
@@ -124,6 +128,7 @@ impl Default for LocalAccountsConfig {
             max_failed_logins: default_max_failed_logins(),
             failed_login_window_secs: default_failed_login_window_secs(),
             secure_cookie: true,
+            open_registration: false,
             setup_token: None,
         }
     }
@@ -701,6 +706,13 @@ fn apply_overrides(
     )? {
         config.auth.local.failed_login_window_secs = n;
     }
+    if let Some(v) = var("BURST_AUTH_LOCAL_OPEN_REGISTRATION") {
+        config.auth.local.open_registration = v.trim().parse().map_err(|_| {
+            ConfigError::Invalid(format!(
+                "BURST_AUTH_LOCAL_OPEN_REGISTRATION '{v}' is not true or false"
+            ))
+        })?;
+    }
     if let Some(v) = var("BURST_AUTH_LOCAL_SECURE_COOKIE") {
         config.auth.local.secure_cookie = v.trim().parse().map_err(|_| {
             ConfigError::Invalid(format!(
@@ -952,6 +964,7 @@ mod tests {
             ("BURST_AUTH_LOCAL_FAILED_LOGIN_WINDOW_SECS", "60"),
             ("BURST_AUTH_LOCAL_SETUP_TOKEN", "a-setup-token-of-24-chars"),
             ("BURST_AUTH_LOCAL_SECURE_COOKIE", "false"),
+            ("BURST_AUTH_LOCAL_OPEN_REGISTRATION", "true"),
         ]);
         let local = &config.auth.local;
         assert!(!local.enabled);
@@ -966,6 +979,8 @@ mod tests {
         );
         assert!(!local.secure_cookie);
         assert!(LocalAccountsConfig::default().secure_cookie);
+        assert!(local.open_registration);
+        assert!(!LocalAccountsConfig::default().open_registration);
         let unset = with(&[("BURST_AUTH_LOCAL_SETUP_TOKEN", "")]);
         assert_eq!(unset.auth.local.setup_token, None, "empty is unset");
     }

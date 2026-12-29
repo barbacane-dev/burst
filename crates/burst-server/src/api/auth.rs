@@ -21,6 +21,8 @@ pub fn router() -> Router<AppState> {
         .route("/auth/refresh", post(refresh))
         .route("/auth/logout", post(logout))
         .route("/auth/bootstrap", get(bootstrap_status).post(bootstrap))
+        .route("/auth/invitation", post(invitation))
+        .route("/auth/register", post(register))
 }
 
 /// Served at the root, where discovery looks for them.
@@ -70,6 +72,36 @@ struct RefreshRequest {
 struct BootstrapRequest {
     /// The configured setup token, or the one Burst logged at start.
     setup_token: String,
+    username: String,
+    password: String,
+    #[serde(default)]
+    display_name: Option<String>,
+    #[serde(default)]
+    email: Option<String>,
+    #[serde(default)]
+    refresh_token_cookie: bool,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct InvitationRequest {
+    token: String,
+}
+
+/// What an invitation grants, shown before its account is created.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InvitationSummary {
+    pub role: String,
+    pub expires_at: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RegisterRequest {
+    /// Absent for a registration without one, while registration is open.
+    #[serde(default)]
+    invitation_token: Option<String>,
     username: String,
     password: String,
     #[serde(default)]
@@ -258,6 +290,49 @@ async fn bootstrap(
             ApiError::Conflict("the instance already has users: sign in instead".into())
         })?;
     tracing::info!(user_id = %user.id, username = %user.username, "first admin created");
+    let tokens = local.start_session(&state.db, &user).await?;
+    tokens_response(
+        local,
+        tokens,
+        Delivery::asked(body.refresh_token_cookie),
+        StatusCode::CREATED,
+    )
+}
+
+/// What an invitation grants, while it can be used.
+async fn invitation(
+    State(state): State<AppState>,
+    Json(body): Json<InvitationRequest>,
+) -> Result<Json<InvitationSummary>, ApiError> {
+    local(&state)?;
+    let invitation = local_accounts::find_invitation(&state.db, &body.token).await?;
+    Ok(Json(InvitationSummary {
+        role: invitation.role,
+        expires_at: burst_core::time::rfc3339(invitation.expires_at.to_jiff()),
+    }))
+}
+
+/// Creates an account, with an invitation or while registration is open, and
+/// signs it in.
+async fn register(
+    State(state): State<AppState>,
+    Json(body): Json<RegisterRequest>,
+) -> Result<Response, ApiError> {
+    let local = local(&state)?;
+    let account = NewAccount::new(
+        &body.username,
+        body.display_name.as_deref(),
+        body.email.as_deref(),
+        &body.password,
+    )?;
+    let user = local_accounts::register(
+        &state.db,
+        account,
+        body.invitation_token.as_deref(),
+        local.config().open_registration,
+    )
+    .await?;
+    tracing::info!(user_id = %user.id, username = %user.username, role = %user.role, "account registered");
     let tokens = local.start_session(&state.db, &user).await?;
     tokens_response(
         local,
