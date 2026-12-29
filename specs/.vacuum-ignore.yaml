@@ -26,6 +26,7 @@ owasp-define-error-responses-429:
 
 owasp-rate-limit:
   # No rate-limit middleware on these routes, so no rate-limit headers.
+  - $.paths['/'].get.responses['200']
   - $.paths['/api/{path+}'].get.responses['404']
   - $.paths['/{path+}'].get.responses['200']
   - $.paths['/{path+}'].get.responses['404']

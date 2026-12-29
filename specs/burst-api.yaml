@@ -4968,30 +4968,27 @@ paths:
   /:
     get:
       operationId: spaRoot
-      summary: Redirect root to SPA index
+      summary: Serve the web client's page
+      description: Burst serves the web client compiled into its binary.
       tags:
         - Frontend
       security:
         - {}
       x-barbacane-dispatch:
-        name: mock
+        name: http-upstream
         config:
-          status: 302
-          body: ""
-          headers:
-            Location: /index.html
-          content_type: text/plain
+          url: "env://BURST_UPSTREAM_URL"
       x-barbacane-middlewares:
         - name: oidc-auth
           enabled: false
         - name: rate-limit
           enabled: false
       responses:
-        "302":
-          description: Redirect to SPA
+        "200":
+          description: The web client's index.html
 
   # An /api path no operation above matches is an API error, not a page of the
-  # SPA: without this, the catch-all below would look it up in the SPA bucket.
+  # web client: the gateway answers it here instead of the catch-all below.
   /api/{path+}:
     get:
       operationId: unknownApiPath
@@ -5031,22 +5028,18 @@ paths:
   /{path+}:
     get:
       operationId: serveSpa
-      summary: Serve SPA static files from S3 with index.html fallback
+      summary: Serve the web client's files, and its page for client-side routes
+      description: >-
+        Burst serves the web client compiled into its binary, and `/env.js`
+        rendered from its `[web]` settings.
       tags:
         - Frontend
       security:
         - {}
       x-barbacane-dispatch:
-        name: s3
+        name: http-upstream
         config:
-          region: "env://BURST_S3_REGION"
-          bucket: "env://BURST_SPA_BUCKET"
-          access_key_id: "env://BURST_S3_ACCESS_KEY_ID"
-          secret_access_key: "env://BURST_S3_SECRET_ACCESS_KEY"
-          endpoint: "env://BURST_S3_ENDPOINT"
-          force_path_style: true
-          key_param: path
-          fallback_key: index.html
+          url: "env://BURST_UPSTREAM_URL"
       x-barbacane-middlewares:
         - name: oidc-auth
           enabled: false
@@ -5063,9 +5056,10 @@ paths:
             maxLength: 1024
       responses:
         "200":
-          description: Static file or SPA fallback
+          description: >-
+            The file at this path, or index.html for a path that names no file
         "404":
-          description: File not found (fallback also missing)
+          description: A path naming a file (under /assets/ or with an extension) that does not exist
 
 # ── Components ──
 
