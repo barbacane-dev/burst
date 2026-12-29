@@ -8,17 +8,19 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::AppState;
 use crate::auth::local::{LocalAuth, Tokens};
 use crate::error::ApiError;
+use crate::services::local_accounts::{self, NewAccount};
 
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/auth/login", post(login))
         .route("/auth/refresh", post(refresh))
         .route("/auth/logout", post(logout))
+        .route("/auth/bootstrap", get(bootstrap_status).post(bootstrap))
 }
 
 /// Served at the root, where discovery looks for them.
@@ -52,6 +54,27 @@ struct LoginRequest {
 #[serde(rename_all = "camelCase")]
 struct RefreshRequest {
     refresh_token: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BootstrapRequest {
+    /// The configured setup token, or the one Burst logged at start.
+    setup_token: String,
+    username: String,
+    password: String,
+    #[serde(default)]
+    display_name: Option<String>,
+    #[serde(default)]
+    email: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BootstrapStatus {
+    /// Whether the instance has no user yet, so the bootstrap can create its
+    /// first admin.
+    pub available: bool,
 }
 
 /// Token responses are never stored (RFC 6749 §5.1).
@@ -102,6 +125,41 @@ async fn logout(
         .sign_out(&state.db, &body.refresh_token)
         .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+async fn bootstrap_status(
+    State(state): State<AppState>,
+) -> Result<Json<BootstrapStatus>, ApiError> {
+    local(&state)?;
+    let available = !crate::db::users::any_exist(&state.db).await?;
+    Ok(Json(BootstrapStatus { available }))
+}
+
+/// Creates the instance's first user, an admin, and signs them in. Asks for
+/// the setup token; refused once the instance has a user.
+async fn bootstrap(
+    State(state): State<AppState>,
+    Json(body): Json<BootstrapRequest>,
+) -> Result<Response, ApiError> {
+    let local = local(&state)?;
+    if !local.setup_token().matches(&body.setup_token) {
+        tracing::warn!("first admin refused: the setup token does not match");
+        return Err(ApiError::InvalidSetupToken);
+    }
+    let account = NewAccount::new(
+        &body.username,
+        body.display_name.as_deref(),
+        body.email.as_deref(),
+        &body.password,
+    )?;
+    let user = local_accounts::bootstrap(&state.db, account)
+        .await?
+        .ok_or_else(|| {
+            ApiError::Conflict("the instance already has users: sign in instead".into())
+        })?;
+    tracing::info!(user_id = %user.id, username = %user.username, "first admin created");
+    let tokens = local.start_session(&state.db, &user).await?;
+    Ok((StatusCode::CREATED, no_store(tokens)).into_response())
 }
 
 /// The discovery document of Burst's issuer. `jwks_uri` is built from the

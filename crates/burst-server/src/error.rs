@@ -8,6 +8,10 @@ impl IntoResponse for ApiError {
             ApiError::NotFound(resource) => ProblemDetails::not_found(resource),
             ApiError::Unauthorized => ProblemDetails::unauthorized(),
             ApiError::InvalidCredentials => ProblemDetails::invalid_credentials(),
+            ApiError::InvalidSetupToken => ProblemDetails {
+                detail: Some("Invalid setup token".into()),
+                ..ProblemDetails::invalid_credentials()
+            },
             ApiError::TooManyRequests { detail, .. } => {
                 ProblemDetails::too_many_requests(detail.as_str())
             }
@@ -52,6 +56,9 @@ pub enum ApiError {
     /// cannot sign in with one.
     #[error("invalid credentials")]
     InvalidCredentials,
+    /// A first-run bootstrap with a wrong setup token.
+    #[error("invalid setup token")]
+    InvalidSetupToken,
     #[error("too many requests: {detail}")]
     TooManyRequests {
         detail: String,

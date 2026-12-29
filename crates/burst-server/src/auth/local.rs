@@ -33,11 +33,53 @@ pub const AUDIENCE: &str = "burst";
 /// refresh token sent as a bearer token is looked up as one and refused.
 const REFRESH_PREFIX: &str = "burst_rt_";
 
+/// Every setup token Burst generates starts with this.
+const SETUP_PREFIX: &str = "burst_st_";
+
 pub struct LocalAuth {
     config: LocalAccountsConfig,
     /// Newest first: the first signs, all verify.
     keys: Vec<Key>,
     throttle: LoginThrottle,
+    setup_token: SetupToken,
+}
+
+/// The token the first-run bootstrap asks for: the configured one, or one
+/// generated at start. Each instance generates its own, so instances sharing a
+/// database need a configured one.
+pub struct SetupToken {
+    value: String,
+    generated: bool,
+}
+
+impl SetupToken {
+    pub fn new(configured: Option<&str>) -> Self {
+        match configured {
+            Some(value) => Self {
+                value: value.to_owned(),
+                generated: false,
+            },
+            None => {
+                let bytes: [u8; 16] = rand::rng().random();
+                Self {
+                    value: format!("{SETUP_PREFIX}{}", hex::encode(bytes)),
+                    generated: true,
+                }
+            }
+        }
+    }
+
+    /// The token when Burst generated it, for the operator to read in the logs.
+    pub fn generated(&self) -> Option<&str> {
+        self.generated.then_some(self.value.as_str())
+    }
+
+    /// Whether `presented` is the token. Compares digests in constant time,
+    /// so neither the length nor a matching prefix shows in the timing.
+    pub fn matches(&self, presented: &str) -> bool {
+        aws_lc_rs::constant_time::verify_slices_are_equal(&hash(presented), &hash(&self.value))
+            .is_ok()
+    }
 }
 
 struct Key {
@@ -87,15 +129,21 @@ impl LocalAuth {
             config.max_failed_logins,
             Duration::from_secs(config.failed_login_window_secs),
         );
+        let setup_token = SetupToken::new(config.setup_token.as_deref());
         Ok(Self {
             config,
             keys,
             throttle,
+            setup_token,
         })
     }
 
     pub fn config(&self) -> &LocalAccountsConfig {
         &self.config
+    }
+
+    pub fn setup_token(&self) -> &SetupToken {
+        &self.setup_token
     }
 
     /// The public keys, as the JWK Set served at `/.well-known/jwks.json`.
@@ -183,7 +231,15 @@ impl LocalAuth {
             return Err(ApiError::InvalidCredentials);
         };
         self.throttle.clear(login);
+        self.start_session(pool, &user).await
+    }
 
+    /// Opens a session for `user`, who has just proved who they are.
+    pub async fn start_session(
+        &self,
+        pool: &PgPool,
+        user: &db::users::UserRow,
+    ) -> Result<Tokens, ApiError> {
         let keep = jiff::SignedDuration::from_secs(
             i64::try_from(self.config.refresh_token_ttl_secs).unwrap_or(i64::MAX),
         );
@@ -200,7 +256,7 @@ impl LocalAuth {
             self.refresh_expiry(),
         )
         .await?;
-        self.tokens(&user, session_id, refresh)
+        self.tokens(user, session_id, refresh)
     }
 
     /// Exchanges a refresh token for new tokens, rotating the refresh token.
@@ -354,6 +410,33 @@ mod tests {
         assert_eq!(token.len(), REFRESH_PREFIX.len() + 64);
         assert!(super::super::api_key::looks_like_key(&token));
         assert_ne!(new_refresh_token(), token);
+    }
+
+    #[test]
+    fn a_configured_setup_token_is_used_as_given() {
+        let token = SetupToken::new(Some("configured-setup-token"));
+        assert_eq!(token.generated(), None, "not logged");
+        assert!(token.matches("configured-setup-token"));
+        for wrong in [
+            "",
+            "configured-setup-toke",
+            "configured-setup-tokenx",
+            "Configured-setup-token",
+        ] {
+            assert!(!token.matches(wrong), "{wrong:?}");
+        }
+    }
+
+    #[test]
+    fn a_setup_token_is_generated_when_none_is_configured() {
+        let token = SetupToken::new(None);
+        let value = token.generated().expect("generated").to_owned();
+        assert!(value.starts_with(SETUP_PREFIX));
+        assert_eq!(value.len(), SETUP_PREFIX.len() + 32);
+        assert!(token.matches(&value));
+        assert!(!token.matches(SETUP_PREFIX));
+        let other = SetupToken::new(None);
+        assert!(!other.matches(&value), "each start generates its own");
     }
 
     #[test]

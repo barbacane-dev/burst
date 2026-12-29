@@ -125,6 +125,7 @@ sign in.
 | `refresh_token_ttl_secs` | integer | `604800` | A session ends when its refresh token goes this long unused |
 | `max_failed_logins` | integer | `5` | Failed sign-ins for one username within the window before further attempts for it answer `429` until the window ends |
 | `failed_login_window_secs` | integer | `900` | The window failed sign-ins are counted in |
+| `setup_token` | string | none | The token the first-admin bootstrap asks for, 16 to 256 characters. When absent, Burst generates one at each start and logs it while the instance has no user. Instances sharing a database need it set, since each generates its own |
 
 Passwords are stored as Argon2id hashes and need at least 12 characters. A
 sign-in returns an access token and a refresh token. The access token is an
