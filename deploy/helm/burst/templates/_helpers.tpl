@@ -104,6 +104,9 @@ key: storage-api-key
 {{- fail "storage.s3.existingSecret is required with storage.backend=s3: a Secret holding the bucket's access key" }}
 {{- end }}
 {{- end }}
+{{- if lt (int64 .Values.storage.maxBodySize) (int64 .Values.storage.maxExportSize) }}
+{{- fail "storage.maxBodySize must be at least storage.maxExportSize: export archives are stored through the storage gateway" }}
+{{- end }}
 {{- if and .Values.httpRoute.enabled (not .Values.httpRoute.parentRefs) }}
 {{- fail "httpRoute.parentRefs must name the Gateway the route attaches to, or set httpRoute.enabled=false" }}
 {{- end }}

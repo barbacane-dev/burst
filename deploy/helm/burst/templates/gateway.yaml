@@ -76,6 +76,10 @@ spec:
             # and the upstreams are cluster Services.
             - name: BARBACANE_ALLOW_INTERNAL_EGRESS
               value: "true"
+            # A relayed response is held whole, up to this many bytes: the
+            # largest export must fit.
+            - name: BARBACANE_MAX_UPSTREAM_RESPONSE_BYTES
+              value: {{ int64 .Values.storage.maxExportSize | quote }}
             # The API artifact also carries a route serving the SPA from S3,
             # which this chart does not use: web serves the SPA and the route
             # sends only /api and /ws here. The gateway resolves every

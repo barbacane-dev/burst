@@ -81,6 +81,9 @@ spec:
                   {{- include "burst.storageApiKeyRef" . | nindent 18 }}
             - name: BARBACANE_ALLOW_INTERNAL_EGRESS
               value: "true"
+            # Exports are read back through this gateway.
+            - name: BARBACANE_MAX_UPSTREAM_RESPONSE_BYTES
+              value: {{ int64 .Values.storage.maxExportSize | quote }}
           livenessProbe:
             httpGet:
               path: /health

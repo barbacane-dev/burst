@@ -142,8 +142,12 @@ storage:
     existingSecret: ""
     accessKeyIdKey: accessKeyId
     secretAccessKeyKey: secretAccessKey
-  # Largest file, in bytes, the storage gateway accepts.
+  # Largest request body, in bytes, the storage gateway accepts: files and
+  # export archives are stored through it. At least maxExportSize.
   maxBodySize: 104857600
+  # Largest export archive, in bytes. Both gateways hold a relayed response
+  # whole up to this size, so a finished export can be downloaded.
+  maxExportSize: 104857600
 
 # The key the server presents to the storage gateway. Generated and kept across
 # upgrades unless set here or in an existing Secret (key: apiKey).

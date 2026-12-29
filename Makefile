@@ -161,7 +161,8 @@ gateway-compile: $(BARBACANE_BIN) $(BARBACANE_SIGNING_KEY) ## Compile and sign t
 	@echo "Wrote the public key to $(GATEWAY_ENV)"
 
 gateway: $(BARBACANE_BIN) .env ## Run the Barbacane gateway, recompiling on spec changes
-	@$(LOAD_ENV) BARBACANE_ALLOW_INTERNAL_EGRESS=true $(BARBACANE_BIN) dev \
+	@$(LOAD_ENV) BARBACANE_ALLOW_INTERNAL_EGRESS=true \
+		BARBACANE_MAX_UPSTREAM_RESPONSE_BYTES=$${BURST_STORAGE_MAX_EXPORT_SIZE:-104857600} $(BARBACANE_BIN) dev \
 		--spec specs/burst-api.yaml \
 		--manifest barbacane.yaml \
 		--listen 0.0.0.0:8080 \
