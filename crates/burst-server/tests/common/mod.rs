@@ -56,6 +56,7 @@ impl TestApp {
             mode: burst_server::config::AuthMode::TrustedHeaders,
             trusted_proxies: vec![TRUSTED_TEST_PEER.to_string()],
             oidc: None,
+            local: Default::default(),
         };
         Self::with_auth(pool, auth, None)
     }
@@ -74,8 +75,40 @@ impl TestApp {
             mode: burst_server::config::AuthMode::Oidc,
             trusted_proxies: vec![TRUSTED_TEST_PEER.to_string()],
             oidc: Some(oidc),
+            local: Default::default(),
         };
         Self::with_auth(pool, auth, Some(verifier))
+    }
+
+    /// The standalone tier with no identity provider: only the tokens Burst
+    /// signs authenticate. Call `with_local_accounts` to enable them.
+    pub fn new_standalone(pool: PgPool) -> Self {
+        let auth = burst_server::config::AuthConfig {
+            mode: burst_server::config::AuthMode::Oidc,
+            trusted_proxies: vec![TRUSTED_TEST_PEER.to_string()],
+            oidc: None,
+            local: Default::default(),
+        };
+        Self::with_auth(pool, auth, None)
+    }
+
+    /// Enables sign-in with Burst accounts, after `configure` adjusts its
+    /// settings.
+    pub async fn with_local_accounts(
+        mut self,
+        configure: impl FnOnce(&mut burst_server::config::LocalAccountsConfig),
+    ) -> Self {
+        configure(&mut self.state.config.auth.local);
+        let local = burst_server::auth::local::LocalAuth::load(
+            &self.state.db,
+            self.state.config.auth.local.clone(),
+        )
+        .await
+        .expect("local accounts");
+        self.state = self.state.with_local_auth(local);
+        self.router = app_router(self.state.clone());
+        self.admin = admin_router(self.state.clone());
+        self
     }
 
     fn with_auth(
@@ -307,6 +340,26 @@ impl TestApp {
 /// via the `X-Auth-Consumer` header using the same value.
 pub async fn seed_user(pool: &PgPool, username: &str) -> db::users::UserRow {
     seed_user_with_role(pool, username, "member").await
+}
+
+/// Create a member who signs in with `password`.
+pub async fn seed_user_with_password(
+    pool: &PgPool,
+    username: &str,
+    password: &str,
+) -> db::users::UserRow {
+    let user = seed_user(pool, username).await;
+    let hash = burst_server::auth::password::hash(password).expect("hash");
+    sqlx::query("UPDATE users SET password_hash = $1 WHERE id = $2")
+        .bind(&hash)
+        .bind(user.id)
+        .execute(pool)
+        .await
+        .expect("set the password");
+    db::users::find_by_id(pool, user.id)
+        .await
+        .expect("user")
+        .expect("user exists")
 }
 
 /// Create a user with a specific role (e.g. "admin", "moderator", "member", "guest").

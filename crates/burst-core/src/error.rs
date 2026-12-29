@@ -57,6 +57,29 @@ impl ProblemDetails {
         }
     }
 
+    /// A sign-in refused, saying nothing about which part of it was wrong.
+    pub fn invalid_credentials() -> Self {
+        Self {
+            error_type: "urn:burst:error:invalid-credentials".into(),
+            title: "Unauthorized".into(),
+            status: 401,
+            detail: Some("Invalid username or password".into()),
+            instance: None,
+            errors: Vec::new(),
+        }
+    }
+
+    pub fn too_many_requests(detail: impl Into<String>) -> Self {
+        Self {
+            error_type: "urn:burst:error:rate-limited".into(),
+            title: "Too Many Requests".into(),
+            status: 429,
+            detail: Some(detail.into()),
+            instance: None,
+            errors: Vec::new(),
+        }
+    }
+
     pub fn forbidden() -> Self {
         Self {
             error_type: "urn:burst:error:forbidden".into(),

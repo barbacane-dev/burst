@@ -7,6 +7,10 @@ impl IntoResponse for ApiError {
         let problem = match &self {
             ApiError::NotFound(resource) => ProblemDetails::not_found(resource),
             ApiError::Unauthorized => ProblemDetails::unauthorized(),
+            ApiError::InvalidCredentials => ProblemDetails::invalid_credentials(),
+            ApiError::TooManyRequests { detail, .. } => {
+                ProblemDetails::too_many_requests(detail.as_str())
+            }
             ApiError::Forbidden => ProblemDetails::forbidden(),
             ApiError::BadRequest(msg) => ProblemDetails::bad_request(msg.as_str()),
             ApiError::Conflict(msg) => ProblemDetails::conflict(msg.as_str()),
@@ -20,12 +24,21 @@ impl IntoResponse for ApiError {
         let status =
             StatusCode::from_u16(problem.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
 
-        (
+        let mut response = (
             status,
             [("content-type", "application/problem+json")],
             serde_json::to_string(&problem).unwrap_or_default(),
         )
-            .into_response()
+            .into_response();
+        if let ApiError::TooManyRequests {
+            retry_after_secs, ..
+        } = self
+        {
+            response
+                .headers_mut()
+                .insert(axum::http::header::RETRY_AFTER, retry_after_secs.into());
+        }
+        response
     }
 }
 
@@ -35,6 +48,15 @@ pub enum ApiError {
     NotFound(String),
     #[error("unauthorized")]
     Unauthorized,
+    /// A sign-in with a wrong username or password, or for an account that
+    /// cannot sign in with one.
+    #[error("invalid credentials")]
+    InvalidCredentials,
+    #[error("too many requests: {detail}")]
+    TooManyRequests {
+        detail: String,
+        retry_after_secs: u64,
+    },
     #[error("forbidden")]
     Forbidden,
     #[error("bad request: {0}")]
