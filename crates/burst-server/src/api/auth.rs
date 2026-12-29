@@ -37,6 +37,11 @@ fn local(state: &AppState) -> Result<&Arc<LocalAuth>, ApiError> {
         .ok_or_else(|| ApiError::NotFound("Sign-in with a Burst account".into()))
 }
 
+/// The cookie a browser keeps its refresh token in, out of reach of scripts.
+pub const REFRESH_COOKIE: &str = "burst_refresh";
+/// The cookie goes only to the sign-in operations.
+const REFRESH_COOKIE_PATH: &str = "/api/auth";
+
 /// The longest username or email address a sign-in takes, in characters.
 const MAX_LOGIN_LENGTH: usize = 320;
 /// The longest password a sign-in takes, in characters.
@@ -48,12 +53,16 @@ struct LoginRequest {
     /// A username, or an email address.
     username: String,
     password: String,
+    #[serde(default)]
+    refresh_token_cookie: bool,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct RefreshRequest {
-    refresh_token: String,
+    /// Absent when the refresh token is in the cookie.
+    #[serde(default)]
+    refresh_token: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -67,6 +76,8 @@ struct BootstrapRequest {
     display_name: Option<String>,
     #[serde(default)]
     email: Option<String>,
+    #[serde(default)]
+    refresh_token_cookie: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -77,13 +88,69 @@ pub struct BootstrapStatus {
     pub available: bool,
 }
 
+/// Where a client takes its refresh token: in the response body, or as the
+/// HttpOnly cookie, which then never appears in a body.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Delivery {
+    Body,
+    Cookie,
+}
+
+impl Delivery {
+    fn asked(cookie: bool) -> Self {
+        if cookie { Self::Cookie } else { Self::Body }
+    }
+}
+
+/// The refresh token in the request's cookie, if any.
+fn refresh_cookie(headers: &HeaderMap) -> Option<String> {
+    headers
+        .get_all(header::COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(';'))
+        .filter_map(|pair| pair.trim().split_once('='))
+        .find(|(name, _)| *name == REFRESH_COOKIE)
+        .map(|(_, value)| value.to_owned())
+        .filter(|value| !value.is_empty())
+}
+
+/// The `Set-Cookie` value that stores `token` for `max_age` seconds, or with
+/// `None` removes the cookie.
+fn set_cookie(local: &LocalAuth, token: Option<(&str, u64)>) -> Result<HeaderValue, ApiError> {
+    let (value, max_age) = token.unwrap_or(("", 0));
+    let secure = if local.config().secure_cookie {
+        "; Secure"
+    } else {
+        ""
+    };
+    HeaderValue::from_str(&format!(
+        "{REFRESH_COOKIE}={value}; Path={REFRESH_COOKIE_PATH}; Max-Age={max_age}; HttpOnly; \
+         SameSite=Strict{secure}"
+    ))
+    .map_err(|e| ApiError::Internal(format!("cannot build the refresh cookie: {e}")))
+}
+
 /// Token responses are never stored (RFC 6749 §5.1).
-fn no_store(tokens: Tokens) -> Response {
-    (
-        [(header::CACHE_CONTROL, HeaderValue::from_static("no-store"))],
-        Json(tokens),
-    )
-        .into_response()
+fn tokens_response(
+    local: &LocalAuth,
+    mut tokens: Tokens,
+    delivery: Delivery,
+    status: StatusCode,
+) -> Result<Response, ApiError> {
+    let mut headers = HeaderMap::new();
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    if delivery == Delivery::Cookie {
+        let token = tokens
+            .refresh_token
+            .take()
+            .ok_or_else(|| ApiError::Internal("no refresh token".into()))?;
+        headers.insert(
+            header::SET_COOKIE,
+            set_cookie(local, Some((&token, tokens.refresh_token_expires_in)))?,
+        );
+    }
+    Ok((status, headers, Json(tokens)).into_response())
 }
 
 async fn login(
@@ -101,30 +168,63 @@ async fn login(
              {MAX_PASSWORD_LENGTH}"
         )));
     }
-    let tokens = local(&state)?
+    let local = local(&state)?;
+    let tokens = local
         .sign_in(&state.db, &body.username, &body.password)
         .await?;
-    Ok(no_store(tokens))
+    tokens_response(
+        local,
+        tokens,
+        Delivery::asked(body.refresh_token_cookie),
+        StatusCode::OK,
+    )
 }
 
+/// Takes the refresh token from the body, or else from the cookie, and hands
+/// the new one out the same way.
 async fn refresh(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Json(body): Json<RefreshRequest>,
 ) -> Result<Response, ApiError> {
-    let tokens = local(&state)?
-        .refresh(&state.db, &body.refresh_token)
-        .await?;
-    Ok(no_store(tokens))
+    let local = local(&state)?;
+    let (token, delivery) = match body.refresh_token {
+        Some(token) => (token, Delivery::Body),
+        None => (
+            refresh_cookie(&headers).ok_or(ApiError::Unauthorized)?,
+            Delivery::Cookie,
+        ),
+    };
+    match local.refresh(&state.db, &token).await {
+        Ok(tokens) => tokens_response(local, tokens, delivery, StatusCode::OK),
+        // A cookie that no longer refreshes is removed.
+        Err(ApiError::Unauthorized) if delivery == Delivery::Cookie => {
+            let mut response = ApiError::Unauthorized.into_response();
+            response
+                .headers_mut()
+                .insert(header::SET_COOKIE, set_cookie(local, None)?);
+            Ok(response)
+        }
+        Err(err) => Err(err),
+    }
 }
 
+/// Ends the session of the refresh token in the body or the cookie, and
+/// removes the cookie. Succeeds whether or not a session was found.
 async fn logout(
     State(state): State<AppState>,
+    headers: HeaderMap,
     Json(body): Json<RefreshRequest>,
-) -> Result<StatusCode, ApiError> {
-    local(&state)?
-        .sign_out(&state.db, &body.refresh_token)
-        .await?;
-    Ok(StatusCode::NO_CONTENT)
+) -> Result<Response, ApiError> {
+    let local = local(&state)?;
+    if let Some(token) = body.refresh_token.or_else(|| refresh_cookie(&headers)) {
+        local.sign_out(&state.db, &token).await?;
+    }
+    Ok((
+        StatusCode::NO_CONTENT,
+        [(header::SET_COOKIE, set_cookie(local, None)?)],
+    )
+        .into_response())
 }
 
 async fn bootstrap_status(
@@ -159,7 +259,12 @@ async fn bootstrap(
         })?;
     tracing::info!(user_id = %user.id, username = %user.username, "first admin created");
     let tokens = local.start_session(&state.db, &user).await?;
-    Ok((StatusCode::CREATED, no_store(tokens)).into_response())
+    tokens_response(
+        local,
+        tokens,
+        Delivery::asked(body.refresh_token_cookie),
+        StatusCode::CREATED,
+    )
 }
 
 /// The discovery document of Burst's issuer. `jwks_uri` is built from the
@@ -195,4 +300,42 @@ async fn discovery(
 
 async fn jwks(State(state): State<AppState>) -> Result<Json<serde_json::Value>, ApiError> {
     Ok(Json(local(&state)?.jwks()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cookies(values: &[&str]) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        for value in values {
+            headers.append(header::COOKIE, HeaderValue::from_str(value).expect("value"));
+        }
+        headers
+    }
+
+    #[test]
+    fn the_refresh_cookie_is_found_among_others() {
+        for (values, found) in [
+            (vec!["burst_refresh=burst_rt_1"], Some("burst_rt_1")),
+            (
+                vec!["theme=dark; burst_refresh=burst_rt_2; lang=en"],
+                Some("burst_rt_2"),
+            ),
+            (
+                vec!["theme=dark", "burst_refresh=burst_rt_3"],
+                Some("burst_rt_3"),
+            ),
+            (vec!["burst_refresh_old=x; xburst_refresh=y"], None),
+            (vec!["burst_refresh="], None),
+            (vec!["theme=dark"], None),
+            (vec![], None),
+        ] {
+            assert_eq!(
+                refresh_cookie(&cookies(&values)).as_deref(),
+                found,
+                "{values:?}"
+            );
+        }
+    }
 }

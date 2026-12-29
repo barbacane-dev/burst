@@ -48,7 +48,9 @@ Single-iteration test (1 VU) and two scenarios beside it: the rate limit, and an
 Signs in with a Burst account through a gateway whose `oidc-auth` has Burst as
 its issuer: discovery and keys through the gateway, a wrong password, sign-in,
 `/api/users/me` and an admin route behind the gateway's ACL, refresh, and a
-token refused once its session has signed out.
+token refused once its session has signed out. The same again with the refresh
+token as the `burst_refresh` cookie, sent beside another cookie: the gateway
+relays `Set-Cookie` and passes the cookie only because the spec declares it.
 
 It needs Burst in `trusted-headers` mode, an admin created with `burst admin
 create`, and a gateway started with `BURST_OIDC_ISSUER_URL` set to Burst's

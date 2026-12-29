@@ -115,7 +115,9 @@ pub struct Tokens {
     pub token_type: &'static str,
     /// Seconds until the access token expires.
     pub expires_in: u64,
-    pub refresh_token: String,
+    /// Absent from a response that hands the refresh token out as a cookie.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub refresh_token: Option<String>,
     /// Seconds the refresh token lasts without being used.
     pub refresh_token_expires_in: u64,
 }
@@ -315,7 +317,7 @@ impl LocalAuth {
             access_token: self.issue(user, session_id)?,
             token_type: "Bearer",
             expires_in: self.config.access_token_ttl_secs,
-            refresh_token,
+            refresh_token: Some(refresh_token),
             refresh_token_expires_in: self.config.refresh_token_ttl_secs,
         })
     }

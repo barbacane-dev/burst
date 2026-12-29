@@ -650,6 +650,8 @@ paths:
           headers:
             Cache-Control:
               $ref: "#/components/headers/Cache-Control-No-Store"
+            Set-Cookie:
+              $ref: "#/components/headers/Set-Cookie-Refresh"
             X-RateLimit-Limit:
               $ref: "#/components/headers/X-RateLimit-Limit"
             X-RateLimit-Remaining:
@@ -685,8 +687,10 @@ paths:
       summary: Refresh a session's tokens
       description: >-
         Exchanges a refresh token for a new access token and a new refresh
-        token. The refresh token presented stops working; presented again, it
-        ends its session. Each client address may call this 60 times a minute.
+        token. The refresh token comes from the body, or else from the
+        `burst_refresh` cookie, and the new one goes back the same way. The
+        refresh token presented stops working; presented again, it ends its
+        session. Each client address may call this 60 times a minute.
       tags:
         - Auth
       security:
@@ -704,9 +708,11 @@ paths:
             window: 60
             policy_name: session
             partition_key: client_ip
+      parameters:
+        - $ref: "#/components/parameters/RefreshCookie"
       requestBody:
         required: true
-        description: The session's current refresh token.
+        description: The session's current refresh token, unless the cookie holds it.
         content:
           application/json:
             schema:
@@ -717,6 +723,8 @@ paths:
           headers:
             Cache-Control:
               $ref: "#/components/headers/Cache-Control-No-Store"
+            Set-Cookie:
+              $ref: "#/components/headers/Set-Cookie-Refresh"
             X-RateLimit-Limit:
               $ref: "#/components/headers/X-RateLimit-Limit"
             X-RateLimit-Remaining:
@@ -751,7 +759,8 @@ paths:
       operationId: signOut
       summary: Sign out
       description: >-
-        Ends the session a refresh token belongs to; its access tokens stop
+        Ends the session a refresh token belongs to, from the body or the
+        `burst_refresh` cookie, and removes the cookie; its access tokens stop
         working at once. An unknown or ended session answers the same. Each
         client address may call this 60 times a minute.
       tags:
@@ -771,9 +780,11 @@ paths:
             window: 60
             policy_name: session
             partition_key: client_ip
+      parameters:
+        - $ref: "#/components/parameters/RefreshCookie"
       requestBody:
         required: true
-        description: The refresh token of the session to end.
+        description: The refresh token of the session to end, unless the cookie holds it.
         content:
           application/json:
             schema:
@@ -782,6 +793,8 @@ paths:
         "204":
           description: The session is over
           headers:
+            Set-Cookie:
+              $ref: "#/components/headers/Set-Cookie-Refresh"
             X-RateLimit-Limit:
               $ref: "#/components/headers/X-RateLimit-Limit"
             X-RateLimit-Remaining:
@@ -886,6 +899,8 @@ paths:
           headers:
             Cache-Control:
               $ref: "#/components/headers/Cache-Control-No-Store"
+            Set-Cookie:
+              $ref: "#/components/headers/Set-Cookie-Refresh"
             X-RateLimit-Limit:
               $ref: "#/components/headers/X-RateLimit-Limit"
             X-RateLimit-Remaining:
@@ -5565,6 +5580,19 @@ components:
         (localhost:9099).
 
   parameters:
+    RefreshCookie:
+      name: burst_refresh
+      in: cookie
+      required: false
+      description: >-
+        The refresh token of a browser that signed in with
+        `refreshTokenCookie`. Read when the body carries none.
+      schema:
+        type: string
+        minLength: 73
+        maxLength: 73
+        pattern: "^burst_rt_[0-9a-f]{64}$"
+        example: "burst_rt_0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
     UserId:
       name: userId
       in: path
@@ -5835,6 +5863,17 @@ components:
         type: string
         enum:
           - no-store
+    Set-Cookie-Refresh:
+      description: >-
+        The `burst_refresh` cookie, `HttpOnly`, `SameSite=Strict`, on the path
+        `/api/auth`, and `Secure` unless configured otherwise. It holds the
+        refresh token when the client asked for the cookie or presented it,
+        and is removed (`Max-Age=0`) on sign-out.
+      schema:
+        type: string
+        maxLength: 256
+        pattern: "^burst_refresh=(burst_rt_[0-9a-f]{64})?; "
+        example: "burst_refresh=burst_rt_0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0; Path=/api/auth; Max-Age=604800; HttpOnly; SameSite=Strict; Secure"
     X-RateLimit-Limit:
       description: Maximum requests allowed in the current window.
       schema:
@@ -7001,13 +7040,18 @@ components:
           pattern: "^[\\s\\S]+$"
           description: The account's password.
           example: "correct horse battery"
+        refreshTokenCookie:
+          type: boolean
+          default: false
+          description: >-
+            Hands the refresh token out as the `burst_refresh` cookie, which
+            scripts cannot read, instead of in the response body. For browsers.
+          example: true
 
     RefreshTokenRequest:
       type: object
-      description: A session's refresh token.
+      description: A session's refresh token, or an empty object when the cookie holds it.
       additionalProperties: false
-      required:
-        - refreshToken
       properties:
         refreshToken:
           type: string
@@ -7024,7 +7068,6 @@ components:
         - accessToken
         - tokenType
         - expiresIn
-        - refreshToken
         - refreshTokenExpiresIn
       properties:
         accessToken:
@@ -7053,7 +7096,9 @@ components:
           minLength: 73
           maxLength: 73
           pattern: "^burst_rt_[0-9a-f]{64}$"
-          description: Exchanges for new tokens at `/api/auth/refresh`, once.
+          description: >-
+            Exchanges for new tokens at `/api/auth/refresh`, once. Absent when
+            the refresh token is in the `burst_refresh` cookie.
           example: "burst_rt_0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
         refreshTokenExpiresIn:
           type: integer
@@ -7119,6 +7164,13 @@ components:
           maxLength: 320
           description: The admin's email address, which also signs in.
           example: "alice@example.org"
+        refreshTokenCookie:
+          type: boolean
+          default: false
+          description: >-
+            As at sign-in, the first admin's refresh token goes out as the
+            `burst_refresh` cookie instead of in the body.
+          example: true
 
     IssuerDiscovery:
       type: object

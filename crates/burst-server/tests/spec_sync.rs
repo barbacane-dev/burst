@@ -195,7 +195,7 @@ fn auth_tokens_match_spec() {
         access_token: "header.payload.signature".into(),
         token_type: "Bearer",
         expires_in: 900,
-        refresh_token: "burst_rt_".into(),
+        refresh_token: Some("burst_rt_".into()),
         refresh_token_expires_in: 604_800,
     };
     assert_fields_match("Tokens", "AuthTokens", &example);
