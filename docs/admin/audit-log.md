@@ -8,6 +8,8 @@ The audit log captures actions that change the security posture or structure of 
 
 | Action | Description |
 |--------|-------------|
+| `user.created` | An admin was created with a password, by the first-run bootstrap or `burst admin create` (`via` names which). |
+| `user.password_reset` | An admin gave a user a new password, ending the user's sessions. |
 | `user.role_changed` | A user's role was promoted or demoted. |
 | `user.deactivated` | A user account was deactivated. |
 | `user.reactivated` | A user account was reactivated. |

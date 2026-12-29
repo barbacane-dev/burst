@@ -95,11 +95,7 @@ impl NewAccount {
     }
 
     async fn into_row(self) -> Result<db::users::CreateUser, ApiError> {
-        let password = self.password;
-        let hash = tokio::task::spawn_blocking(move || password::hash(&password))
-            .await
-            .map_err(|e| ApiError::Internal(format!("password hashing failed: {e}")))?
-            .map_err(ApiError::Internal)?;
+        let hash = hash(self.password).await?;
         Ok(db::users::CreateUser {
             id: burst_core::id::new_id(),
             username: self.username,
@@ -155,6 +151,49 @@ pub async fn create_admin(
     let user = db::users::create(pool, &row).await?;
     record(pool, &user, origin).await;
     Ok(user)
+}
+
+/// The Argon2id hash of `password`, computed off the async runtime.
+async fn hash(password: String) -> Result<String, ApiError> {
+    tokio::task::spawn_blocking(move || password::hash(&password))
+        .await
+        .map_err(|e| ApiError::Internal(format!("password hashing failed: {e}")))?
+        .map_err(ApiError::Internal)
+}
+
+/// Gives a person a new password, as an admin, and ends their sessions. Bots
+/// sign in with API keys, and an account an identity provider provisioned
+/// signs in there, so neither takes a password.
+pub async fn reset_password(
+    pool: &PgPool,
+    user: &db::users::UserRow,
+    password: &str,
+    actor: db::audit_log::Actor,
+) -> Result<(), ApiError> {
+    if user.is_bot {
+        return Err(ApiError::BadRequest(
+            "a bot signs in with API keys, not a password".into(),
+        ));
+    }
+    if user.external_id.is_some() {
+        return Err(ApiError::Conflict(
+            "the account signs in through its identity provider".into(),
+        ));
+    }
+    password::check_new(password).map_err(ApiError::BadRequest)?;
+    let hash = hash(password.to_owned()).await?;
+    db::users::set_password(pool, user.id, &hash).await?;
+    db::audit_log::insert(
+        pool,
+        burst_core::id::new_id(),
+        actor,
+        "user.password_reset",
+        "user",
+        user.id,
+        None,
+    )
+    .await?;
+    Ok(())
 }
 
 async fn record(pool: &PgPool, user: &db::users::UserRow, origin: Origin) {

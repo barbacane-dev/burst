@@ -1,6 +1,6 @@
 use axum::extract::{Path, Query, State};
 use axum::http::HeaderMap;
-use axum::routing::get;
+use axum::routing::{get, put};
 use axum::{Json, Router};
 use burst_core::time::rfc3339;
 use bytes::Bytes;
@@ -22,6 +22,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/admin/users", get(list_users))
         .route("/admin/users/{user_id}", get(get_user).patch(update_user))
+        .route("/admin/users/{user_id}/password", put(reset_password))
         .route("/admin/channels", get(list_channels).post(create_channel))
         .route(
             "/admin/channels/{channel_id}",
@@ -241,6 +242,32 @@ async fn update_user(
     }
 
     Ok(Json(user_to_response(&user)))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PasswordResetRequest {
+    password: String,
+}
+
+/// Gives a person a new password and ends their sessions.
+async fn reset_password(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Path(user_id): Path<String>,
+    Json(body): Json<PasswordResetRequest>,
+) -> Result<axum::http::StatusCode, ApiError> {
+    let user = db::users::find_by_id(&state.db, parse_user_id(&user_id)?)
+        .await?
+        .ok_or_else(|| ApiError::NotFound("User".into()))?;
+    crate::services::local_accounts::reset_password(
+        &state.db,
+        &user,
+        &body.password,
+        admin.actor(),
+    )
+    .await?;
+    Ok(axum::http::StatusCode::NO_CONTENT)
 }
 
 // ── Channel management ──

@@ -105,7 +105,25 @@ also send it to `http://localhost`. To serve Burst over plain HTTP otherwise,
 set `auth.local.secure_cookie` to `false`.
 
 A session ends when its refresh token goes 7 days unused. Deactivating a user
-ends all their sessions.
+ends all their sessions; reactivating the account does not bring them back.
+
+## Resetting a Password
+
+An admin gives a Burst account a new password with
+`PUT /api/admin/users/{userId}/password`:
+
+```bash
+curl -X PUT https://chat.example.com/api/admin/users/usr_…/password \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"password": "a different horse battery"}'
+```
+
+The password follows the same rules as any other. Every session of the
+account ends, so its access tokens stop working at once, and the reset is
+recorded in the [audit log](audit-log.md) without the password. Bots sign in
+with API keys, and an account an identity provider created signs in there, so
+neither takes a password. An admin who cannot sign in recovers the instance
+with `burst admin create`.
 
 ## Failed Sign-Ins
 
