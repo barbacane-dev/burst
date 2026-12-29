@@ -381,24 +381,73 @@ jobs:
       - name: Run smoke tests
         run: k6 run tests/http/smoke.js
 
+      # Burst as the gateway's issuer (ADR-015): a second gateway verifies the
+      # access tokens Burst signs, from Burst's discovery document and JWKS.
+      - name: Create an admin with a password
+        env:
+          ADMIN_PASSWORD: smoke admin passphrase
+        run: printf '%s' "$ADMIN_PASSWORD" | ./bin/burst admin create --config burst.toml --username root
+
+      - name: Start a gateway with Burst as its issuer
+        env:
+          BURST_UPSTREAM_URL: http://127.0.0.1:3000
+          BURST_UPSTREAM_WS_URL: ws://127.0.0.1:3000
+          BURST_OIDC_ISSUER_URL: http://127.0.0.1:3000
+          BURST_OIDC_ISSUER_OVERRIDE: urn:burst
+          BURST_OIDC_GROUPS_CLAIM: groups
+          BURST_S3_REGION: us-east-1
+          BURST_S3_BUCKET: burst-ci
+          BURST_S3_ACCESS_KEY_ID: ci-key
+          BURST_S3_SECRET_ACCESS_KEY: ci-secret
+          BURST_S3_ENDPOINT: http://localhost:9000
+          BURST_SPA_BUCKET: burst-ci-spa
+          BARBACANE_ALLOW_INTERNAL_EGRESS: "true"
+        run: |
+          set -a; . .barbacane/gateway.env; set +a
+          .barbacane/bin/barbacane serve \
+            --artifact burst-api.bca \
+            --listen 0.0.0.0:8082 \
+            --admin-bind off \
+            --dev \
+            --allow-plaintext-upstream \
+            --max-body-size 10485760 > /tmp/barbacane-local.log 2>&1 &
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8082/api/users/me 2>/dev/null) || true
+            [ "$code" != "000" ] && echo "Gateway ready (HTTP $code)" && break
+            sleep 1
+          done
+          if [ "$code" = "000" ]; then
+            echo "::error::The gateway with Burst as its issuer failed to start"
+            cat /tmp/barbacane-local.log
+            exit 1
+          fi
+
+      - name: Run the local accounts smoke test
+        run: >-
+          k6 run -e GATEWAY_URL=http://localhost:8082 -e USERNAME=root
+          -e PASSWORD="smoke admin passphrase" tests/http/local-accounts.js
+
       # The gateway forwards only the headers an operation admits, and a header
       # it drops reaches nothing downstream with no error anywhere. `--dev`
       # names each one, so the smoke traffic having produced none is the only
       # cheap evidence that the specs declare what the app actually sends.
       - name: Assert the gateway dropped no request header
         run: |
-          if grep -q "request header dropped" /tmp/barbacane.log; then
-            echo "::error::The gateway dropped request headers during the smoke run."
-            echo "Declare each as an in: header parameter, or as the security scheme carrying it."
-            grep -oE "header: [a-z0-9-]+" /tmp/barbacane.log | sort -u
-            exit 1
-          fi
+          for log in /tmp/barbacane.log /tmp/barbacane-local.log; do
+            if grep -q "request header dropped" "$log"; then
+              echo "::error::The gateway dropped request headers during the smoke run ($log)."
+              echo "Declare each as an in: header parameter, or as the security scheme carrying it."
+              grep -oE "header: [a-z0-9-]+" "$log" | sort -u
+              exit 1
+            fi
+          done
           echo "No request headers were dropped."
 
       - name: Show gateway and server logs
         if: failure()
         run: |
           echo "::group::barbacane.log"; cat /tmp/barbacane.log || true; echo "::endgroup::"
+          echo "::group::barbacane-local.log"; cat /tmp/barbacane-local.log || true; echo "::endgroup::"
           echo "::group::burst.log"; cat /tmp/burst.log || true; echo "::endgroup::"
 
   # ── All-in-one image: build it, run it as the quick start does, smoke tests ─

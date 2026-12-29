@@ -973,7 +973,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/IssuerDiscovery"
               example:
-                issuer: burst
+                issuer: "urn:burst"
                 jwks_uri: "http://127.0.0.1:3000/.well-known/jwks.json"
                 id_token_signing_alg_values_supported:
                   - ES256
@@ -7132,8 +7132,8 @@ components:
           type: string
           maxLength: 2048
           pattern: "^\\S+$"
-          description: The `iss` claim of the access tokens Burst signs.
-          example: "burst"
+          description: The `iss` claim of the access tokens Burst signs, a URI.
+          example: "urn:burst"
         jwks_uri:
           type: string
           format: uri

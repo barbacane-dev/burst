@@ -94,6 +94,28 @@ allows 20 sign-in attempts a minute per client address.
 ## Behind a Gateway
 
 Burst serves the public key of its access tokens at `/.well-known/jwks.json`,
-and a discovery document at `/.well-known/openid-configuration`. A gateway's
-`oidc-auth` configured with Burst as the issuer verifies Burst's tokens
-like an identity provider's.
+and a discovery document at `/.well-known/openid-configuration`. Barbacane's
+`oidc-auth` verifies Burst's tokens with Burst as the issuer, configured on
+the gateway process:
+
+```bash
+# Burst's address, as the gateway reaches it: discovery and keys are read here.
+BURST_OIDC_ISSUER_URL=http://127.0.0.1:3000
+# The issuer of Burst's tokens: auth.local.issuer.
+BURST_OIDC_ISSUER_OVERRIDE=urn:burst
+# Burst's tokens carry the user's role in `groups`; the ACL reads it.
+BURST_OIDC_GROUPS_CLAIM=groups
+# Burst is an internal address, which the plugin SSRF guard blocks otherwise.
+BARBACANE_ALLOW_INTERNAL_EGRESS=true
+```
+
+Burst runs in `trusted-headers` mode behind it, as with an identity provider.
+The sign-in, refresh, sign-out and bootstrap operations need no token at the
+gateway, and the gateway limits each client address on them.
+
+The gateway checks a token's signature, issuer, audience and expiry. Burst
+also checks that its session is live, so a token of a session that signed out
+is refused at once.
+
+Barbacane verifies one issuer per route, so behind the gateway a Burst instance
+uses either its own accounts or an identity provider, not both.

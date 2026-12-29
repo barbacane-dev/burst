@@ -30,7 +30,7 @@ key in `burst.toml` (see [Configuration Reference](./configuration.md)).
 | `BURST_AUTH_OIDC_JWKS_REFRESH_SECS` | `auth.oidc.jwks_refresh_secs` | `300` | Key set lifetime before a refetch |
 | `BURST_AUTH_OIDC_HTTP_TIMEOUT_SECS` | `auth.oidc.http_timeout_secs` | `5` | Discovery and key set request timeout |
 | `BURST_AUTH_LOCAL_ENABLED` | `auth.local.enabled` | `true` | Sign-in with Burst accounts at `/api/auth/*` |
-| `BURST_AUTH_LOCAL_ISSUER` | `auth.local.issuer` | `burst` | `iss` claim of the access tokens Burst signs |
+| `BURST_AUTH_LOCAL_ISSUER` | `auth.local.issuer` | `urn:burst` | `iss` claim of the access tokens Burst signs, a URI |
 | `BURST_AUTH_LOCAL_ACCESS_TOKEN_TTL_SECS` | `auth.local.access_token_ttl_secs` | `900` | Access token lifetime |
 | `BURST_AUTH_LOCAL_REFRESH_TOKEN_TTL_SECS` | `auth.local.refresh_token_ttl_secs` | `604800` | How long a session lasts without a refresh |
 | `BURST_AUTH_LOCAL_MAX_FAILED_LOGINS` | `auth.local.max_failed_logins` | `5` | Failed sign-ins per username before it is refused for the window |
@@ -83,6 +83,8 @@ Used by the public Barbacane gateway (port 8080).
 | `BURST_OIDC_ISSUER_URL` | OIDC issuer URL for token validation (e.g., `https://auth.example.com/realms/burst`) |
 | `BURST_OIDC_ISSUER_OVERRIDE` | Optional internal OIDC issuer URL when the gateway reaches the IdP via a different address |
 | `BURST_OIDC_GROUPS_CLAIM` | JWT claim containing user groups/roles. Defaults to `roles`. Set to `groups` for Authelia, or whatever claim your IdP uses |
+
+With Burst as the issuer of the gateway's tokens, see [Behind a Gateway](../admin/local-accounts.md#behind-a-gateway) for these three.
 
 ### All-in-One Image Variables
 

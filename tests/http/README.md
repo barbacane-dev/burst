@@ -43,6 +43,24 @@ Single-iteration test (1 VU) and two scenarios beside it: the rate limit, and an
 | 11 | Error cases | 404s, 400s, RFC 9457 error format |
 | 12 | Cleanup | Soft delete, leave channel |
 
+## Local Accounts Through the Gateway (`local-accounts.js`)
+
+Signs in with a Burst account through a gateway whose `oidc-auth` has Burst as
+its issuer: discovery and keys through the gateway, a wrong password, sign-in,
+`/api/users/me` and an admin route behind the gateway's ACL, refresh, and a
+token refused once its session has signed out.
+
+It needs Burst in `trusted-headers` mode, an admin created with `burst admin
+create`, and a gateway started with `BURST_OIDC_ISSUER_URL` set to Burst's
+address, `BURST_OIDC_ISSUER_OVERRIDE=urn:burst` and
+`BURST_OIDC_GROUPS_CLAIM=groups`. CI runs it in the smoke job, against a
+second gateway beside the one using the mock identity provider.
+
+```bash
+k6 run -e GATEWAY_URL=http://localhost:8082 -e USERNAME=root -e PASSWORD=... \
+  tests/http/local-accounts.js
+```
+
 ## S3 Storage Smoke Test (`smoke-s3.js`)
 
 Tests the full file storage path through Barbacane's S3 dispatcher to RustFS:
