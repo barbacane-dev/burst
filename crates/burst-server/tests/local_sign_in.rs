@@ -203,6 +203,30 @@ async fn failed_sign_ins_past_the_limit_are_refused_for_a_while(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn sign_ins_made_at_once_get_no_more_guesses_than_the_limit(pool: PgPool) {
+    let app = TestApp::new_standalone(pool.clone())
+        .with_local_accounts(|local| local.max_failed_logins = 3)
+        .await;
+    common::seed_user_with_password(&pool, "alice", PASSWORD).await;
+
+    let attempts = (0..12).map(|_| login(&app, "alice", "wrong password!"));
+    let statuses: Vec<StatusCode> = futures_util::future::join_all(attempts)
+        .await
+        .into_iter()
+        .map(|reply| reply.status)
+        .collect();
+    let checked = statuses
+        .iter()
+        .filter(|s| **s == StatusCode::UNAUTHORIZED)
+        .count();
+    let refused = statuses
+        .iter()
+        .filter(|s| **s == StatusCode::TOO_MANY_REQUESTS)
+        .count();
+    assert_eq!((checked, refused), (3, 9), "{statuses:?}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn a_sign_in_past_the_specs_lengths_is_malformed(pool: PgPool) {
     let app = standalone(&pool).await;
     for (username, password) in [

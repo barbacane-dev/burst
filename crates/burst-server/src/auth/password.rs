@@ -5,6 +5,13 @@ use std::sync::LazyLock;
 
 use argon2::{Argon2, PasswordHash, PasswordHasher, PasswordVerifier};
 use rand::RngExt;
+use tokio::sync::Semaphore;
+
+/// Hashes and verifications running at once, one per CPU: each holds about
+/// 19 MiB, so the requests past it wait for a turn instead of exhausting
+/// memory.
+static TURNS: LazyLock<Semaphore> =
+    LazyLock::new(|| Semaphore::new(std::thread::available_parallelism().map_or(2, |n| n.get())));
 
 /// The shortest password accepted, in characters. No composition rules.
 pub const MIN_LENGTH: usize = 12;
@@ -54,9 +61,45 @@ pub fn verify(password: &str, stored: Option<&str>) -> bool {
         && real
 }
 
+/// `hash`, on a blocking thread, once a turn is free.
+pub async fn hash_in_turn(password: String) -> Result<String, String> {
+    in_turn(move || hash(&password))
+        .await
+        .map_err(|e| format!("cannot hash the password: {e}"))?
+}
+
+/// `verify`, on a blocking thread, once a turn is free.
+pub async fn verify_in_turn(password: String, stored: Option<String>) -> Result<bool, String> {
+    in_turn(move || verify(&password, stored.as_deref()))
+        .await
+        .map_err(|e| format!("cannot check the password: {e}"))
+}
+
+/// Runs `work` on a blocking thread once one of `TURNS` is free, holding it
+/// until `work` returns.
+async fn in_turn<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, String> {
+    let _turn = TURNS.acquire().await.map_err(|e| e.to_string())?;
+    tokio::task::spawn_blocking(work)
+        .await
+        .map_err(|e| e.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn work_waits_for_a_turn_when_every_turn_is_taken() {
+        let turns = std::thread::available_parallelism().map_or(2, |n| n.get());
+        let all = TURNS.acquire_many(turns as u32).await.expect("every turn");
+        let work = tokio::spawn(in_turn(|| 42));
+        tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+        assert!(!work.is_finished(), "no turn was free");
+        drop(all);
+        assert_eq!(work.await.expect("joined"), Ok(42));
+    }
 
     #[test]
     fn a_hash_is_argon2id_and_verifies_only_its_password() {
