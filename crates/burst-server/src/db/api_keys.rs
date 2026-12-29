@@ -100,6 +100,18 @@ pub async fn find_live_by_hash(
     .await
 }
 
+/// Whether key `id` is live: not revoked, not expired.
+pub async fn is_live(pool: &PgPool, id: Uuid) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM api_keys \
+         WHERE id = $1 AND revoked_at IS NULL \
+           AND (expires_at IS NULL OR expires_at > now()))",
+    )
+    .bind(id)
+    .fetch_one(pool)
+    .await
+}
+
 /// Records that key `id` was used, at most once a minute so authentication
 /// does not write on every request.
 pub async fn touch(pool: &PgPool, id: Uuid) -> Result<(), sqlx::Error> {

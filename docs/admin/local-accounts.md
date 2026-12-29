@@ -141,7 +141,8 @@ same answer, whether the username exists or not.
   refresh replaces the refresh token. If a replaced one is presented again,
   Burst ends the session, since only a copy of the token could do that.
 - `POST /api/auth/logout` ends the session. Its access tokens stop working at
-  once.
+  once, and its open WebSockets close within `websocket.session_check_secs`
+  (30 seconds).
 
 A browser keeps the refresh token where no script on the page can read it: a
 sign-in or bootstrap with `"refreshTokenCookie": true` hands it out as the
@@ -153,7 +154,9 @@ also send it to `http://localhost`. To serve Burst over plain HTTP otherwise,
 set `auth.local.secure_cookie` to `false`.
 
 A session ends when its refresh token goes 7 days unused. Deactivating a user
-ends all their sessions; reactivating the account does not bring them back.
+ends all their sessions, and closes their open WebSockets within
+`websocket.session_check_secs`; reactivating the account does not bring the
+sessions back.
 
 ## Resetting a Password
 
@@ -167,7 +170,8 @@ curl -X PUT https://chat.example.com/api/admin/users/usr_…/password \
 ```
 
 The password follows the same rules as any other. Every session of the
-account ends, so its access tokens stop working at once, and the reset is
+account ends, so its access tokens stop working at once and its open
+WebSockets close within `websocket.session_check_secs`, and the reset is
 recorded in the [audit log](audit-log.md) without the password. Bots sign in
 with API keys, and an account an identity provider created signs in there, so
 neither takes a password. An admin who cannot sign in recovers the instance

@@ -36,10 +36,11 @@ pub struct Identity {
     pub local: Option<local::LocalSubject>,
 }
 
-/// The authenticated user, and the API key they used, if any.
+/// The authenticated user, and the API key or Burst session they used, if any.
 pub struct Authenticated {
     pub user: db::users::UserRow,
     pub api_key: Option<uuid::Uuid>,
+    pub session_id: Option<uuid::Uuid>,
 }
 
 /// Authenticates the caller: a Burst API key in either mode, otherwise the
@@ -60,7 +61,36 @@ pub async fn authenticate(
     Ok(Authenticated {
         user,
         api_key: None,
+        session_id: identity.local.map(|subject| subject.session_id),
     })
+}
+
+/// Whether a credential `authenticate` accepted for `user_id` still holds: the
+/// user is not deactivated, the Burst session `session_id` is live, the API
+/// key `api_key` is live. A WebSocket checks this while it stays open.
+pub async fn still_holds(
+    state: &AppState,
+    user_id: uuid::Uuid,
+    session_id: Option<uuid::Uuid>,
+    api_key: Option<uuid::Uuid>,
+) -> Result<bool, sqlx::Error> {
+    let active = db::users::find_by_id(&state.db, user_id)
+        .await?
+        .is_some_and(|u| u.deactivated_at.is_none());
+    if !active {
+        return Ok(false);
+    }
+    if let Some(session) = session_id
+        && !db::sessions::is_live(&state.db, session, user_id).await?
+    {
+        return Ok(false);
+    }
+    if let Some(key) = api_key
+        && !db::api_keys::is_live(&state.db, key).await?
+    {
+        return Ok(false);
+    }
+    Ok(true)
 }
 
 /// The bot a live API key belongs to. A key holds in either mode and from any
@@ -80,6 +110,7 @@ async fn key_holder(state: &AppState, token: &str) -> Result<Authenticated, ApiE
     Ok(Authenticated {
         user,
         api_key: Some(key.id),
+        session_id: None,
     })
 }
 

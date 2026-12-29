@@ -39,7 +39,7 @@ The request acts as the bot, with the bot's role. Burst checks keys itself in bo
 
 A key stops working when:
 
-- it is revoked: `DELETE /api/admin/bots/{botId}/keys/{keyId}`, effective at once;
+- it is revoked: `DELETE /api/admin/bots/{botId}/keys/{keyId}`, effective at once for requests, and within `websocket.session_check_secs` (30 seconds) for an open WebSocket;
 - it reaches its `expiresAt`, when one was set;
 - its bot is deactivated: `DELETE /api/admin/bots/{botId}`.
 

@@ -31,29 +31,45 @@ pub async fn ws_handler(
     Query(query): Query<WsQuery>,
     State(state): State<AppState>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let user = crate::auth::authenticate(
+    let auth = crate::auth::authenticate(
         &state,
         &headers,
         Some(peer.ip()),
         query.access_token.as_deref(),
     )
-    .await?
-    .user;
+    .await?;
+    let credential = Credential {
+        user_id: auth.user.id,
+        session_id: auth.session_id,
+        api_key: auth.api_key,
+    };
 
     let last_event_id = query
         .last_event_id
         .as_deref()
         .and_then(|s| Uuid::parse_str(s).ok());
 
-    Ok(ws.on_upgrade(move |socket| handle_socket(socket, state, user.id, last_event_id)))
+    Ok(ws.on_upgrade(move |socket| handle_socket(socket, state, credential, last_event_id)))
 }
+
+/// What the socket was opened with, checked again while it stays open.
+#[derive(Debug, Clone, Copy)]
+struct Credential {
+    user_id: Uuid,
+    session_id: Option<Uuid>,
+    api_key: Option<Uuid>,
+}
+
+/// The close code of a socket whose credential no longer holds.
+const POLICY_VIOLATION: u16 = 1008;
 
 async fn handle_socket(
     mut socket: WebSocket,
     state: AppState,
-    user_id: Uuid,
+    credential: Credential,
     last_event_id: Option<Uuid>,
 ) {
+    let user_id = credential.user_id;
     crate::metrics::ws_connection_opened();
 
     // ── Load channel memberships for filtering ────────────────────────────────
@@ -87,6 +103,11 @@ async fn handle_socket(
 
     // ── Subscribe to broadcast ────────────────────────────────────────────────
     let mut rx = state.broker.subscribe();
+
+    // ── Credential checks: sign-out, deactivation, revocation ───────────────
+    let period = std::time::Duration::from_secs(state.config.websocket.session_check_secs);
+    let mut session_check = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
+    session_check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
 
     // ── Main event loop ───────────────────────────────────────────────────────
     loop {
@@ -143,6 +164,31 @@ async fn handle_socket(
                             .await;
                     }
                     Err(_) => break,
+                }
+            }
+            _ = session_check.tick() => {
+                match crate::auth::still_holds(
+                    &state,
+                    credential.user_id,
+                    credential.session_id,
+                    credential.api_key,
+                )
+                .await
+                {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        let close_frame = axum::extract::ws::CloseFrame {
+                            code: POLICY_VIOLATION,
+                            reason: "the session has ended".into(),
+                        };
+                        let _ = socket.send(Message::Close(Some(close_frame))).await;
+                        break;
+                    }
+                    // The database is out of reach: the socket stays open
+                    // until a check can be made.
+                    Err(e) => {
+                        tracing::warn!(user_id = %user_id, error = %e, "cannot check a socket's credential");
+                    }
                 }
             }
             // Graceful shutdown: send Close(1001) and exit the loop.
