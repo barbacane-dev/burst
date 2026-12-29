@@ -69,7 +69,7 @@ vacuum lint -f specs/functions specs/burst-api.yaml -r specs/.vacuum.yaml --igno
 
 Two deployment options:
 
-- **All-in-one** (`docker/docker-compose.all-in-one.yaml`): single container with Barbacane + Burst; the gateway routes the web client's paths to Burst, which serves the client compiled into its binary. No nginx, no s6-overlay.
+- **All-in-one** (`docker/docker-compose.all-in-one.yaml`): two services, one container with Barbacane + Burst and PostgreSQL; the gateway routes the web client's paths to Burst, which serves the client compiled into its binary. Files on the `/var/lib/burst` volume by default; `docker/docker-compose.all-in-one.s3.yaml` adds RustFS and turns on the image's S3 storage sidecar. No nginx, no s6-overlay.
 - **Multi-service** (`docker/docker-compose.yaml`): separate containers for nginx, Barbacane, Burst. Zero-trust topology.
 
 ## Barbacane Integration

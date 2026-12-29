@@ -6,6 +6,8 @@ backend with a single configuration option.
 
 ## Local vs S3
 
+The all-in-one image keeps files on its volume, `/var/lib/burst`, by default. Setting `BURST_STORAGE_BACKEND=gateway` and the `BURST_S3_*` values makes it start its storage sidecar and keep files in S3; `docker/docker-compose.all-in-one.s3.yaml` does both, with RustFS.
+
 | | Local | S3 |
 |---|---|---|
 | Default | Yes | No |
