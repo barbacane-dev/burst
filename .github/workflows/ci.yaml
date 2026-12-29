@@ -417,9 +417,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # local: the image's own volume, the default. gateway: S3 through the
-        # image's storage sidecar, to RustFS.
-        storage: [local, gateway]
+        # storage local: the image's own volume, the default. gateway: S3
+        # through the image's storage sidecar, to RustFS. scheme https: a
+        # certificate and key mounted at /etc/burst/tls.
+        include:
+          - storage: local
+            scheme: http
+          - storage: gateway
+            scheme: http
+          - storage: local
+            scheme: https
     services:
       postgres:
         image: postgres:17
@@ -464,6 +471,8 @@ jobs:
             }
     env:
       DATABASE_URL: postgres://burst:burst@localhost:5432/burst
+      GATEWAY_URL: ${{ matrix.scheme }}://localhost:8080
+      SCHEME: ${{ matrix.scheme }}
     steps:
       - uses: actions/checkout@v7
 
@@ -478,6 +487,26 @@ jobs:
           mkdir -p bin/amd64
           install -m 0755 ci-bin/burst bin/amd64/burst
           docker build -t localhost/burst-aio:e2e -f docker/Dockerfile.all-in-one .
+
+      - name: Make a certificate for localhost
+        if: matrix.scheme == 'https'
+        run: |
+          mkdir tls
+          openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 \
+            -subj /CN=localhost -addext subjectAltName=DNS:localhost,IP:127.0.0.1 \
+            -keyout tls/tls.key -out tls/tls.crt
+
+      - name: A certificate without its key stops the image
+        if: matrix.scheme == 'https'
+        run: |
+          set +e
+          out=$(docker run --rm -v "$PWD/tls/tls.crt:/etc/burst/tls/tls.crt:ro" localhost/burst-aio:e2e 2>&1)
+          code=$?
+          set -e
+          printf '%s\n' "$out" | tail -n 5
+          test "$code" -ne 0 || { echo "::error::the image started with a certificate and no key"; exit 1; }
+          printf '%s\n' "$out" | grep -qF 'cannot read /etc/burst/tls/tls.key' \
+            || { echo "::error::the image did not name the missing key"; exit 1; }
 
       - name: Start RustFS
         if: matrix.storage == 'gateway'
@@ -499,8 +528,12 @@ jobs:
           STORAGE: ${{ matrix.storage }}
         run: |
           set --
+          if [ "$SCHEME" = https ]; then
+            set -- -v "$PWD/tls:/etc/burst/tls:ro"
+            export CURL_CA_BUNDLE="$PWD/tls/tls.crt"
+          fi
           if [ "$STORAGE" = gateway ]; then
-            set -- \
+            set -- "$@" \
               -e BURST_S3_REGION=us-east-1 \
               -e BURST_S3_BUCKET=burst-files \
               -e BURST_S3_ACCESS_KEY_ID=burst \
@@ -522,7 +555,7 @@ jobs:
             "$@" \
             localhost/burst-aio:e2e
           for i in $(seq 1 60); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/channels 2>/dev/null) || true
+            code=$(curl -s -o /dev/null -w '%{http_code}' "$GATEWAY_URL/api/channels" 2>/dev/null) || true
             [ "$code" != "000" ] && echo "All-in-one gateway ready (HTTP $code)" && exit 0
             sleep 1
           done
@@ -536,13 +569,15 @@ jobs:
             | tar xzf - --strip-components=1
           sudo mv k6 /usr/local/bin/
 
+      # k6 trusts the test certificate through SSL_CERT_FILE, as Go reads it.
       - name: Run smoke tests
-        run: k6 run tests/http/smoke.js
+        run: |
+          if [ "$SCHEME" = https ]; then export SSL_CERT_FILE="$PWD/tls/tls.crt"; fi
+          k6 run tests/http/smoke.js
 
       - name: The web client's files carry the security headers
-        env:
-          GATEWAY_URL: http://localhost:8080
         run: |
+          if [ "$SCHEME" = https ]; then export CURL_CA_BUNDLE="$PWD/tls/tls.crt"; fi
           check() {
             headers=$(curl -fsS -D - -o /dev/null "$GATEWAY_URL$1" | tr -d '\r')
             for expected in \
@@ -559,6 +594,36 @@ jobs:
           asset=$(curl -fsS "$GATEWAY_URL/channels/general" | grep -oE '/assets/[^"]+[.]js' | head -n 1)
           test -n "$asset" || { echo "::error::index.html names no script under /assets/"; exit 1; }
           check "$asset"
+
+      - name: HTTPS only, and a renewed certificate is served without a restart
+        if: matrix.scheme == 'https'
+        run: |
+          if curl -s -o /dev/null http://localhost:8080/; then
+            echo "::error::port 8080 answers plain HTTP with a certificate mounted"; exit 1
+          fi
+          served() {
+            openssl s_client -connect localhost:8080 -servername localhost </dev/null 2>/dev/null \
+              | openssl x509 -noout -fingerprint -sha256 2>/dev/null
+          }
+          before=$(served)
+          test -n "$before" || { echo "::error::the gateway serves no certificate"; exit 1; }
+          openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 1 \
+            -subj /CN=localhost -addext subjectAltName=DNS:localhost,IP:127.0.0.1 \
+            -keyout tls/next.key -out tls/next.crt
+          mv tls/next.key tls/tls.key
+          mv tls/next.crt tls/tls.crt
+          docker kill --signal HUP burst
+          for _ in $(seq 1 20); do
+            after=$(served)
+            if [ -n "$after" ] && [ "$after" != "$before" ]; then
+              echo "Renewed: $after"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "::error::the gateway still serves the old certificate"
+          docker logs burst 2>&1 | tail -n 20
+          exit 1
 
       - name: Files are where the storage setting puts them
         env:

@@ -17,6 +17,7 @@
 # Deployment
 
 - [Quick Start](guide/quick-start.md)
+- [HTTPS](guide/https.md)
 - [Backup, Restore and Upgrades](guide/backup.md)
 - [S3 Storage](guide/s3-storage.md)
 - [Barbacane Gateway](guide/barbacane.md)

@@ -15,6 +15,23 @@ export BARBACANE_MAX_UPSTREAM_RESPONSE_BYTES="$MAX_EXPORT_SIZE"
 : "${BARBACANE_TRUSTED_PUBKEY:=$(cat /etc/barbacane/trusted.pub)}"
 export BARBACANE_TRUSTED_PUBKEY
 
+# HTTPS when a certificate and key are given: BURST_TLS_CERT and BURST_TLS_KEY,
+# by default tls.crt and tls.key in /etc/burst/tls, the names a Kubernetes TLS
+# secret uses. The gateway loads them again when they change. With either one
+# given, both must be readable: the image does not fall back to plain HTTP.
+TLS_CERT="${BURST_TLS_CERT:-/etc/burst/tls/tls.crt}"
+TLS_KEY="${BURST_TLS_KEY:-/etc/burst/tls/tls.key}"
+set --
+if [ -n "${BURST_TLS_CERT:-}${BURST_TLS_KEY:-}" ] || [ -e "$TLS_CERT" ] || [ -e "$TLS_KEY" ]; then
+  for file in "$TLS_CERT" "$TLS_KEY"; do
+    if [ ! -r "$file" ]; then
+      echo "error: HTTPS needs a certificate and its key; cannot read $file" >&2
+      exit 1
+    fi
+  done
+  set -- --tls-cert "$TLS_CERT" --tls-key "$TLS_KEY"
+fi
+
 # Files go to the volume at /var/lib/burst unless BURST_STORAGE_BACKEND is
 # gateway: then to S3, through the storage sidecar. Matches burst.toml.
 STORAGE_BACKEND="${BURST_STORAGE_BACKEND:-local}"
@@ -40,9 +57,12 @@ until curl -sf http://127.0.0.1:3001/health/live >/dev/null 2>&1; do
 done
 
 # ── 4. Start public gateway (PID 1, receives signals) ──────────────────────
+# Port 8080 speaks HTTPS when a certificate was given, plain HTTP otherwise.
+# SIGHUP makes the gateway load the certificate and key again.
 exec /usr/local/bin/barbacane serve \
   --artifact /etc/barbacane/burst-api.bca \
   --listen 0.0.0.0:8080 \
   --admin-bind off \
   --allow-plaintext-upstream \
-  --max-body-size 10485760
+  --max-body-size 10485760 \
+  "$@"

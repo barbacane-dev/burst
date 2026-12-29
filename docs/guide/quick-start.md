@@ -52,7 +52,7 @@ Open `http://<host>:8080` and sign in. Your account is created at the first sign
 
 ## Next Steps
 
-- **HTTPS**: the image listens on plain HTTP, port 8080. Serve it over HTTPS by terminating TLS in front of it, at a load balancer or a reverse proxy; the gateway inside still applies every rule.
+- **HTTPS**: mount a certificate and its key, and port 8080 serves HTTPS: [HTTPS](https.md). Behind a load balancer or a reverse proxy that terminates TLS, the image serves plain HTTP.
 - **Backups**: `docker/backup.sh` and `docker/restore.sh`, in [Backup, Restore and Upgrades](backup.md).
 - **Files in S3**: [S3 Storage](s3-storage.md).
 - **More than one node**: [Installs for Several Nodes](multi-node.md).
