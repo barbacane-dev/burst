@@ -1,6 +1,6 @@
 //! Creating local accounts (ADR-015): the rules every new account meets, the
-//! first-run bootstrap, the admins an operator creates, invitations, and
-//! registration.
+//! first-run bootstrap, the admins an operator creates, the accounts an admin
+//! creates, invitations, and registration.
 
 use rand::RngExt;
 use sha2::{Digest, Sha256};
@@ -22,6 +22,8 @@ const INVITATION_PREFIX: &str = "burst_inv_";
 pub const INVITATION_TTL: jiff::SignedDuration = jiff::SignedDuration::from_hours(24);
 /// The roles an invitation grants: any but admin.
 pub const INVITATION_ROLES: [&str; 4] = ["integrator", "moderator", "member", "guest"];
+/// The roles an admin gives the accounts they create: any.
+pub const ROLES: [&str; 5] = ["admin", "integrator", "moderator", "member", "guest"];
 
 /// A local account that meets the rules, not yet created.
 #[derive(Debug, Clone)]
@@ -39,6 +41,8 @@ pub enum Origin {
     Bootstrap,
     /// `burst admin create`.
     Cli,
+    /// An admin, from the admin API.
+    Admin,
     /// Registration with an invitation.
     Invitation,
     /// Registration without one, while it is open.
@@ -50,6 +54,7 @@ impl Origin {
         match self {
             Origin::Bootstrap => "bootstrap",
             Origin::Cli => "cli",
+            Origin::Admin => "admin",
             Origin::Invitation => "invitation",
             Origin::Registration => "registration",
         }
@@ -157,6 +162,25 @@ pub async fn create_admin(
     let row = account.into_row("admin").await?;
     let user = db::users::create(pool, &row).await?;
     record(pool, &user, origin).await;
+    Ok(user)
+}
+
+/// Creates an account with a password and `role`, any of `ROLES`, as an admin.
+pub async fn create_user(
+    pool: &PgPool,
+    account: NewAccount,
+    role: &str,
+    actor: db::audit_log::Actor,
+) -> Result<db::users::UserRow, ApiError> {
+    if !ROLES.contains(&role) {
+        return Err(ApiError::BadRequest(
+            "role must be admin, integrator, moderator, member, or guest".into(),
+        ));
+    }
+    ensure_available(pool, &account).await?;
+    let row = account.into_row(role).await?;
+    let user = db::users::create(pool, &row).await?;
+    record_by(pool, &user, Origin::Admin, actor).await;
     Ok(user)
 }
 
@@ -345,14 +369,27 @@ pub async fn reset_password(
     Ok(())
 }
 
+/// Records a new account, created by the account itself.
 async fn record(pool: &PgPool, user: &db::users::UserRow, origin: Origin) {
+    let actor = db::audit_log::Actor {
+        user_id: user.id,
+        api_key: None,
+    };
+    record_by(pool, user, origin, actor).await;
+}
+
+/// Records a new account, created by `actor`. The account exists either way,
+/// so a failure is logged, not returned.
+async fn record_by(
+    pool: &PgPool,
+    user: &db::users::UserRow,
+    origin: Origin,
+    actor: db::audit_log::Actor,
+) {
     let entry = db::audit_log::insert(
         pool,
         burst_core::id::new_id(),
-        db::audit_log::Actor {
-            user_id: user.id,
-            api_key: None,
-        },
+        actor,
         "user.created",
         "user",
         user.id,

@@ -14,6 +14,8 @@ import {
   type Invitation,
 } from "../lib/api/invitations";
 import {
+  USER_ROLES,
+  createAdminUser,
   listAdminUsers,
   resetUserPassword,
   listAdminChannels,
@@ -154,6 +156,7 @@ function UsersTab() {
 
   return (
     <div className="space-y-3">
+      {passwords && <CreateUser />}
       {isLoading && <p className="text-sm text-gray-400">Loading users...</p>}
       {users.length === 0 && !isLoading && <p className="text-sm text-gray-400">No users found.</p>}
       {users.map((u) => (
@@ -220,6 +223,130 @@ function UsersTab() {
         </div>
       ))}
     </div>
+  );
+}
+
+/** Creates a Burst account with a password and a role. */
+export function CreateUser() {
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [username, setUsername] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [role, setRole] = useState("member");
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const create = useMutation({
+    mutationFn: () =>
+      createAdminUser({
+        username,
+        password,
+        role,
+        displayName: displayName.trim() || undefined,
+        email: email.trim() || undefined,
+      }),
+    onSuccess: (user) => {
+      setUsername("");
+      setDisplayName("");
+      setEmail("");
+      setPassword("");
+      setRole("member");
+      setResult({ ok: true, message: `@${user.username} can sign in with this password.` });
+      void queryClient.invalidateQueries({ queryKey: ["admin-users"] });
+    },
+    onError: (err) =>
+      setResult({
+        ok: false,
+        message: err instanceof ApiError ? (err.problem.detail ?? err.problem.title) : "The account was not created.",
+      }),
+  });
+
+  if (!open) {
+    return (
+      <div>
+        <Button onClick={() => setOpen(true)}>Create user</Button>
+      </div>
+    );
+  }
+
+  return (
+    <form
+      className="space-y-3 rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setResult(null);
+        create.mutate();
+      }}
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Input
+          id="new-user-username"
+          label="Username"
+          autoComplete="off"
+          pattern="[a-z0-9_\-]+"
+          maxLength={64}
+          required
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+        />
+        <Input
+          id="new-user-display-name"
+          label="Display name (optional)"
+          maxLength={128}
+          value={displayName}
+          onChange={(e) => setDisplayName(e.target.value)}
+        />
+        <Input
+          id="new-user-email"
+          label="Email (optional)"
+          type="email"
+          maxLength={320}
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
+        <Input
+          id="new-user-password"
+          label="Password"
+          type="password"
+          autoComplete="new-password"
+          minLength={12}
+          maxLength={256}
+          required
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
+        <div className="space-y-1">
+          <label htmlFor="new-user-role" className="block text-sm font-medium text-gray-700 dark:text-gray-300">
+            Role
+          </label>
+          <select
+            id="new-user-role"
+            value={role}
+            onChange={(e) => setRole(e.target.value)}
+            className="w-full rounded-md border border-gray-300 bg-white px-2 py-2 text-sm dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200"
+          >
+            {USER_ROLES.map((r) => (
+              <option key={r} value={r}>
+                {r.charAt(0).toUpperCase() + r.slice(1)}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <div className="flex items-center gap-2">
+        <Button type="submit" disabled={create.isPending}>
+          Create
+        </Button>
+        <Button type="button" variant="secondary" onClick={() => setOpen(false)}>
+          Close
+        </Button>
+        {result && (
+          <p role="status" className={`text-xs ${result.ok ? "text-green-600" : "text-red-600"}`}>
+            {result.message}
+          </p>
+        )}
+      </div>
+    </form>
   );
 }
 

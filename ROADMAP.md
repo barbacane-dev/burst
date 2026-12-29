@@ -304,7 +304,7 @@ Sign in without an identity provider (ADR-015).
 - [x] First-run setup page
 - [x] Invitation acceptance page, and a sign-up page while registration is open
 - [x] Admin panel: reset password, invitation management
-- [ ] Admin panel: create a user with a password
+- [x] Admin panel: create a user with a password
 
 ### Gateway tier
 

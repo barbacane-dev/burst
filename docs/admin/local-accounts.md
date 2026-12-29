@@ -69,6 +69,23 @@ printf '%s' "$PASSWORD" | docker compose exec -T burst \
 
 Both record a `user.created` entry in the [audit log](audit-log.md).
 
+## Creating an Account
+
+An admin creates an account with a password and any role, admin included,
+from the Users tab of the admin panel: a username, an optional display name
+and email address, the password and the role. Then they give the person the
+password, who signs in with the username, or the email address. From the API:
+
+```bash
+curl -X POST https://chat.example.com/api/admin/users \
+  -H "Authorization: Bearer $ADMIN_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"username": "dana", "password": "correct horse battery", "role": "member", "displayName": "Dana Scully"}'
+```
+
+Without `role`, the account is a member. A username or an email address
+another user has answers `409`. The [audit log](audit-log.md) records the
+account and the admin who created it, without the password.
+
 ## Invitations
 
 An admin invites someone to create an account, with any role but admin, from
