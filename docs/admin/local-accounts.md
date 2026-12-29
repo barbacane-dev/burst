@@ -181,6 +181,8 @@ BURST_OIDC_GROUPS_CLAIM=groups
 BARBACANE_ALLOW_INTERNAL_EGRESS=true
 ```
 
+The all-in-one image sets these itself when no identity provider is set ([Quick Start](../guide/quick-start.md)).
+
 Burst runs in `trusted-headers` mode behind it, as with an identity provider.
 The sign-in, refresh, sign-out and bootstrap operations need no token at the
 gateway, and the gateway limits each client address on them.

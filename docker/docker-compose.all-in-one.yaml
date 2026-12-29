@@ -54,16 +54,24 @@ services:
       # Barbacane authenticates every request and forwards the identity.
       BURST_AUTH_MODE: trusted-headers
       BURST_AUTH_TRUSTED_PROXIES: ${BURST_AUTH_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.1/32}
-      # OIDC provider (gateway auth)
-      BURST_OIDC_ISSUER_URL: ${BURST_OIDC_ISSUER_URL:?Set BURST_OIDC_ISSUER_URL in .env}
-      BURST_OIDC_ISSUER_OVERRIDE: ${BURST_OIDC_ISSUER_OVERRIDE:-${BURST_OIDC_ISSUER_URL}}
-      BURST_OIDC_GROUPS_CLAIM: ${BURST_OIDC_GROUPS_CLAIM:-roles}
-      # The web client's sign-in, rendered into /env.js by Burst. The client
-      # ID is the one the identity provider issued for Burst's web client; the
-      # authority is the issuer the browser signs in with: the one tokens carry
-      # by default.
-      BURST_WEB_OIDC_AUTHORITY: ${OIDC_AUTHORITY:-${BURST_OIDC_ISSUER_OVERRIDE:-${BURST_OIDC_ISSUER_URL}}}
-      BURST_WEB_OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:?Set OIDC_CLIENT_ID in .env, the web client's ID at the identity provider}
+      # Sign-in: Burst accounts, unless BURST_OIDC_ISSUER_URL names an
+      # identity provider; then the provider only, and OIDC_CLIENT_ID is
+      # required.
+      BURST_OIDC_ISSUER_URL: ${BURST_OIDC_ISSUER_URL:-}
+      BURST_OIDC_ISSUER_OVERRIDE: ${BURST_OIDC_ISSUER_OVERRIDE:-}
+      BURST_OIDC_GROUPS_CLAIM: ${BURST_OIDC_GROUPS_CLAIM:-}
+      # Burst accounts: the setup token the first admin is created with.
+      # Unset, Burst generates one at each start and logs it until then.
+      BURST_AUTH_LOCAL_SETUP_TOKEN: ${BURST_AUTH_LOCAL_SETUP_TOKEN:-}
+      # Browsers send the session cookie over HTTPS and to http://localhost
+      # only; false serves Burst accounts over plain HTTP elsewhere.
+      BURST_AUTH_LOCAL_SECURE_COOKIE: ${BURST_AUTH_LOCAL_SECURE_COOKIE:-true}
+      # The web client's sign-in with the provider, rendered into /env.js by
+      # Burst. The client ID is the one the provider issued for Burst's web
+      # client; the authority is the issuer the browser signs in with: the one
+      # tokens carry by default.
+      BURST_WEB_OIDC_AUTHORITY: ${OIDC_AUTHORITY:-${BURST_OIDC_ISSUER_OVERRIDE:-${BURST_OIDC_ISSUER_URL:-}}}
+      BURST_WEB_OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-}
       BURST_WEB_OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-}
       BURST_WEB_OIDC_SCOPE: ${OIDC_SCOPE:-}
       # Largest export archive; the image's gateways follow it.

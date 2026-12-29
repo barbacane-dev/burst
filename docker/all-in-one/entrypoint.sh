@@ -32,6 +32,37 @@ if [ -n "${BURST_TLS_CERT:-}${BURST_TLS_KEY:-}" ] || [ -e "$TLS_CERT" ] || [ -e 
   set -- --tls-cert "$TLS_CERT" --tls-key "$TLS_KEY"
 fi
 
+# Sign-in. Without an identity provider (BURST_OIDC_ISSUER_URL unset), people
+# sign in with Burst accounts and the gateway verifies the tokens Burst signs,
+# from Burst's discovery document and JWKS. With one, Burst accounts are off:
+# the gateway verifies one issuer per route.
+if [ -z "${BURST_OIDC_ISSUER_URL:-}" ]; then
+  if [ "${BURST_AUTH_LOCAL_ENABLED:-true}" = false ]; then
+    echo "error: no identity provider is set (BURST_OIDC_ISSUER_URL) and Burst accounts are off (BURST_AUTH_LOCAL_ENABLED=false): nobody could sign in" >&2
+    exit 1
+  fi
+  if [ -n "${BURST_WEB_OIDC_CLIENT_ID:-}" ]; then
+    echo "error: the web client signs in with an identity provider (OIDC_CLIENT_ID) but the gateway has none (BURST_OIDC_ISSUER_URL): set both, or neither to sign in with Burst accounts" >&2
+    exit 1
+  fi
+  export BURST_OIDC_ISSUER_URL=http://127.0.0.1:3000
+  export BURST_OIDC_ISSUER_OVERRIDE="${BURST_AUTH_LOCAL_ISSUER:-urn:burst}"
+  export BURST_OIDC_GROUPS_CLAIM=groups
+else
+  if [ "${BURST_AUTH_LOCAL_ENABLED:-false}" = true ]; then
+    echo "error: Burst accounts (BURST_AUTH_LOCAL_ENABLED=true) and an identity provider (BURST_OIDC_ISSUER_URL) cannot both be on: the gateway verifies one issuer per route" >&2
+    exit 1
+  fi
+  if [ -z "${BURST_WEB_OIDC_CLIENT_ID:-}" ]; then
+    echo "error: an identity provider is set (BURST_OIDC_ISSUER_URL) but not the web client's ID at it (OIDC_CLIENT_ID)" >&2
+    exit 1
+  fi
+  export BURST_AUTH_LOCAL_ENABLED=false
+  : "${BURST_OIDC_ISSUER_OVERRIDE:=$BURST_OIDC_ISSUER_URL}"
+  : "${BURST_OIDC_GROUPS_CLAIM:=roles}"
+  export BURST_OIDC_ISSUER_OVERRIDE BURST_OIDC_GROUPS_CLAIM
+fi
+
 # Files go to the volume at /var/lib/burst unless BURST_STORAGE_BACKEND is
 # gateway: then to S3, through the storage sidecar. Matches burst.toml.
 STORAGE_BACKEND="${BURST_STORAGE_BACKEND:-local}"
