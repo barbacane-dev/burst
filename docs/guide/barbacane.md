@@ -273,4 +273,4 @@ If the gateway rejects requests unexpectedly, check:
 - **Rate limits** — rate-limit errors return HTTP 429. Adjust thresholds in the spec
   if you see false positives during development.
 - **Spec linting** — run `vacuum lint` before compiling to catch structural problems.
-  See the [contributing guide](../CONTRIBUTING.md) for the exact command.
+  See the [contributing guide](https://github.com/barbacane-dev/burst/blob/main/CONTRIBUTING.md) for the exact command.
