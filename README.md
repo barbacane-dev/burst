@@ -77,7 +77,7 @@ Browser → nginx (:8080) ─┬─ /*     → SPA static files
 
 Two Barbacane instances wherever files go to S3 (zero-trust, minimal attack surface):
 
-- **Public gateway** — oidc-auth, acl, rate-limit, response-transformer, http-upstream, ws-upstream. Handles all API, WebSocket, and web client traffic.
+- **Public gateway** — oidc-auth, acl, rate-limit, request-size-limit, response-transformer, http-upstream, ws-upstream. Handles all API, WebSocket, and web client traffic.
 - **S3 sidecar** — s3, apikey-auth only. Internal, serves Burst's file storage operations.
 
 Barbacane validates JWTs (oidc-auth plugin) and sets `X-Auth-Consumer` / `X-Auth-Consumer-Groups` before forwarding to Burst. JIT user provisioning maps `preferred_username`, `name`, `email` from OIDC claims, and `admin` group to admin role. WebSocket auth uses `?access_token=` query param (RFC 6750 §2.3).

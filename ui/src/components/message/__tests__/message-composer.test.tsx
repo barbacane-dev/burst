@@ -2,7 +2,11 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MessageComposer } from "../message-composer";
-import { MAX_FILE_SIZE_BYTES, MAX_FILES_PER_MESSAGE } from "../../../lib/constants";
+import { DEFAULT_LIMITS } from "../../../lib/constants";
+import type { Limits } from "../../../lib/api/types";
+
+const { maxFileSize: MAX_FILE_SIZE_BYTES, maxFilesPerMessage: MAX_FILES_PER_MESSAGE } =
+  DEFAULT_LIMITS;
 
 // Mock the channels API — sendMessage is used by the mutation
 vi.mock("../../../lib/api/channels", () => ({
@@ -28,10 +32,17 @@ function createFile(name: string, sizeBytes: number): File {
   return new File([buffer], name, { type: "application/octet-stream" });
 }
 
-function renderComposer() {
+// The limits endpoint, answering with Burst's defaults unless a test sets others
+vi.mock("../../../lib/api/limits", async () => {
+  const { DEFAULT_LIMITS } = await import("../../../lib/constants");
+  return { getLimits: vi.fn().mockResolvedValue(DEFAULT_LIMITS) };
+});
+
+function renderComposer(limits: Limits = DEFAULT_LIMITS) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
+  queryClient.setQueryData(["limits"], limits);
 
   return render(
     <QueryClientProvider client={queryClient}>
@@ -78,14 +89,14 @@ describe("MessageComposer file validation", () => {
     vi.restoreAllMocks();
   });
 
-  it("rejects a file that exceeds 10 MB and shows error", () => {
+  it("rejects a file that exceeds the file limit and shows error", () => {
     const { container } = renderComposer();
     const input = getFileInput(container);
 
     const bigFile = createFile("huge.zip", MAX_FILE_SIZE_BYTES + 1);
     selectFiles(input, [bigFile]);
 
-    expect(screen.getByText(/File exceeds 10 MB limit/)).toBeInTheDocument();
+    expect(screen.getByText(/File exceeds 20 MB limit/)).toBeInTheDocument();
     expect(screen.getByText(/huge\.zip/)).toBeInTheDocument();
     // The file should NOT appear as a pill
     expect(screen.queryByText("huge.zip")?.closest("[class*='rounded-full']")).toBeFalsy();
@@ -117,6 +128,32 @@ describe("MessageComposer file validation", () => {
     expect(screen.queryByText("extra.txt")).not.toBeInTheDocument();
   });
 
+  it("rejects files that together exceed the message limit", () => {
+    const { container } = renderComposer();
+    const input = getFileInput(container);
+
+    // Each is within the 20 MB file limit; together they pass 25 MB.
+    selectFiles(input, [createFile("first.bin", 13 * 1024 * 1024)]);
+    selectFiles(input, [createFile("second.bin", 13 * 1024 * 1024)]);
+
+    expect(screen.getByText("Files exceed the 25 MB limit per message")).toBeInTheDocument();
+    expect(screen.getByText("first.bin")).toBeInTheDocument();
+    expect(screen.queryByText("second.bin")).not.toBeInTheDocument();
+  });
+
+  it("checks against the limits the server reports", () => {
+    const { container } = renderComposer({
+      maxFileSize: 1024 * 1024,
+      maxFilesPerMessage: 2,
+      maxMessageSize: 4 * 1024 * 1024,
+    });
+    const input = getFileInput(container);
+
+    selectFiles(input, [createFile("two-megs.bin", 2 * 1024 * 1024)]);
+
+    expect(screen.getByText("File exceeds 1 MB limit: two-megs.bin")).toBeInTheDocument();
+  });
+
   it("accepts valid files and shows them as pills", () => {
     const { container } = renderComposer();
     const input = getFileInput(container);
@@ -137,7 +174,7 @@ describe("MessageComposer file validation", () => {
     const bigFile = createFile("toobig.bin", MAX_FILE_SIZE_BYTES + 1024);
     selectFiles(input, [bigFile]);
 
-    const errorBanner = screen.getByText(/File exceeds 10 MB limit: toobig\.bin/);
+    const errorBanner = screen.getByText(/File exceeds 20 MB limit: toobig\.bin/);
     expect(errorBanner).toBeInTheDocument();
     // Verify it's in the red error container
     expect(errorBanner.closest("div")).toHaveClass("text-red-700");
@@ -150,13 +187,13 @@ describe("MessageComposer file validation", () => {
     // First trigger an error
     const bigFile = createFile("large.bin", MAX_FILE_SIZE_BYTES + 1);
     selectFiles(input, [bigFile]);
-    expect(screen.getByText(/File exceeds 10 MB limit/)).toBeInTheDocument();
+    expect(screen.getByText(/File exceeds 20 MB limit/)).toBeInTheDocument();
 
     // Now select a valid file — error should be cleared
     const validFile = createFile("small.txt", 512);
     selectFiles(input, [validFile]);
 
-    expect(screen.queryByText(/File exceeds 10 MB limit/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/File exceeds 20 MB limit/)).not.toBeInTheDocument();
     expect(screen.getByText("small.txt")).toBeInTheDocument();
   });
 
@@ -167,7 +204,7 @@ describe("MessageComposer file validation", () => {
     // First trigger a size error
     const bigFile = createFile("large.bin", MAX_FILE_SIZE_BYTES + 1);
     selectFiles(input, [bigFile]);
-    expect(screen.getByText(/File exceeds 10 MB limit/)).toBeInTheDocument();
+    expect(screen.getByText(/File exceeds 20 MB limit/)).toBeInTheDocument();
 
     // Fill up to max
     const batch = Array.from({ length: MAX_FILES_PER_MESSAGE }, (_, i) =>
@@ -176,7 +213,7 @@ describe("MessageComposer file validation", () => {
     selectFiles(input, batch);
 
     // Size error should be gone — now we have a count limit
-    expect(screen.queryByText(/File exceeds 10 MB limit/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/File exceeds 20 MB limit/)).not.toBeInTheDocument();
 
     // Try to exceed count
     const extra = createFile("one-more.txt", 100);

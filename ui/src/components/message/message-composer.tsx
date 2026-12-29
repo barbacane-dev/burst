@@ -8,7 +8,8 @@ import {
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Send, X, Paperclip } from "lucide-react";
 import { sendMessage } from "../../lib/api/channels";
-import { MAX_FILE_SIZE_BYTES, MAX_FILES_PER_MESSAGE } from "../../lib/constants";
+import { MESSAGE_FORM_ALLOWANCE } from "../../lib/constants";
+import { useLimits } from "../../lib/hooks/use-limits";
 import { MentionAutocomplete } from "./mention-autocomplete";
 import type { Message, PaginatedResponse, User } from "../../lib/api/types";
 
@@ -132,18 +133,26 @@ export function MessageComposer({
   }
 
   const [fileError, setFileError] = useState<string | null>(null);
+  const limits = useLimits();
 
   function validateAndAddFiles(incoming: File[]) {
     setFileError(null);
-    const tooLarge = incoming.filter((f) => f.size > MAX_FILE_SIZE_BYTES);
+    const tooLarge = incoming.filter((f) => f.size > limits.maxFileSize);
     if (tooLarge.length > 0) {
-      setFileError(`File exceeds 10 MB limit: ${tooLarge.map((f) => f.name).join(", ")}`);
+      setFileError(
+        `File exceeds ${megabytes(limits.maxFileSize)} limit: ${tooLarge.map((f) => f.name).join(", ")}`,
+      );
       return;
     }
     setFiles((prev) => {
       const combined = [...prev, ...incoming];
-      if (combined.length > MAX_FILES_PER_MESSAGE) {
-        setFileError(`Maximum ${MAX_FILES_PER_MESSAGE} files per message`);
+      if (combined.length > limits.maxFilesPerMessage) {
+        setFileError(`Maximum ${limits.maxFilesPerMessage} files per message`);
+        return prev;
+      }
+      const total = combined.reduce((sum, f) => sum + f.size, 0);
+      if (total + MESSAGE_FORM_ALLOWANCE > limits.maxMessageSize) {
+        setFileError(`Files exceed the ${megabytes(limits.maxMessageSize)} limit per message`);
         return prev;
       }
       return combined;
@@ -252,4 +261,8 @@ export function MessageComposer({
       </div>
     </form>
   );
+}
+
+function megabytes(bytes: number): string {
+  return `${Math.round(bytes / (1024 * 1024))} MB`;
 }

@@ -23,6 +23,10 @@ plugins:
     url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.1/rate-limit.wasm
     sha256: e487c02e27d6d22b988c0e02a9be5d6a7b9b6d01f8c34aa0882451059541e4cb
     plugin_toml_sha256: 90cdd45512a17970150c6db9ba02b0baa88fd2e9d58b2eed44236ed47d71e02d
+  request-size-limit:
+    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.1/request-size-limit.wasm
+    sha256: 1df3cd3b3befbd48654c157ab0a9b82890203d605831c63f4aec595a9ea8e01f
+    plugin_toml_sha256: f5763f62c917d5cf90f54d35ce2e2ac0a69204969686e1064da6e94f2fd9aaa2
   response-transformer:
     url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.1/response-transformer.wasm
     sha256: cf0d5de46a6fb656de82171b5c9d77d0e3516a3254f0365c272b4c89ea29195c

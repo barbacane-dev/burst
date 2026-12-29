@@ -122,6 +122,7 @@ Controls file storage for attachments.
 | `max_file_size` | integer | `20971520` | Maximum size per uploaded file, in bytes. Burst stops reading a larger file and answers `413` |
 | `max_files_per_message` | integer | `10` | Maximum number of files attached to a single message |
 | `max_export_size` | integer | `104857600` | Largest [data export](../admin/data-export.md) archive, in bytes; at least `max_file_size`. An export that would pass it fails. Behind the gateway, the gateway relays responses up to this size |
+| `max_message_size` | integer | `26214400` | Largest message, its files and text together, in bytes; at least `max_file_size`. Burst stops reading a larger one and answers `413`. The gateway's `--max-body-size` must be at least this: the images and the Helm chart set it from this value |
 | `blocked_extensions` | array | `["exe", "bat", "sh", "msi", "cmd", "ps1"]` | File extensions rejected on upload |
 | `cleanup_interval_secs` | integer | `3600` | How often the background cleanup task runs (seconds) |
 | `cleanup_retention_days` | integer | `30` | Days to keep soft-deleted files before permanent removal |
@@ -133,6 +134,7 @@ Controls file storage for attachments.
 backend = "local"
 local_path = "/var/lib/burst/uploads"
 max_file_size = 104857600
+max_message_size = 125829120
 ```
 
 ### S3 via Barbacane sidecar
@@ -143,6 +145,7 @@ backend = "gateway"
 gateway_url = "http://127.0.0.1:8081"
 gateway_api_key = "a-long-random-secret"
 max_file_size = 104857600
+max_message_size = 125829120
 ```
 
 When using the `gateway` backend, `local_path` is ignored. The `gateway_url`
@@ -264,6 +267,7 @@ backend = "gateway"
 gateway_url = "http://127.0.0.1:8081"
 gateway_api_key = "a-long-random-secret"
 max_file_size = 104857600
+max_message_size = 125829120
 max_files_per_message = 10
 blocked_extensions = ["exe", "bat", "cmd", "scr", "ps1", "msi"]
 cleanup_interval_secs = 3600
