@@ -29,6 +29,10 @@ describe("mention matching agrees with the server", () => {
     expect(names("@dev_ops")).toEqual(["dev_ops"]);
   });
 
+  it("keeps hyphens in the name, as usernames have them", () => {
+    expect(names("ask @jean-luc, or @ana_maria.")).toEqual(["jean-luc", "ana_maria"]);
+  });
+
   it("matches letters beyond ASCII, as Rust's is_alphanumeric does", () => {
     expect(names("merci @élodie")).toEqual(["élodie"]);
   });

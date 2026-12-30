@@ -29,7 +29,8 @@ impl Mentions {
 ///
 /// An `@` only starts a mention at the beginning of the text or after a
 /// character that is not alphanumeric, so the `@` in an email address is not
-/// one. `@channel` and `@here` are matched case-insensitively and are never
+/// one. A username runs over letters, digits, `_` and `-`, the characters
+/// usernames have. `@channel` and `@here` are matched case-insensitively and are never
 /// read as usernames, so a user of either name cannot be mentioned alone.
 pub fn parse(content: &str) -> Mentions {
     let mut mentions = Mentions::default();
@@ -40,7 +41,9 @@ pub fn parse(content: &str) -> Mentions {
         if chars[i] == '@' && (i == 0 || !chars[i - 1].is_alphanumeric()) {
             i += 1;
             let start = i;
-            while i < chars.len() && (chars[i].is_alphanumeric() || chars[i] == '_') {
+            while i < chars.len()
+                && (chars[i].is_alphanumeric() || chars[i] == '_' || chars[i] == '-')
+            {
                 i += 1;
             }
             if i > start {
@@ -71,6 +74,14 @@ mod tests {
     #[test]
     fn finds_a_mention() {
         assert_eq!(users("hey @bob check this"), vec!["bob"]);
+    }
+
+    #[test]
+    fn a_username_with_a_hyphen_is_one_mention() {
+        assert_eq!(
+            users("ask @jean-luc, or @ana_maria."),
+            vec!["jean-luc", "ana_maria"]
+        );
     }
 
     #[test]
