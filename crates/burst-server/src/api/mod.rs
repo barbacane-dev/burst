@@ -5,6 +5,7 @@ pub mod channels;
 pub mod extractors;
 pub mod health;
 pub mod limits;
+pub mod push;
 pub mod search;
 pub mod trusted_peer;
 pub mod users;

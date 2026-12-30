@@ -364,11 +364,11 @@ The existing Vite build becomes an installable web app, served by each instance 
 - [ ] Service worker with `push` and `notificationclick` handlers that open the channel or thread; navigations to `/api/*`, `/ws` and the OIDC callback go to the network
 - [x] Every serving path (nginx, and the Burst binary, which serves the client in the all-in-one image) serves `sw.js`, `manifest.webmanifest` and `env.js` with `Cache-Control: no-cache`; `env.js` is never precached
 - [x] A "new version available" prompt instead of a silent reload, so an update never discards a draft
-- [ ] Web push (RFC 8030, RFC 8291, RFC 8292): VAPID key pair generated on first start; `push_subscriptions` table; subscribe and unsubscribe endpoints; subscriptions answered 404 or 410 are deleted (ADR-007)
-- [ ] Delivery for direct messages, mentions, `@channel` and `@here`, honouring per-channel preferences and do-not-disturb, skipped while the user is active in a client (ADR-002, ADR-004)
-- [ ] Instance setting to send notifications without message text, so content stays off the browser vendors' push services
+- [x] Web push (RFC 8030, RFC 8291, RFC 8292): VAPID key pair generated on first start; `push_subscriptions` table; subscribe and unsubscribe endpoints; subscriptions answered 404 or 410 are deleted (ADR-019)
+- [x] Delivery for direct messages, mentions, `@channel` and `@here`, honouring per-channel preferences and do-not-disturb, skipped while the user is active in a client (ADR-002, ADR-004)
+- [x] Instance setting to send notifications without message text, so content stays off the browser vendors' push services
 - [ ] Settings: push on or off per device; list and revoke devices (ADR-013)
-- [ ] Gateway tier: subscription endpoints declared in the spec
+- [x] Gateway tier: subscription endpoints declared in the spec
 
 ### Infrastructure as code
 

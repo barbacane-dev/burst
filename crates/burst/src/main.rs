@@ -209,6 +209,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         state
     };
 
+    let state = if config.push.enabled {
+        let push = burst_server::push::Push::load(&pool, config.push.clone()).await?;
+        tracing::info!(hosts = ?config.push.endpoint_hosts, "sending web push");
+        state.with_push(push)
+    } else {
+        tracing::info!("web push is off");
+        state
+    };
+
     // Background cleanup task for soft-deleted attachment files (ADR-011)
     let _cleanup_handle = burst_server::services::cleanup::spawn(
         pool.clone(),

@@ -73,6 +73,8 @@ rand = "0.10"
 sha2 = "0.11"
 hmac = "0.13"
 hex = "0.4"
+# Web push keys and payloads (RFC 8291, RFC 8292); already in the tree through jsonwebtoken.
+base64 = "0.23"
 
 # Utilities
 tokio-util = { version = "0.7", features = ["rt", "io"] }

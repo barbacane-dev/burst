@@ -4,6 +4,7 @@ pub mod config;
 pub mod db;
 pub mod error;
 pub mod metrics;
+pub mod push;
 pub mod services;
 pub mod storage;
 pub mod telemetry;
@@ -33,6 +34,8 @@ pub struct AppState {
     pub oidc: Option<Arc<auth::oidc::OidcVerifier>>,
     /// Burst's own accounts and tokens; set when local accounts are enabled.
     pub local_auth: Option<Arc<auth::local::LocalAuth>>,
+    /// Web push, when `push.enabled` (ADR-019).
+    pub push: Option<Arc<push::Push>>,
 }
 
 impl AppState {
@@ -45,6 +48,11 @@ impl AppState {
     /// Enables sign-in with Burst's own accounts.
     pub fn with_local_auth(mut self, local: auth::local::LocalAuth) -> Self {
         self.local_auth = Some(Arc::new(local));
+        self
+    }
+
+    pub fn with_push(mut self, push: push::Push) -> Self {
+        self.push = Some(Arc::new(push));
         self
     }
 
@@ -67,6 +75,7 @@ impl AppState {
             config,
             oidc: None,
             local_auth: None,
+            push: None,
         }
     }
 
@@ -91,6 +100,7 @@ impl AppState {
             config,
             oidc: None,
             local_auth: None,
+            push: None,
         }
     }
 }
@@ -107,6 +117,7 @@ pub fn app_router(state: AppState) -> Router {
         .merge(api::webhooks::router())
         .merge(api::version::router())
         .merge(api::limits::router())
+        .merge(api::push::router())
         .merge(api::auth::router());
 
     Router::new()

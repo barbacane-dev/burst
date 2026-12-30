@@ -250,6 +250,24 @@ fn invitation_summary_matches_spec() {
 }
 
 #[test]
+fn push_key_matches_spec() {
+    let example = burst_server::api::push::PushKeyResponse {
+        public_key: "B".repeat(87),
+    };
+    assert_fields_match("PushKeyResponse", "PushKey", &example);
+}
+
+#[test]
+fn push_subscription_matches_spec() {
+    let example = burst_server::api::push::PushSubscriptionResponse {
+        id: "psub_0193a5e0-7c1a-7000-8000-000000000070".into(),
+        device: "Firefox on macOS".into(),
+        created_at: "2026-12-30T15:00:00Z".into(),
+    };
+    assert_fields_match("PushSubscriptionResponse", "PushSubscription", &example);
+}
+
+#[test]
 fn bootstrap_status_matches_spec() {
     let example = burst_server::api::auth::BootstrapStatus { available: true };
     assert_fields_match("BootstrapStatus", "BootstrapStatus", &example);

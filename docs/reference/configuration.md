@@ -290,6 +290,51 @@ oidc_redirect_uri = "https://chat.example/callback"
 oidc_scope = "openid profile email"
 ```
 
+## [push]
+
+Web push to the browsers members subscribe from Settings, so notifications
+reach them with no Burst window open ([ADR-019](https://github.com/barbacane-dev/burst/blob/main/adr/019-installable-app-and-web-push.md)).
+Burst sends a push to a member's browsers when it would notify them and no
+client of theirs is in use, following their per-channel preferences and do
+not disturb.
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `enabled` | boolean | `true` | Whether Burst offers push subscriptions and sends pushes. Off, the push routes answer 404 and the client hides the setting |
+| `message_text` | boolean | `true` | Whether a push carries the message text. `false` sends the author and the channel with "sent a message" or "mentioned you" |
+| `endpoint_hosts` | list of strings | the four below | The hosts Burst sends pushes to, each matching itself and its subdomains. HTTPS only, except to a loopback address listed here |
+| `contact` | string | *none* | The contact push services see in each push (RFC 8292 `sub`), a `mailto:` or `https:` URI. Unset, it is the address the browser subscribed from |
+
+The default hosts are the push services of the browsers:
+
+| Host | Browsers |
+|------|----------|
+| `fcm.googleapis.com` | Chrome, and the browsers built on it (Brave, Opera, Samsung Internet) |
+| `push.services.mozilla.com` | Firefox |
+| `push.apple.com` | Safari on macOS, iOS and iPadOS |
+| `notify.windows.com` | Edge |
+
+Burst makes these requests itself, outbound over HTTPS: an install whose
+network blocks them gets no push. The browser chooses its push service, so a
+member's endpoint is checked against this list when they subscribe and again
+before each push, and Burst follows no redirect: no member can make Burst post
+to a host of its own network.
+
+The key Burst signs pushes with (VAPID) is generated at the first start and
+kept in the database, so every node uses it and subscriptions outlive
+restarts. Each payload is encrypted for the subscribing browser (RFC 8291):
+the push service cannot read it. `message_text = false` leaves the text out
+anyway, for teams whose policy keeps message content on the instance and off
+lock screens.
+
+Example:
+
+```toml
+[push]
+message_text = false
+contact = "mailto:ops@example.com"
+```
+
 ## Full Example
 
 A production-ready configuration with S3 storage and PG NOTIFY:

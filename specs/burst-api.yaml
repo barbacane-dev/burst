@@ -381,6 +381,181 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /api/push/key:
+    get:
+      operationId: getPushKey
+      summary: Get the key browsers subscribe with
+      description: >-
+        The instance's VAPID public key (RFC 8292), which a browser passes as
+        `applicationServerKey` when it subscribes to push. 404 when web push
+        is turned off.
+      tags:
+        - Users
+      security:
+        - BearerAuth: []
+      x-barbacane-dispatch:
+        name: http-upstream
+        config:
+          url: "env://BURST_UPSTREAM_URL"
+      responses:
+        "200":
+          description: The VAPID public key
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PushKey"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/users/me/push-subscriptions:
+    get:
+      operationId: listMyPushSubscriptions
+      summary: List my devices that receive push notifications
+      description: >-
+        The browsers subscribed to the caller's push notifications, newest
+        first. A subscription made with a Burst session is listed while that
+        session lasts. Endpoints are never returned. 404 when web push is
+        turned off.
+      tags:
+        - Users
+      security:
+        - BearerAuth: []
+      x-barbacane-dispatch:
+        name: http-upstream
+        config:
+          url: "env://BURST_UPSTREAM_URL"
+      responses:
+        "200":
+          description: The subscriptions
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PushSubscriptionList"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      operationId: subscribeToPush
+      summary: Subscribe this browser to my push notifications
+      description: >-
+        Stores the browser's push subscription (RFC 8030, RFC 8291), so the
+        caller's notifications reach it while no client of theirs is in use.
+        The endpoint must be an HTTPS address of a push service the instance
+        sends to. Subscribing the same endpoint again replaces the earlier
+        subscription. Made with a Burst session, the subscription ends with
+        it. Bots answer 400; 404 when web push is turned off.
+      tags:
+        - Users
+      security:
+        - BearerAuth: []
+      x-barbacane-dispatch:
+        name: http-upstream
+        config:
+          url: "env://BURST_UPSTREAM_URL"
+      requestBody:
+        required: true
+        description: The browser's subscription, a name for the device, and the instance's address.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PushSubscriptionRequest"
+      responses:
+        "201":
+          description: Subscribed
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PushSubscription"
+        "400":
+          $ref: "#/components/responses/MalformedRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/users/me/push-subscriptions/{subscriptionId}:
+    delete:
+      operationId: unsubscribeFromPush
+      summary: Remove one of my devices from push notifications
+      description: >-
+        Ends one of the caller's push subscriptions: the device receives no
+        more pushes. 404 when it is not one of theirs, or web push is turned
+        off.
+      tags:
+        - Users
+      security:
+        - BearerAuth: []
+      x-barbacane-dispatch:
+        name: http-upstream
+        config:
+          url: "env://BURST_UPSTREAM_URL"
+      parameters:
+        - $ref: "#/components/parameters/PushSubscriptionId"
+      responses:
+        "204":
+          description: The device receives no more pushes
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+        "400":
+          $ref: "#/components/responses/MalformedRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /api/users/me/status:
     put:
       operationId: setMyStatus
@@ -6155,6 +6330,16 @@ components:
         maxLength: 73
         pattern: "^burst_rt_[0-9a-f]{64}$"
         example: "burst_rt_0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
+    PushSubscriptionId:
+      name: subscriptionId
+      in: path
+      required: true
+      description: Push subscription ID, prefixed with psub_.
+      schema:
+        type: string
+        pattern: "^psub_[0-9a-f-]{36}$"
+        maxLength: 41
+        example: "psub_0193a5e0-7c1a-7000-8000-000000000070"
     InvitationId:
       name: invitationId
       in: path
@@ -7836,6 +8021,119 @@ components:
           pattern: "^[\\s\\S]+$"
           description: The account's new password, at least 12 characters.
           example: "a different horse battery"
+
+    PushKey:
+      type: object
+      description: The key browsers subscribe to push with.
+      required:
+        - publicKey
+      properties:
+        publicKey:
+          type: string
+          pattern: "^[A-Za-z0-9_-]{87}$"
+          maxLength: 87
+          description: The VAPID public key, an uncompressed P-256 point in base64url.
+          example: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4"
+
+    PushSubscriptionRequest:
+      type: object
+      description: >-
+        A browser's push subscription, as `PushSubscription.toJSON()` gives
+        its endpoint and keys, with a name for the device and the address the
+        client runs at.
+      additionalProperties: false
+      required:
+        - endpoint
+        - keys
+        - device
+        - origin
+      properties:
+        endpoint:
+          type: string
+          format: uri
+          maxLength: 2048
+          pattern: "^https?://[^\\s]+$"
+          description: The push service's address for this browser.
+          example: "https://fcm.googleapis.com/fcm/send/dGVzdA:APA91bExample"
+        keys:
+          type: object
+          description: The browser's keys for encrypting what it is sent (RFC 8291).
+          additionalProperties: false
+          required:
+            - p256dh
+            - auth
+          properties:
+            p256dh:
+              type: string
+              pattern: "^[A-Za-z0-9_-]{87}=?$"
+              maxLength: 88
+              description: The browser's P-256 public key, uncompressed, in base64url.
+              example: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4"
+            auth:
+              type: string
+              pattern: "^[A-Za-z0-9_-]{22}(==)?$"
+              maxLength: 24
+              description: The browser's 16-byte authentication secret, in base64url.
+              example: "BTBZMqHH6r4Tts7J_aSIgg"
+        device:
+          type: string
+          minLength: 1
+          maxLength: 100
+          pattern: "^[\\s\\S]+$"
+          description: A name for the device, shown in the member's device list.
+          example: "Firefox on macOS"
+        origin:
+          type: string
+          format: uri
+          maxLength: 255
+          pattern: "^https?://[^/?#\\s]+/?$"
+          description: >-
+            The origin the client runs at: the contact push services see,
+            unless the instance sets push.contact.
+          example: "https://chat.example.com"
+
+    PushSubscription:
+      type: object
+      description: A browser that receives the member's push notifications.
+      required:
+        - id
+        - device
+        - createdAt
+      properties:
+        id:
+          type: string
+          pattern: "^psub_[0-9a-f-]{36}$"
+          maxLength: 41
+          description: The subscription's ID, prefixed with psub_.
+          example: "psub_0193a5e0-7c1a-7000-8000-000000000070"
+        device:
+          type: string
+          maxLength: 100
+          pattern: "^[\\s\\S]+$"
+          description: The device's name.
+          example: "Firefox on macOS"
+        createdAt:
+          type: string
+          format: date-time
+          description: When the browser subscribed.
+          example: "2026-12-30T15:00:00Z"
+
+    PushSubscriptionList:
+      type: object
+      description: The browsers that receive the member's push notifications.
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          maxItems: 1000
+          description: The subscriptions, newest first.
+          items:
+            $ref: "#/components/schemas/PushSubscription"
+          example:
+            - id: "psub_0193a5e0-7c1a-7000-8000-000000000070"
+              device: "Firefox on macOS"
+              createdAt: "2026-12-30T15:00:00Z"
 
     ChangePasswordRequest:
       type: object

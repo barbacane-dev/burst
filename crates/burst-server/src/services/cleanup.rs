@@ -53,8 +53,26 @@ pub fn spawn(
                     tracing::warn!(error = %e, "attachment cleanup cycle failed");
                 }
             }
+            if let Err(e) = push_cleanup(&pool).await {
+                tracing::warn!(error = %e, "push cleanup failed");
+            }
         }
     })
+}
+
+/// Removes the activity reports that expired, which a node that stopped left
+/// behind, and the push subscriptions whose Burst session has ended.
+pub async fn push_cleanup(pool: &PgPool) -> Result<(), sqlx::Error> {
+    let reports = crate::db::client_activity::delete_expired(pool).await?;
+    let subscriptions = crate::db::push_subscriptions::delete_ended(pool).await?;
+    if reports > 0 || subscriptions > 0 {
+        tracing::info!(
+            reports,
+            subscriptions,
+            "removed expired activity and ended push subscriptions"
+        );
+    }
+    Ok(())
 }
 
 /// Run one cleanup cycle: find orphaned attachments, delete their storage

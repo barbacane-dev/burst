@@ -201,6 +201,12 @@ pub type ReactionPayload = crate::api::channels::ReactionResponse;
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum ClientEvent {
     Heartbeat,
+    /// Whether the client is in use: visible, focused and recently used. An
+    /// active client holds its member's pushes back (ADR-019); it repeats the
+    /// report every 30 seconds while active.
+    Activity {
+        active: bool,
+    },
     #[serde(rename = "typing.start")]
     TypingStart {
         #[serde(rename = "channelId")]

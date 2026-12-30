@@ -104,13 +104,16 @@ You are never notified of your own messages. `channelName` is absent for direct 
 
 ## Client Events
 
-You can send these events from your client to the server.
+You can send these events from your client to the server. Each is one JSON
+object: its fields sit beside `type`, as in `{"type": "typing.start",
+"channelId": "ch_…"}`.
 
-| Type | Payload | Description |
-|------|---------|-------------|
-| `heartbeat` | `{}` | Keep the connection alive. Send every 30 seconds. |
+| Type | Fields | Description |
+|------|--------|-------------|
+| `heartbeat` | none | Keep the connection alive. Send every 30 seconds. |
 | `typing.start` | `{ channelId }` | Notify that you started typing. |
 | `typing.stop` | `{ channelId }` | Notify that you stopped typing. |
+| `activity` | `{ active }` | Report whether the client is in use. While it is, its member gets no web push. |
 
 The server does not acknowledge client events. If the connection is alive, events are processed immediately.
 
@@ -119,11 +122,20 @@ The server does not acknowledge client events. If the connection is alive, event
 Send a `heartbeat` event at least every 30 seconds to prevent the server from closing your connection. The server considers a connection dead after 60 seconds of inactivity.
 
 ```json
-{
-  "type": "heartbeat",
-  "payload": {}
-}
+{ "type": "heartbeat" }
 ```
+
+### Activity
+
+A client in use holds its member's web pushes back: it already shows their
+notifications. Send `{"type": "activity", "active": true}` while the client is
+visible, focused and was used in the last few minutes, again every 30 seconds,
+and `{"type": "activity", "active": false}` when it stops being so. A report
+holds for 75 seconds, so a client that stops reporting, as a sleeping phone
+does, gets pushes again soon after. Closing the socket ends its report.
+
+Burst records at most one report a second per socket, and repeats of `true`
+at most every 20 seconds; a change sent sooner waits for the next report.
 
 ## Gap-Fill on Reconnect
 

@@ -18,6 +18,55 @@ pub struct Config {
     pub auth: AuthConfig,
     #[serde(default)]
     pub web: WebConfig,
+    #[serde(default)]
+    pub push: PushConfig,
+}
+
+/// Web push to the browsers members subscribe (ADR-019).
+#[derive(Debug, Clone, Deserialize)]
+pub struct PushConfig {
+    /// Whether Burst offers push subscriptions and sends pushes.
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    /// Whether a push carries the message text. Without it, a notification
+    /// names the author and the channel only.
+    #[serde(default = "default_true")]
+    pub message_text: bool,
+    /// The hosts Burst sends pushes to, each matching itself and its
+    /// subdomains. A member chooses the endpoint, so this list keeps pushes
+    /// from reaching any other host. HTTPS only, except to a listed loopback
+    /// address.
+    #[serde(default = "default_push_endpoint_hosts")]
+    pub endpoint_hosts: Vec<String>,
+    /// The contact push services see in each request (RFC 8292 `sub`): a
+    /// `mailto:` or `https:` URI. Unset, it is the instance's address the
+    /// browser subscribed from.
+    #[serde(default)]
+    pub contact: Option<String>,
+}
+
+impl Default for PushConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            message_text: true,
+            endpoint_hosts: default_push_endpoint_hosts(),
+            contact: None,
+        }
+    }
+}
+
+/// The push services of Chrome and the browsers built on it, Firefox, Safari
+/// and Edge.
+fn default_push_endpoint_hosts() -> Vec<String> {
+    [
+        "fcm.googleapis.com",
+        "push.services.mozilla.com",
+        "push.apple.com",
+        "notify.windows.com",
+    ]
+    .map(String::from)
+    .to_vec()
 }
 
 /// The web client Burst serves, and the settings `/env.js` hands it.
@@ -147,6 +196,17 @@ fn default_local_issuer() -> String {
 
 /// Whether `value` is an absolute URI: a scheme, a colon and the rest, with no
 /// whitespace or control characters.
+/// A `mailto:` address or an `https:` URL, the contacts RFC 8292 names.
+fn is_push_contact(value: &str) -> bool {
+    match value.split_once(':') {
+        Some(("mailto", address)) => {
+            address.contains('@') && !address.contains(char::is_whitespace)
+        }
+        Some(("https", _)) => reqwest::Url::parse(value).is_ok_and(|url| url.host_str().is_some()),
+        _ => false,
+    }
+}
+
 fn is_absolute_uri(value: &str) -> bool {
     let Some((scheme, rest)) = value.split_once(':') else {
         return false;
@@ -301,6 +361,7 @@ pub struct AppConfig {
     pub storage: StorageConfig,
     pub websocket: WebSocketConfig,
     pub auth: AuthConfig,
+    pub push: PushConfig,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -498,6 +559,7 @@ impl Config {
                     broker: BrokerConfig::default(),
                     auth: AuthConfig::default(),
                     web: WebConfig::default(),
+                    push: PushConfig::default(),
                 },
             }
         };
@@ -609,6 +671,21 @@ impl Config {
                 )));
             }
         }
+        if let Some(contact) = &self.push.contact
+            && !is_push_contact(contact)
+        {
+            return Err(ConfigError::Invalid(format!(
+                "push.contact (or BURST_PUSH_CONTACT) '{contact}' must be a mailto: or https: URI"
+            )));
+        }
+        for host in &self.push.endpoint_hosts {
+            let ipv6 = host.parse::<std::net::Ipv6Addr>().is_ok();
+            if host.is_empty() || (!ipv6 && host.contains(['/', ':', ' '])) {
+                return Err(ConfigError::Invalid(format!(
+                    "push.endpoint_hosts entry '{host}' is not a host name or IP address"
+                )));
+            }
+        }
         for entry in &self.auth.trusted_proxies {
             if !crate::api::trusted_peer::is_valid_entry(entry) {
                 return Err(ConfigError::Invalid(format!(
@@ -624,6 +701,7 @@ impl Config {
             storage: self.storage.clone(),
             websocket: self.websocket.clone(),
             auth: self.auth.clone(),
+            push: self.push.clone(),
         }
     }
 }
@@ -824,6 +902,27 @@ fn apply_overrides(
     if let Some(v) = text("BURST_WEB_OIDC_SCOPE") {
         config.web.oidc_scope = v;
     }
+    for (name, field) in [
+        ("BURST_PUSH_ENABLED", &mut config.push.enabled),
+        ("BURST_PUSH_MESSAGE_TEXT", &mut config.push.message_text),
+    ] {
+        if let Some(v) = var(name) {
+            *field = v
+                .trim()
+                .parse()
+                .map_err(|_| ConfigError::Invalid(format!("{name} '{v}' is not true or false")))?;
+        }
+    }
+    if let Some(v) = var("BURST_PUSH_ENDPOINT_HOSTS") {
+        config.push.endpoint_hosts = v
+            .split(',')
+            .map(|h| h.trim().to_ascii_lowercase())
+            .filter(|h| !h.is_empty())
+            .collect();
+    }
+    if let Some(v) = text("BURST_PUSH_CONTACT") {
+        config.push.contact = v;
+    }
     if let Some(v) = var("BURST_TELEMETRY_OTLP_ENDPOINT") {
         config.telemetry.otlp_endpoint = Some(v).filter(|e| !e.is_empty());
     }
@@ -917,6 +1016,91 @@ mod tests {
                 local: Default::default(),
             },
             web: WebConfig::default(),
+            push: PushConfig::default(),
+        }
+    }
+
+    #[test]
+    fn push_settings_come_from_the_environment() {
+        let mut config = base();
+        let env: HashMap<&str, &str> = [
+            ("BURST_PUSH_ENABLED", "false"),
+            ("BURST_PUSH_MESSAGE_TEXT", "false"),
+            (
+                "BURST_PUSH_ENDPOINT_HOSTS",
+                " FCM.googleapis.com, 127.0.0.1 ,,",
+            ),
+            ("BURST_PUSH_CONTACT", "mailto:ops@example.com"),
+        ]
+        .into();
+        apply_overrides(&mut config, |name| env.get(name).map(|v| v.to_string()))
+            .expect("overrides");
+        assert!(!config.push.enabled);
+        assert!(!config.push.message_text);
+        assert_eq!(
+            config.push.endpoint_hosts,
+            ["fcm.googleapis.com", "127.0.0.1"]
+        );
+        assert_eq!(
+            config.push.contact.as_deref(),
+            Some("mailto:ops@example.com")
+        );
+        config.validate().expect("valid");
+    }
+
+    #[test]
+    fn push_is_on_by_default_toward_the_browser_vendors() {
+        let push = PushConfig::default();
+        assert!(push.enabled && push.message_text);
+        assert_eq!(
+            push.endpoint_hosts,
+            [
+                "fcm.googleapis.com",
+                "push.services.mozilla.com",
+                "push.apple.com",
+                "notify.windows.com"
+            ]
+        );
+        assert_eq!(push.contact, None);
+    }
+
+    #[test]
+    fn a_push_contact_is_a_mailto_or_https_uri() {
+        for good in ["mailto:ops@example.com", "https://chat.example.com"] {
+            let mut config = base();
+            config.push.contact = Some(good.into());
+            config.validate().unwrap_or_else(|e| panic!("{good}: {e}"));
+        }
+        for bad in [
+            "ops@example.com",
+            "http://chat.example.com",
+            "mailto:",
+            "urn:burst",
+        ] {
+            let mut config = base();
+            config.push.contact = Some(bad.into());
+            let err = config.validate().expect_err(bad).to_string();
+            assert!(err.contains("push.contact"), "{bad}: {err}");
+        }
+    }
+
+    #[test]
+    fn a_push_endpoint_host_is_a_name_or_an_address() {
+        for good in ["push.example.com", "127.0.0.1", "::1"] {
+            let mut config = base();
+            config.push.endpoint_hosts = vec![good.into()];
+            config.validate().unwrap_or_else(|e| panic!("{good}: {e}"));
+        }
+        for bad in [
+            "",
+            "https://push.example.com",
+            "push.example.com:443",
+            "push example",
+        ] {
+            let mut config = base();
+            config.push.endpoint_hosts = vec![bad.into()];
+            let err = config.validate().expect_err(bad).to_string();
+            assert!(err.contains("push.endpoint_hosts"), "{bad}: {err}");
         }
     }
 

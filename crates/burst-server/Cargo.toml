@@ -40,6 +40,7 @@ rand.workspace = true
 sha2.workspace = true
 hmac.workspace = true
 hex.workspace = true
+base64.workspace = true
 zip = { version = "9", default-features = false, features = ["deflate"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 

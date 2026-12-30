@@ -145,6 +145,10 @@ A refused sign-in answers `401` with `urn:burst:error:invalid-credentials`, what
 |--------|------|-------------|
 | `GET` | `/users/me` | Get your profile. |
 | `PATCH` | `/users/me` | Update your display name or email. |
+| `GET` | `/users/me/push-subscriptions` | List your devices that receive push notifications. |
+| `POST` | `/users/me/push-subscriptions` | Subscribe this browser to your push notifications. |
+| `DELETE` | `/users/me/push-subscriptions/{subscriptionId}` | Remove one of your devices from push notifications. |
+| `GET` | `/push/key` | The key browsers subscribe to push with. |
 | `PUT` | `/users/me/password` | Change your password, giving the current one; ends your other sessions. For Burst accounts. |
 | `PUT` | `/users/me/status` | Set your custom status: text, emoji, optional expiry. |
 | `DELETE` | `/users/me/status` | Clear your custom status. |

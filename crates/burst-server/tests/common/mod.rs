@@ -111,6 +111,21 @@ impl TestApp {
         self
     }
 
+    /// Turns web push on, after `configure` adjusts its settings.
+    pub async fn with_push(
+        mut self,
+        configure: impl FnOnce(&mut burst_server::config::PushConfig),
+    ) -> Self {
+        configure(&mut self.state.config.push);
+        let push = burst_server::push::Push::load(&self.state.db, self.state.config.push.clone())
+            .await
+            .expect("push");
+        self.state = self.state.with_push(push);
+        self.router = app_router(self.state.clone());
+        self.admin = admin_router(self.state.clone());
+        self
+    }
+
     /// Makes open sockets check their credential every `secs` seconds.
     pub fn with_session_check_secs(mut self, secs: u64) -> Self {
         self.state.config.websocket.session_check_secs = secs;
@@ -132,6 +147,7 @@ impl TestApp {
             },
             websocket: WebSocketConfig::default(),
             auth,
+            push: Default::default(),
         };
         let storage = Storage::Local(LocalStorage::new(storage_dir.path().to_path_buf()).unwrap());
         let mut state = AppState::new(
