@@ -5,6 +5,7 @@
 # User Guide
 
 - [Getting Started](guide/getting-started.md)
+- [Installing the App](guide/app.md)
 - [Channels & Messaging](guide/channels.md)
 - [Direct Messages](guide/direct-messages.md)
 - [Threads & Replies](guide/threads.md)

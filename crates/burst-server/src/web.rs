@@ -196,6 +196,8 @@ mod tests {
         .expect("index");
         std::fs::write(dir.path().join("assets/app-1a2b.js"), "console.log(1)").expect("js");
         std::fs::write(dir.path().join("favicon.svg"), "<svg/>").expect("svg");
+        std::fs::write(dir.path().join("sw.js"), "// build 1").expect("sw");
+        std::fs::write(dir.path().join("manifest.webmanifest"), "{}").expect("manifest");
         let config = WebConfig {
             root: Some(dir.path().to_string_lossy().into_owned()),
             ..config
@@ -278,6 +280,28 @@ mod tests {
         let (status, headers, _) = get(&client, "GET", "/favicon.svg").await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(header(&headers, "cache-control"), Some("no-cache"));
+    }
+
+    #[tokio::test]
+    async fn the_service_worker_and_the_manifest_are_revalidated_on_each_load() {
+        let client = client(WebConfig::default());
+        for (path, content_type) in [
+            ("/sw.js", "text/javascript; charset=utf-8"),
+            ("/manifest.webmanifest", "application/manifest+json"),
+        ] {
+            let (status, headers, _) = get(&client, "GET", path).await;
+            assert_eq!(status, StatusCode::OK, "{path}");
+            assert_eq!(
+                header(&headers, "content-type"),
+                Some(content_type),
+                "{path}"
+            );
+            assert_eq!(
+                header(&headers, "cache-control"),
+                Some("no-cache"),
+                "{path}"
+            );
+        }
     }
 
     #[tokio::test]

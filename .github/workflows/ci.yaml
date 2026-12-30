@@ -710,6 +710,15 @@ jobs:
           asset=$(curl -fsS "$GATEWAY_URL/channels/general" | grep -oE '/assets/[^"]+[.]js' | head -n 1)
           test -n "$asset" || { echo "::error::index.html names no script under /assets/"; exit 1; }
           check "$asset"
+          check /sw.js
+          check /manifest.webmanifest
+          for path in /sw.js /manifest.webmanifest /env.js; do
+            curl -fsS -D - -o /dev/null "$GATEWAY_URL$path" | tr -d '\r' | grep -qiFx 'cache-control: no-cache' \
+              || { echo "::error::$path is served without 'cache-control: no-cache'"; exit 1; }
+          done
+          curl -fsS -D - -o /dev/null "$GATEWAY_URL/manifest.webmanifest" | tr -d '\r' \
+            | grep -qiE '^content-type: application/manifest[+]json' \
+            || { echo "::error::the manifest is not served as application/manifest+json"; exit 1; }
 
       - name: HTTPS only, and a renewed certificate is served without a restart
         if: matrix.scheme == 'https'
@@ -858,6 +867,15 @@ jobs:
           asset=$(curl -fsS "$GATEWAY_URL/" | grep -oE '/assets/[^"]+[.]js' | head -n 1)
           test -n "$asset" || { echo "::error::index.html names no script under /assets/"; exit 1; }
           check "$asset"
+          check /sw.js
+          check /manifest.webmanifest
+          for path in /sw.js /manifest.webmanifest /env.js; do
+            curl -fsS -D - -o /dev/null "$GATEWAY_URL$path" | tr -d '\r' | grep -qiFx 'cache-control: no-cache' \
+              || { echo "::error::$path is served without 'cache-control: no-cache'"; exit 1; }
+          done
+          curl -fsS -D - -o /dev/null "$GATEWAY_URL/manifest.webmanifest" | tr -d '\r' \
+            | grep -qiE '^content-type: application/manifest[+]json' \
+            || { echo "::error::the manifest is not served as application/manifest+json"; exit 1; }
 
       - name: Seed the database
         run: |

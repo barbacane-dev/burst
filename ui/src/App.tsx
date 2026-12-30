@@ -13,6 +13,7 @@ import { CallbackPage } from "./pages/callback";
 import { SetupPage } from "./pages/setup";
 import { JoinPage } from "./pages/join";
 import { ErrorBoundary } from "./components/error-boundary";
+import { UpdatePrompt } from "./components/update-prompt";
 import { Spinner } from "./components/ui/spinner";
 import { queryClient } from "./lib/query-client";
 import type { ReactNode } from "react";
@@ -87,6 +88,7 @@ export default function App() {
   return (
     <ErrorBoundary>
       <ThemeProvider>
+        <UpdatePrompt />
         <QueryClientProvider client={queryClient}>
           <BrowserRouter>
             <AuthProvider>

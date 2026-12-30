@@ -358,12 +358,12 @@ What a team needs to try Burst and then make it its primary messaging tool: a de
 
 ### Installable app and web push
 
-The existing Vite build becomes an installable web app, served by each instance from its own origin (ADR-013).
+The existing Vite build becomes an installable web app, served by each instance from its own origin (ADR-013, ADR-019).
 
-- [ ] Web app manifest and icons, maskable included; installable from desktop browsers, Android, and the iOS 16.4+ home screen
+- [x] Web app manifest and icons, maskable included; installable from desktop browsers, Android, and the iOS 16.4+ home screen
 - [ ] Service worker with `push` and `notificationclick` handlers that open the channel or thread; navigations to `/api/*`, `/ws` and the OIDC callback go to the network
-- [ ] Every serving path (nginx, and the Burst binary, which serves the client in the all-in-one image) serves `sw.js`, `manifest.webmanifest` and `env.js` with `Cache-Control: no-cache`; `env.js` is never precached
-- [ ] A "new version available" prompt instead of a silent reload, so an update never discards a draft
+- [x] Every serving path (nginx, and the Burst binary, which serves the client in the all-in-one image) serves `sw.js`, `manifest.webmanifest` and `env.js` with `Cache-Control: no-cache`; `env.js` is never precached
+- [x] A "new version available" prompt instead of a silent reload, so an update never discards a draft
 - [ ] Web push (RFC 8030, RFC 8291, RFC 8292): VAPID key pair generated on first start; `push_subscriptions` table; subscribe and unsubscribe endpoints; subscriptions answered 404 or 410 are deleted (ADR-007)
 - [ ] Delivery for direct messages, mentions, `@channel` and `@here`, honouring per-channel preferences and do-not-disturb, skipped while the user is active in a client (ADR-002, ADR-004)
 - [ ] Instance setting to send notifications without message text, so content stays off the browser vendors' push services
