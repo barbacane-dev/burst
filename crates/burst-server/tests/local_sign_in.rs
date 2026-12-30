@@ -131,6 +131,20 @@ async fn an_email_address_signs_in_too(pool: PgPool) {
     assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
 }
 
+/// An identity provider can give a username with an `@`: it does not stand
+/// for the email address of the Burst account that has it.
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_username_from_an_identity_provider_cannot_shadow_an_email_address(pool: PgPool) {
+    let app = standalone(&pool).await;
+    common::seed_user_with_password(&pool, "alice", PASSWORD).await;
+    common::seed_user(&pool, "alice@test.example").await;
+
+    let reply = login(&app, "alice@test.example", PASSWORD).await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+    let reply = me(&app, &token(&reply, "accessToken")).await;
+    assert_eq!(reply.body["username"], "alice");
+}
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn every_refused_sign_in_gets_the_same_answer(pool: PgPool) {
     let app = standalone(&pool).await;
