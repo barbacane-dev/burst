@@ -13,6 +13,7 @@ export function ThreadPanel({
   currentUserId,
   usersById,
   picturesById,
+  canDeleteOthers = false,
   onClose,
 }: {
   channelId: string;
@@ -20,6 +21,7 @@ export function ThreadPanel({
   currentUserId: string;
   usersById: Map<string, string>;
   picturesById?: Map<string, string>;
+  canDeleteOthers?: boolean;
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
@@ -64,6 +66,7 @@ export function ThreadPanel({
             channelId={channelId}
             usersById={usersById}
             picturesById={picturesById}
+            canDeleteOthers={canDeleteOthers}
             showThreadButton={false}
           />
         )}
@@ -88,6 +91,7 @@ export function ThreadPanel({
               threadId={threadMessageId}
               usersById={usersById}
               picturesById={picturesById}
+              canDeleteOthers={canDeleteOthers}
               showThreadButton={false}
             />
           ))

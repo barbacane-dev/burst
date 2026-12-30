@@ -47,7 +47,12 @@ export interface Channel {
   unreadCount: number;
   createdAt: string;
   updatedAt: string;
+  /** The reader's notification preference, when they are a member. */
+  notify?: NotifyPreference;
 }
+
+/** What a member hears about in a channel. */
+export type NotifyPreference = "all" | "mentions" | "nothing";
 
 export interface ChannelMember {
   userId: string;

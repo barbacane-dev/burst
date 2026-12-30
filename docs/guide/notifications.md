@@ -32,12 +32,12 @@ Administrators can turn push off, or leave the message text out of pushes so the
 
 ## Per-Channel Preferences
 
-You can control notifications for each channel independently. Open the channel settings and choose:
+You can control notifications for each channel independently. Click the gear in the channel header to open **Channel settings**, and choose under **Notify me about**:
 
 | Setting | Behavior |
 |---------|----------|
-| **All** (default) | Notified on every new message |
-| **Mentions** | Notified only when someone `@mentions` you |
+| **All new messages** (default) | Notified on every new message |
+| **Mentions only** | Notified only when someone `@mentions` you |
 | **Nothing** | No notifications from this channel |
 
 ## @Mentions

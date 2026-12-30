@@ -16,24 +16,24 @@ test.describe("messages", () => {
   });
 
   test("the other member sees who is typing", async ({ page, people, apiAs, windowOf, signIn }) => {
-    const room = await channelWith(apiAs, people.dave, [people.bob]);
-    await signIn(page, people.dave);
+    const room = await channelWith(apiAs, people.ed, [people.fay]);
+    await signIn(page, people.ed);
     await page.goto(`/channels/${room.id}`);
-    const bob = await windowOf(people.bob);
+    const bob = await windowOf(people.fay);
     await bob.goto(`/channels/${room.id}`);
 
     await page.getByLabel("Message input").pressSequentially("still typ", { delay: 50 });
-    await expect(bob.getByRole("status")).toContainText(`${people.dave.displayName} is typing`);
+    await expect(bob.getByRole("status")).toContainText(`${people.ed.displayName} is typing`);
   });
 
   test("a member replies in a thread, and the author reads the reply", async ({ page, people, apiAs, windowOf, signIn }) => {
-    const room = await channelWith(apiAs, people.dave, [people.bob]);
+    const room = await channelWith(apiAs, people.gil, [people.hal]);
     const root = unique("question");
-    await signIn(page, people.dave);
+    await signIn(page, people.gil);
     await page.goto(`/channels/${room.id}`);
     await send(page, root);
 
-    const bob = await windowOf(people.bob);
+    const bob = await windowOf(people.hal);
     await bob.goto(`/channels/${room.id}`);
     await message(bob, root).hover();
     await message(bob, root).getByTitle("Reply in thread").click();
@@ -49,11 +49,11 @@ test.describe("messages", () => {
   });
 
   test("a member reacts to a message and takes the reaction back", async ({ page, people, apiAs, signIn }) => {
-    const room = await channelWith(apiAs, people.dave, [people.bob]);
+    const room = await channelWith(apiAs, people.dave, [people.fay]);
     const text = unique("react to me");
     await (await apiAs(people.dave)).post(`/channels/${room.id}/messages`, { content: text });
 
-    await signIn(page, people.bob);
+    await signIn(page, people.fay);
     await page.goto(`/channels/${room.id}`);
     await message(page, text).hover();
     await message(page, text).getByTitle("Add reaction").click();
@@ -65,11 +65,11 @@ test.describe("messages", () => {
   });
 
   test("a member pins a message, finds it in the pins, and unpins it", async ({ page, people, apiAs, signIn }) => {
-    const room = await channelWith(apiAs, people.dave, [people.bob]);
+    const room = await channelWith(apiAs, people.ed, [people.hal]);
     const text = unique("pin me");
-    await (await apiAs(people.dave)).post(`/channels/${room.id}/messages`, { content: text });
+    await (await apiAs(people.ed)).post(`/channels/${room.id}/messages`, { content: text });
 
-    await signIn(page, people.bob);
+    await signIn(page, people.hal);
     await page.goto(`/channels/${room.id}`);
     await message(page, text).hover();
     await message(page, text).getByTitle("Pin message").click();
@@ -81,8 +81,8 @@ test.describe("messages", () => {
   });
 
   test("a mention is completed from the list and shown as a mention", async ({ page, people, apiAs, signIn }) => {
-    const room = await channelWith(apiAs, people.dave, [people.bob]);
-    await signIn(page, people.dave);
+    const room = await channelWith(apiAs, people.gil, [people.bob]);
+    await signIn(page, people.gil);
     await page.goto(`/channels/${room.id}`);
     const composer = page.getByLabel("Message input");
     await composer.pressSequentially(`ping @${people.bob.username.slice(0, -1)}`);
@@ -94,7 +94,7 @@ test.describe("messages", () => {
   });
 
   test("a member sends a file, which the other member opens", async ({ page, people, apiAs, windowOf, signIn }) => {
-    const room = await channelWith(apiAs, people.dave, [people.bob]);
+    const room = await channelWith(apiAs, people.dave, [people.hal]);
     await signIn(page, people.dave);
     await page.goto(`/channels/${room.id}`);
     const name = `${unique("notes")}.txt`;
@@ -103,7 +103,7 @@ test.describe("messages", () => {
     await page.getByLabel("Send message").click();
     await expect(message(page, "the notes").getByText(name)).toBeVisible();
 
-    const bob = await windowOf(people.bob);
+    const bob = await windowOf(people.hal);
     await bob.goto(`/channels/${room.id}`);
     const link = message(bob, "the notes").getByRole("link", { name: new RegExp(name) });
     const href = await link.getAttribute("href");
@@ -112,9 +112,49 @@ test.describe("messages", () => {
     expect(await download.text()).toBe("meeting notes\n");
   });
 
+  test("a member edits their message, and the other sees the edit at once", async ({ page, people, apiAs, signIn, windowOf }) => {
+    const room = await channelWith(apiAs, people.ed, [people.gil]);
+    await signIn(page, people.ed, `/channels/${room.id}`);
+    const bob = await windowOf(people.gil, `/channels/${room.id}`);
+    const text = unique("lunch at noon");
+    await send(page, text);
+
+    await message(page, text).hover();
+    await message(page, text).getByTitle("Edit message").click();
+    const edited = text.replace("noon", "one");
+    await page.getByLabel("Edit message").fill(edited);
+    await page.getByLabel("Edit message").press("Enter");
+    await expect(message(page, edited).getByText("(edited)")).toBeVisible();
+    await expect(message(bob, edited).getByText("(edited)")).toBeVisible();
+  });
+
+  test("a member deletes their message, and a moderator deletes another's", async ({ page, people, apiAs, signIn, windowOf }) => {
+    const room = await channelWith(apiAs, people.hal, [people.fay]);
+    const mine = unique("oops");
+    const theirs = unique("off topic");
+    await (await apiAs(people.fay)).post(`/channels/${room.id}/messages`, { content: mine });
+    await (await apiAs(people.fay)).post(`/channels/${room.id}/messages`, { content: theirs });
+
+    const bob = await windowOf(people.fay, `/channels/${room.id}`);
+    await message(bob, mine).hover();
+    await message(bob, mine).getByTitle("Delete message").click();
+    await message(bob, mine).getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(message(bob, mine)).toHaveCount(0);
+
+    // The channel's owner moderates it.
+    await signIn(page, people.hal, `/channels/${room.id}`);
+    await message(page, theirs).hover();
+    await expect(message(page, theirs).getByTitle("Edit message")).toHaveCount(0);
+    await message(page, theirs).getByTitle("Delete message").click();
+    await message(page, theirs).getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(message(page, theirs)).toHaveCount(0);
+    await expect(message(bob, theirs)).toHaveCount(0);
+    await expect(page.getByText("This message was deleted").first()).toBeVisible();
+  });
+
   test("markdown renders as formatting", async ({ page, people, apiAs, signIn }) => {
-    const room = await channelWith(apiAs, people.dave, []);
-    await signIn(page, people.dave);
+    const room = await channelWith(apiAs, people.gil, []);
+    await signIn(page, people.gil);
     await page.goto(`/channels/${room.id}`);
     const tag = unique("md");
     await send(page, `${tag} **bold** and \`code\``);
@@ -123,12 +163,12 @@ test.describe("messages", () => {
   });
 
   test("a message in another channel shows as unread in the sidebar", async ({ page, people, apiAs, signIn }) => {
-    const busy = await channelWith(apiAs, people.dave, [people.bob], "busy");
-    const quiet = await channelWith(apiAs, people.dave, [people.bob], "quiet");
-    await signIn(page, people.bob);
+    const busy = await channelWith(apiAs, people.ed, [people.carol], "busy");
+    const quiet = await channelWith(apiAs, people.ed, [people.carol], "quiet");
+    await signIn(page, people.carol);
     await page.goto(`/channels/${quiet.id}`);
 
-    await (await apiAs(people.dave)).post(`/channels/${busy.id}/messages`, { content: unique("news") });
+    await (await apiAs(people.ed)).post(`/channels/${busy.id}/messages`, { content: unique("news") });
     const unread = page.getByRole("navigation").getByRole("button", { name: `${busy.name} 1`, exact: true });
     await expect(unread).toBeVisible();
     await sidebarChannel(page, busy.name).click();

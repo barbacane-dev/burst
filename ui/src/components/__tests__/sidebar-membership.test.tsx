@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import * as channelsApi from "../../lib/api/channels";
 import { wsClient } from "../../lib/ws/client";
 
 const hoisted = vi.hoisted(() => ({
@@ -104,6 +105,27 @@ describe("the sidebar follows the caller's role and memberships", () => {
     expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ["members", "ch_room"] });
     fire("channel.left", { type: "channel.left", channelId: "ch_room", userId: "usr_carol" });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["members", "ch_room"] });
+  });
+
+  it("creates a private channel when asked", async () => {
+    vi.mocked(channelsApi.createChannel).mockResolvedValue({ id: "ch_new" } as never);
+    await renderSidebar();
+    fireEvent.click(screen.getByTitle("Create channel"));
+    const dialog = screen.getByRole("dialog", { name: "Create Channel" });
+    fireEvent.change(within(dialog).getByLabelText("Channel name"), { target: { value: "secret-plans" } });
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: /Private/ }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
+    await waitFor(() =>
+      expect(channelsApi.createChannel).toHaveBeenCalledWith({ name: "secret-plans", kind: "private" }),
+    );
+  });
+
+  it("refreshes a channel when it is renamed or archived", async () => {
+    await renderSidebar("/channels/ch_room");
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    fire("channel.updated", { type: "channel.updated", channelId: "ch_room" });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["channel", "ch_room"] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["channels"] });
   });
 
   it("stays put when someone else leaves, or when they leave another channel", async () => {
