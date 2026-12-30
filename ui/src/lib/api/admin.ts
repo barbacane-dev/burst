@@ -47,6 +47,25 @@ export async function updateAdminUser(
   });
 }
 
+/** The roles an admin gives an account: any. */
+export const USER_ROLES = ["admin", "integrator", "moderator", "member", "guest"] as const;
+
+export interface CreateUserRequest {
+  username: string;
+  password: string;
+  role: string;
+  displayName?: string;
+  email?: string;
+}
+
+/** Creates a Burst account with a password. */
+export async function createAdminUser(body: CreateUserRequest): Promise<AdminUser> {
+  return apiFetch<AdminUser>("/admin/users", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
 /** Gives a Burst account a new password and ends its sessions. */
 export async function resetUserPassword(userId: string, password: string): Promise<void> {
   return apiFetch<void>(`/admin/users/${userId}/password`, {

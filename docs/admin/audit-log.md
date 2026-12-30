@@ -8,7 +8,7 @@ The audit log captures actions that change the security posture or structure of 
 
 | Action | Description |
 |--------|-------------|
-| `user.created` | A Burst account was created: an admin by the first-run bootstrap or `burst admin create`, or an account by an invitation or open registration (`via` names which). |
+| `user.created` | A Burst account was created: an admin by the first-run bootstrap or `burst admin create`, an account by an admin, or an account by an invitation or open registration (`via` names which: `bootstrap`, `cli`, `admin`, `invitation` or `registration`). |
 | `invitation.created` | An admin invited someone, with a role. |
 | `invitation.revoked` | An admin revoked an invitation. |
 | `user.password_reset` | An admin gave a user a new password, ending the user's sessions. |

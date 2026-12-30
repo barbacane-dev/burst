@@ -20,7 +20,7 @@ use crate::error::ApiError;
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/admin/users", get(list_users))
+        .route("/admin/users", get(list_users).post(create_user))
         .route("/admin/users/{user_id}", get(get_user).patch(update_user))
         .route("/admin/users/{user_id}/password", put(reset_password))
         .route(
@@ -169,6 +169,42 @@ fn parse_channel_id(channel_id: &str) -> Result<uuid::Uuid, ApiError> {
     burst_core::id::parse_prefixed_id(channel_id, "ch_")
         .or_else(|| uuid::Uuid::parse_str(channel_id).ok())
         .ok_or_else(|| ApiError::BadRequest("invalid channel ID".into()))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CreateUserRequest {
+    username: String,
+    password: String,
+    #[serde(default = "default_role")]
+    role: String,
+    display_name: Option<String>,
+    email: Option<String>,
+}
+
+fn default_role() -> String {
+    "member".into()
+}
+
+/// Creates an account with a password, any role.
+async fn create_user(
+    admin: AdminUser,
+    State(state): State<AppState>,
+    Json(body): Json<CreateUserRequest>,
+) -> Result<(axum::http::StatusCode, Json<AdminUserResponse>), ApiError> {
+    let account = crate::services::local_accounts::NewAccount::new(
+        &body.username,
+        body.display_name.as_deref(),
+        body.email.as_deref(),
+        &body.password,
+    )?;
+    let user =
+        crate::services::local_accounts::create_user(&state.db, account, &body.role, admin.actor())
+            .await?;
+    Ok((
+        axum::http::StatusCode::CREATED,
+        Json(user_to_response(&user)),
+    ))
 }
 
 async fn get_user(

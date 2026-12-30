@@ -115,6 +115,38 @@ export default function () {
     check(none, { "No token → 401": (r) => r.status === 401 });
   });
 
+  group("An admin creates an account", () => {
+    const admin = {
+      headers: { ...json.headers, Authorization: `Bearer ${session.accessToken}` },
+    };
+    const username = `member${Date.now()}`;
+    const memberPassword = "a member passphrase";
+    const created = http.post(
+      `${GATEWAY}/api/admin/users`,
+      JSON.stringify({ username, password: memberPassword, role: "member", displayName: "Smoke Member" }),
+      admin,
+    );
+    check(created, {
+      "Create user → 201": (r) => r.status === 201,
+      "The account has its role": (r) => r.json("username") === username && r.json("role") === "member",
+    });
+    const unknown = http.post(
+      `${GATEWAY}/api/admin/users`,
+      JSON.stringify({ username: `${username}x`, password: memberPassword, isAdmin: true }),
+      admin,
+    );
+    check(unknown, { "Create user with an unknown field → 400": (r) => r.status === 400 });
+
+    const member = post("/api/auth/login", { username, password: memberPassword });
+    check(member, { "The new account signs in → 200": (r) => r.status === 200 });
+    const refused = http.post(
+      `${GATEWAY}/api/admin/users`,
+      JSON.stringify({ username: `${username}y`, password: memberPassword }),
+      { headers: { ...json.headers, Authorization: `Bearer ${member.json("accessToken")}` } },
+    );
+    check(refused, { "A member creating an account → 403": (r) => r.status === 403 });
+  });
+
   group("Refresh and sign out", () => {
     const refreshed = post("/api/auth/refresh", { refreshToken: session.refreshToken });
     check(refreshed, { "Refresh → 200": (r) => r.status === 200 });
