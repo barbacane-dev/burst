@@ -1,4 +1,4 @@
-import { test, expect, signInWithForm } from "./fixtures";
+import { test, expect, signInWithForm, submitLogin } from "./fixtures";
 
 test.describe("signing in", () => {
   test("a member signs in, stays signed in across a reload, and signs out", async ({ page, people }) => {
@@ -14,10 +14,8 @@ test.describe("signing in", () => {
 
   test("a wrong password is refused with a message", async ({ page, people, expectApiError }) => {
     expectApiError(401, "POST", /^\/api\/auth\/login$/);
-    await page.goto("/login");
-    await page.locator("#username").fill(people.bob.username);
-    await page.locator("#password").fill("not the password at all");
-    await page.getByRole("button", { name: /^Sign in/ }).click();
+    const answer = await submitLogin(page, people.bob.username, "not the password at all");
+    expect(answer.status()).toBe(401);
     await expect(page.getByRole("alert").or(page.getByText(/invalid|incorrect|wrong/i)).first()).toBeVisible();
     await expect(page).toHaveURL(/\/login$/);
   });

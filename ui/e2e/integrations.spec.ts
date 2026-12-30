@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { test, expect, message, unique } from "./fixtures";
+import { test, expect, message, submitLogin, unique } from "./fixtures";
 
 test.describe("integrations and custom emoji", () => {
   test("an incoming webhook made in the admin panel posts into its channel", async ({ page, people, apiAs, signIn }) => {
@@ -54,10 +54,7 @@ test.describe("integrations and custom emoji", () => {
     const username = unique("gus");
     const guest = { username, displayName: `Gus ${username}`, password: "a guest's passphrase" };
     await (await apiAs(people.alice)).post("/admin/users", { ...guest, role: "guest" });
-    await page.goto("/login");
-    await page.locator("#username").fill(guest.username);
-    await page.locator("#password").fill(guest.password);
-    await page.getByRole("button", { name: /^Sign in/ }).click();
+    await submitLogin(page, guest.username, guest.password);
     await expect(page.getByRole("navigation").getByRole("heading", { name: "Channels" })).toBeVisible();
     await expect(page.getByTitle("Browse channels")).toHaveCount(0);
     await expect(page.getByTitle("Create channel")).toHaveCount(0);

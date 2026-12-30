@@ -30,13 +30,32 @@ function watch(page: Page, failures: string[], expected: Expected[]) {
   page.on("pageerror", (error) => failures.push(`uncaught error: ${error.message}`));
 }
 
+/**
+ * Submits the login form and returns the server's answer. The gateway allows
+ * 20 sign-ins a minute from one address; a refusal is waited out.
+ */
+export async function submitLogin(page: Page, username: string, password: string) {
+  for (let attempt = 0; ; attempt++) {
+    await page.goto("/login");
+    await page.locator("#username").fill(username);
+    await page.locator("#password").fill(password);
+    const answer = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/api/auth/login"));
+    await page.getByRole("button", { name: /^Sign in/ }).click();
+    const response = await answer;
+    if (response.status() !== 429 || attempt >= 8) return response;
+    await page.waitForTimeout(retryAfter(response.headers()));
+  }
+}
+
 /** Signs `person` in through the login form and waits for the app. */
 export async function signInWithForm(page: Page, person: Person) {
-  await page.goto("/login");
-  await page.locator("#username").fill(person.username);
-  await page.locator("#password").fill(person.password);
-  await page.getByRole("button", { name: /^Sign in/ }).click();
+  await submitLogin(page, person.username, person.password);
   await expect(page.getByTitle("Create channel")).toBeVisible({ timeout: 15_000 });
+}
+
+/** How long a 429 asks to wait, in milliseconds, within reason. */
+export function retryAfter(headers: Record<string, string>): number {
+  return Math.min(Math.max(Number(headers["retry-after"] ?? "10"), 1), 30) * 1000;
 }
 
 /**
@@ -118,6 +137,8 @@ export const test = base.extend<Fixtures & { failures: string[]; expected: Expec
       // The client tries to resume a session from its cookie before anyone
       // has signed in.
       { status: 401, method: "POST", path: /^\/api\/auth\/refresh$/ },
+      // The gateway's limit on sign-ins, which signInWithForm waits out.
+      { status: 429, method: "POST", path: /^\/api\/auth\/login$/ },
     ]);
   },
   people: async ({}, use) => {

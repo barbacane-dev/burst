@@ -1,4 +1,4 @@
-import { test, expect, newcomer, signInWithForm, unique } from "./fixtures";
+import { test, expect, newcomer, retryAfter, signInWithForm, unique } from "./fixtures";
 
 test.describe("administration", () => {
   test("an admin creates an account, which signs in", async ({ page, people, signIn, browser }) => {
@@ -39,7 +39,11 @@ test.describe("administration", () => {
     await row.getByRole("button", { name: "Deactivate" }).click();
     await expect(row.getByText("Deactivated")).toBeVisible();
 
-    const login = await page.request.post("/api/auth/login", { data: { username: erin.username, password: erin.password } });
+    let login = await page.request.post("/api/auth/login", { data: { username: erin.username, password: erin.password } });
+    while (login.status() === 429) {
+      await page.waitForTimeout(retryAfter(login.headers()));
+      login = await page.request.post("/api/auth/login", { data: { username: erin.username, password: erin.password } });
+    }
     expect(login.status()).toBe(401);
   });
 
