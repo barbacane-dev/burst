@@ -196,10 +196,12 @@ pub async fn update(
     upd: &UpdateChannel,
 ) -> Result<Option<ChannelRow>, sqlx::Error> {
     sqlx::query_as::<_, ChannelRow>(
+        // Absent leaves a field as it is; an empty topic or description
+        // clears it.
         "UPDATE channels SET \
          name = COALESCE($2, name), \
-         topic = COALESCE($3, topic), \
-         description = COALESCE($4, description), \
+         topic = CASE WHEN $3::text IS NULL THEN topic ELSE NULLIF($3, '') END, \
+         description = CASE WHEN $4::text IS NULL THEN description ELSE NULLIF($4, '') END, \
          updated_at = now() \
          WHERE id = $1 \
          RETURNING id, kind, name, slug, topic, description, created_by, \

@@ -420,18 +420,31 @@ async fn update_channel(
     let id = parse_channel_id(&channel_id)?;
     services::require_membership(&state.db, id, auth.user_id).await?;
     require(&actor_in(&state, &auth, id).await?, Action::EditChannel)?;
+    let name = body.name.map(|n| n.trim().to_string());
+    if name.as_deref().is_some_and(str::is_empty) {
+        return Err(ApiError::BadRequest(
+            "a channel's name cannot be blank".into(),
+        ));
+    }
 
     let channel = db::channels::update(
         &state.db,
         id,
         &db::channels::UpdateChannel {
-            name: body.name,
-            topic: body.topic,
-            description: body.description,
+            name,
+            topic: body.topic.map(|t| t.trim().to_string()),
+            description: body.description.map(|d| d.trim().to_string()),
         },
     )
     .await?
     .ok_or_else(|| ApiError::NotFound("Channel".into()))?;
+
+    // Its members' clients show the new name and topic.
+    let ev = crate::ws::ServerEvent::ChannelUpdated {
+        event_id: burst_core::id::new_id().to_string(),
+        channel_id: burst_core::id::format_channel_id(id),
+    };
+    services::broadcast(&state, ev).await;
 
     Ok(Json(channel_to_response(&channel)))
 }
