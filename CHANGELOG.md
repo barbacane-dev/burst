@@ -4,6 +4,37 @@ All notable changes to Burst are documented in this file. From 0.2.0 on, each
 release's section is written by release-please from the conventional commits
 it contains; earlier sections follow [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.4.0](https://github.com/barbacane-dev/burst/compare/v0.3.1...v0.4.0) (2026-12-30)
+
+
+### ⚠ BREAKING CHANGES
+
+* **docker:** the all-in-one image and docker/docker-compose.all-in-one.yaml keep files on a volume, not in RustFS. An install with its files in RustFS keeps them by adding `-f docker/docker-compose.all-in-one.s3.yaml` to its compose command; moving them to the volume is not automatic.
+
+### Features
+
+* **auth:** an admin creates an account with a password ([#116](https://github.com/barbacane-dev/burst/issues/116)) ([bdad1d2](https://github.com/barbacane-dev/burst/commit/bdad1d2476f896bcced0afacd6ad5fbd5cca5bbb))
+* **auth:** an admin resets a password; deactivation ends sessions for good ([#106](https://github.com/barbacane-dev/burst/issues/106)) ([800b4d9](https://github.com/barbacane-dev/burst/commit/800b4d9111c9ddaeee35a232849331f7b40c7540))
+* **auth:** browsers keep the refresh token in an HttpOnly cookie ([#104](https://github.com/barbacane-dev/burst/issues/104)) ([baf827c](https://github.com/barbacane-dev/burst/commit/baf827c4617d1eaf6d87a63be6d205d22cfb91cf))
+* **auth:** create the first admin, from the API or the command line ([#101](https://github.com/barbacane-dev/burst/issues/101)) ([26b5c37](https://github.com/barbacane-dev/burst/commit/26b5c37c6a915cd3637fa5f5a8f2bf9f27e051b2))
+* **auth:** invitations, and open registration as a setting ([#108](https://github.com/barbacane-dev/burst/issues/108)) ([1b626bd](https://github.com/barbacane-dev/burst/commit/1b626bd4f3d9c5c2049449921abbd80a46aceceb))
+* **auth:** sign in with a Burst account ([#100](https://github.com/barbacane-dev/burst/issues/100)) ([7fa48c7](https://github.com/barbacane-dev/burst/commit/7fa48c747bb3a3e8ead2843b05102bccf226c00c))
+* **auth:** the gateway verifies Burst's tokens with Burst as its issuer ([#103](https://github.com/barbacane-dev/burst/issues/103)) ([c05bd69](https://github.com/barbacane-dev/burst/commit/c05bd69c25d1aefb1ac9ffa05f81916296b6a902))
+* **docker:** back up and restore the all-in-one install with one command each ([#91](https://github.com/barbacane-dev/burst/issues/91)) ([d32c554](https://github.com/barbacane-dev/burst/commit/d32c554fec586e96e92762ee718f50f0ad92b2ab))
+* **docker:** the all-in-one image serves HTTPS when given a certificate ([#114](https://github.com/barbacane-dev/burst/issues/114)) ([02bcc31](https://github.com/barbacane-dev/burst/commit/02bcc31d6959735043324df30f516c48cdc8668d))
+* **docker:** the all-in-one image serves the web client through Burst ([#82](https://github.com/barbacane-dev/burst/issues/82)) ([b132c3d](https://github.com/barbacane-dev/burst/commit/b132c3d1ca93ec078bdc6fd3858fb6329f8ba084))
+* **docker:** the all-in-one image signs people in with Burst accounts unless an identity provider is set ([#115](https://github.com/barbacane-dev/burst/issues/115)) ([10de3c5](https://github.com/barbacane-dev/burst/commit/10de3c5cd8360495ff47c22dc0567e34f9b84a20))
+* **docker:** the all-in-one install is two services, with files on a volume ([5b84d54](https://github.com/barbacane-dev/burst/commit/5b84d54c6811e45f4485a73b1a5b9e09a5d6264e))
+* **ui:** join from an invitation, invitations and password resets in the admin panel ([#109](https://github.com/barbacane-dev/burst/issues/109)) ([14e389b](https://github.com/barbacane-dev/burst/commit/14e389b18aafde94ac3c516265be5d333ec8b3fc))
+* **ui:** sign in with a Burst account, and set up a new instance ([#105](https://github.com/barbacane-dev/burst/issues/105)) ([7cb7bae](https://github.com/barbacane-dev/burst/commit/7cb7bae6d9fee1e0e8979ca2c313b1889b3eadae))
+* **uploads:** one limit per message, which every install's gateway follows ([#88](https://github.com/barbacane-dev/burst/issues/88)) ([3b3cec3](https://github.com/barbacane-dev/burst/commit/3b3cec36082740cd0898bf6ca9e78470e9247296))
+
+
+### Bug Fixes
+
+* **auth:** sign-ins made at once neither skip the throttle nor exhaust memory ([#117](https://github.com/barbacane-dev/burst/issues/117)) ([067e598](https://github.com/barbacane-dev/burst/commit/067e5983a03dabc6fb4090dfa2558def41c7915d))
+* **ws:** a socket closes once its session ends or its user is deactivated ([#119](https://github.com/barbacane-dev/burst/issues/119)) ([f1ddb60](https://github.com/barbacane-dev/burst/commit/f1ddb60027e6cb6a11be5383ac40e4d85c5a1e3f))
+
 ## [0.3.1](https://github.com/barbacane-dev/burst/compare/v0.3.0...v0.3.1) (2026-12-29)
 
 
