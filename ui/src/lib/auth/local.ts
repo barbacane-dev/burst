@@ -1,7 +1,7 @@
 /**
  * Burst's own accounts (ADR-015). The refresh token lives in the
- * `burst_refresh` cookie, HttpOnly, which no script reads: these calls only
- * ask for it and let the browser send it back.
+ * `__Host-burst_refresh` cookie, HttpOnly, which no script reads: these calls
+ * only ask for it and let the browser send it back.
  */
 
 import { ApiError, type ProblemDetails } from "../api/client";

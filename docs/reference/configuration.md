@@ -126,7 +126,7 @@ sign in.
 | `max_failed_logins` | integer | `5` | Failed sign-ins for one username within the window before further attempts for it answer `429` until the window ends |
 | `failed_login_window_secs` | integer | `900` | The window failed sign-ins are counted in |
 | `open_registration` | boolean | `false` | Lets anyone who reaches the instance create a member account without an invitation |
-| `secure_cookie` | boolean | `true` | Marks the refresh token cookie `Secure`, so browsers send it over HTTPS only (Chrome and Firefox also to `http://localhost`). `false` for an instance served over plain HTTP |
+| `secure_cookie` | boolean | `true` | Hands the refresh token out as the `Secure` cookie `__Host-burst_refresh`, which browsers send over HTTPS only (Chrome and Firefox also to `http://localhost`). `false` for an instance served over plain HTTP: the cookie is then `burst_refresh`, on `/api/auth` |
 | `setup_token` | string | none | The token the first-admin bootstrap asks for, 16 to 256 characters. When absent, Burst generates one at each start and logs it while the instance has no user. Instances sharing a database need it set, since each generates its own |
 
 Passwords are stored as Argon2id hashes and need at least 12 characters. A

@@ -5,7 +5,8 @@
  * Burst's discovery document and JWKS, and its ACL reads their `groups` claim.
  *
  * Prerequisites:
- *   Burst in trusted-headers mode, with an admin created by `burst admin create`
+ *   Burst in trusted-headers mode, with an admin created by `burst admin create`,
+ *   and `auth.local.secure_cookie` on (the default)
  *   A gateway in front of it started with:
  *     BURST_OIDC_ISSUER_URL=<Burst's address, as the gateway reaches it>
  *     BURST_OIDC_ISSUER_OVERRIDE=urn:burst
@@ -47,7 +48,7 @@ function post(path, body) {
 // browser sends it. An empty jar per request keeps k6 from adding cookies of its own.
 function withCookie(path, token) {
   return http.post(`${GATEWAY}${path}`, "{}", {
-    headers: { ...json.headers, Cookie: `theme=dark; burst_refresh=${token}` },
+    headers: { ...json.headers, Cookie: `theme=dark; __Host-burst_refresh=${token}` },
     jar: new http.CookieJar(),
   });
 }
@@ -57,7 +58,7 @@ function setCookie(res) {
 }
 
 function cookieToken(res) {
-  const match = /^burst_refresh=(burst_rt_[0-9a-f]{64});/.exec(setCookie(res));
+  const match = /^__Host-burst_refresh=(burst_rt_[0-9a-f]{64});/.exec(setCookie(res));
   return match ? match[1] : undefined;
 }
 
@@ -168,11 +169,11 @@ export default function () {
     check(signedIn, {
       "Cookie sign-in → 200": (r) => r.status === 200,
       "Cookie sign-in: no refresh token in the body": (r) => r.json("refreshToken") === undefined,
-      "The cookie is HttpOnly and SameSite=Strict on /api/auth": (r) =>
+      "The cookie is HttpOnly, SameSite=Strict and Secure on /": (r) =>
         first !== undefined &&
-        /; Path=\/api\/auth;/.test(setCookie(r)) &&
+        /; Path=\/;/.test(setCookie(r)) &&
         /; HttpOnly;/.test(setCookie(r)) &&
-        /; SameSite=Strict/.test(setCookie(r)),
+        /; SameSite=Strict; Secure$/.test(setCookie(r)),
     });
 
     const refreshed = withCookie("/api/auth/refresh", first);
@@ -188,14 +189,14 @@ export default function () {
     const reused = withCookie("/api/auth/refresh", first);
     check(reused, {
       "Replaced cookie → 401, and it is removed": (r) =>
-        r.status === 401 && /^burst_refresh=; .*Max-Age=0/.test(setCookie(r)),
+        r.status === 401 && /^__Host-burst_refresh=; .*Max-Age=0/.test(setCookie(r)),
     });
 
     const again = signInForCookie();
     const out = withCookie("/api/auth/logout", cookieToken(again));
     check(out, {
       "Sign out by cookie → 204, and it is removed": (r) =>
-        r.status === 204 && /^burst_refresh=; .*Max-Age=0/.test(setCookie(r)),
+        r.status === 204 && /^__Host-burst_refresh=; .*Max-Age=0/.test(setCookie(r)),
     });
     const ended = http.get(`${GATEWAY}/api/users/me`, bearer(again.json("accessToken")));
     check(ended, { "Token of a session signed out by cookie → 401": (r) => r.status === 401 });

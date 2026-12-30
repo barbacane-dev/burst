@@ -387,7 +387,7 @@ async fn registration_without_an_invitation_needs_it_open(pool: PgPool) {
         registered.headers["set-cookie"]
             .to_str()
             .expect("ascii")
-            .starts_with("burst_refresh=burst_rt_")
+            .starts_with("__Host-burst_refresh=burst_rt_")
     );
     let me = send(
         &open,

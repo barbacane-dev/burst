@@ -40,9 +40,13 @@ fn local(state: &AppState) -> Result<&Arc<LocalAuth>, ApiError> {
 }
 
 /// The cookie a browser keeps its refresh token in, out of reach of scripts.
-pub const REFRESH_COOKIE: &str = "burst_refresh";
-/// The cookie goes only to the sign-in operations.
-const REFRESH_COOKIE_PATH: &str = "/api/auth";
+/// The `__Host-` prefix makes browsers accept it only from this host, over
+/// HTTPS, with `Path=/`: no sibling subdomain can set it.
+pub const REFRESH_COOKIE: &str = "__Host-burst_refresh";
+/// The cookie's name when it cannot be `Secure` (`auth.local.secure_cookie`
+/// off), which the prefix requires. It goes only to the sign-in operations.
+pub const PLAIN_REFRESH_COOKIE: &str = "burst_refresh";
+const PLAIN_REFRESH_COOKIE_PATH: &str = "/api/auth";
 
 /// The longest username or email address a sign-in takes, in characters.
 const MAX_LOGIN_LENGTH: usize = 320;
@@ -134,15 +138,29 @@ impl Delivery {
     }
 }
 
-/// The refresh token in the request's cookie, if any.
-fn refresh_cookie(headers: &HeaderMap) -> Option<String> {
+/// The refresh cookie's name, path and `Secure` attribute.
+fn cookie_shape(local: &LocalAuth) -> (&'static str, &'static str, &'static str) {
+    if local.config().secure_cookie {
+        (REFRESH_COOKIE, "/", "; Secure")
+    } else {
+        (PLAIN_REFRESH_COOKIE, PLAIN_REFRESH_COOKIE_PATH, "")
+    }
+}
+
+/// The refresh token in the request's cookie, if any. Only the configured
+/// name counts, so a cookie without the prefix is ignored.
+fn refresh_cookie(local: &LocalAuth, headers: &HeaderMap) -> Option<String> {
+    find_cookie(headers, cookie_shape(local).0)
+}
+
+fn find_cookie(headers: &HeaderMap, wanted: &str) -> Option<String> {
     headers
         .get_all(header::COOKIE)
         .iter()
         .filter_map(|value| value.to_str().ok())
         .flat_map(|value| value.split(';'))
         .filter_map(|pair| pair.trim().split_once('='))
-        .find(|(name, _)| *name == REFRESH_COOKIE)
+        .find(|(name, _)| *name == wanted)
         .map(|(_, value)| value.to_owned())
         .filter(|value| !value.is_empty())
 }
@@ -151,14 +169,9 @@ fn refresh_cookie(headers: &HeaderMap) -> Option<String> {
 /// `None` removes the cookie.
 fn set_cookie(local: &LocalAuth, token: Option<(&str, u64)>) -> Result<HeaderValue, ApiError> {
     let (value, max_age) = token.unwrap_or(("", 0));
-    let secure = if local.config().secure_cookie {
-        "; Secure"
-    } else {
-        ""
-    };
+    let (name, path, secure) = cookie_shape(local);
     HeaderValue::from_str(&format!(
-        "{REFRESH_COOKIE}={value}; Path={REFRESH_COOKIE_PATH}; Max-Age={max_age}; HttpOnly; \
-         SameSite=Strict{secure}"
+        "{name}={value}; Path={path}; Max-Age={max_age}; HttpOnly; SameSite=Strict{secure}"
     ))
     .map_err(|e| ApiError::Internal(format!("cannot build the refresh cookie: {e}")))
 }
@@ -223,7 +236,7 @@ async fn refresh(
     let (token, delivery) = match body.refresh_token {
         Some(token) => (token, Delivery::Body),
         None => (
-            refresh_cookie(&headers).ok_or(ApiError::Unauthorized)?,
+            refresh_cookie(local, &headers).ok_or(ApiError::Unauthorized)?,
             Delivery::Cookie,
         ),
     };
@@ -249,7 +262,10 @@ async fn logout(
     Json(body): Json<RefreshRequest>,
 ) -> Result<Response, ApiError> {
     let local = local(&state)?;
-    if let Some(token) = body.refresh_token.or_else(|| refresh_cookie(&headers)) {
+    if let Some(token) = body
+        .refresh_token
+        .or_else(|| refresh_cookie(local, &headers))
+    {
         local.sign_out(&state.db, &token).await?;
     }
     Ok((
@@ -392,22 +408,26 @@ mod tests {
     #[test]
     fn the_refresh_cookie_is_found_among_others() {
         for (values, found) in [
-            (vec!["burst_refresh=burst_rt_1"], Some("burst_rt_1")),
+            (vec!["__Host-burst_refresh=burst_rt_1"], Some("burst_rt_1")),
             (
-                vec!["theme=dark; burst_refresh=burst_rt_2; lang=en"],
+                vec!["theme=dark; __Host-burst_refresh=burst_rt_2; lang=en"],
                 Some("burst_rt_2"),
             ),
             (
-                vec!["theme=dark", "burst_refresh=burst_rt_3"],
+                vec!["theme=dark", "__Host-burst_refresh=burst_rt_3"],
                 Some("burst_rt_3"),
             ),
-            (vec!["burst_refresh_old=x; xburst_refresh=y"], None),
-            (vec!["burst_refresh="], None),
+            (vec!["burst_refresh=burst_rt_4"], None),
+            (
+                vec!["__Host-burst_refresh_old=x; x__Host-burst_refresh=y"],
+                None,
+            ),
+            (vec!["__Host-burst_refresh="], None),
             (vec!["theme=dark"], None),
             (vec![], None),
         ] {
             assert_eq!(
-                refresh_cookie(&cookies(&values)).as_deref(),
+                find_cookie(&cookies(&values), REFRESH_COOKIE).as_deref(),
                 found,
                 "{values:?}"
             );
