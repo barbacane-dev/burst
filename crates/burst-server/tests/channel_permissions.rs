@@ -192,6 +192,48 @@ async fn joining_a_public_channel_is_announced(pool: sqlx::PgPool) {
     assert!(announced);
 }
 
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_public_channel_is_joined_with_an_empty_body_of_any_type(pool: sqlx::PgPool) {
+    // The web client sends `Content-Type: application/json` with no body.
+    let app = common::TestApp::new(pool.clone());
+    let alice = common::seed_user(&pool, "alice").await.id;
+    let bob = common::seed_user(&pool, "bob").await.id;
+    for (name, headers) in [
+        ("web", &[("content-type", "application/json")][..]),
+        ("bare", &[][..]),
+    ] {
+        let room = common::seed_channel(&pool, name, alice).await.id;
+        let (status, body) = app
+            .request_with_headers(
+                "POST",
+                &format!("/api/channels/{}/members", ch(room)),
+                &auth("bob"),
+                headers,
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::NO_CONTENT, "{name}: {body}");
+        assert!(is_member(&pool, room, bob).await, "{name}");
+    }
+
+    let room = common::seed_channel(&pool, "broken", alice).await.id;
+    let (status, _) = app
+        .request_with_headers(
+            "POST",
+            &format!("/api/channels/{}/members", ch(room)),
+            &auth("bob"),
+            &[("content-type", "application/json")],
+            Some(serde_json::Value::String("{".into())),
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "a body that is not a request is refused"
+    );
+    assert!(!is_member(&pool, room, bob).await);
+}
+
 // ── Guests ───────────────────────────────────────────────────────────────────
 
 #[sqlx::test(migrations = "../../migrations")]
