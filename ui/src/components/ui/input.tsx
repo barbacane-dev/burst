@@ -1,5 +1,5 @@
+import { useId, type InputHTMLAttributes } from "react";
 import { cn } from "../../lib/utils";
-import type { InputHTMLAttributes } from "react";
 
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: string;
@@ -7,18 +7,21 @@ interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
 }
 
 export function Input({ className, label, error, id, ...props }: InputProps) {
+  // The label names the input whether or not the caller gave it an id.
+  const generated = useId();
+  const inputId = id ?? generated;
   return (
     <div className="space-y-1">
       {label && (
         <label
-          htmlFor={id}
+          htmlFor={inputId}
           className="block text-sm font-medium text-gray-700 dark:text-gray-300"
         >
           {label}
         </label>
       )}
       <input
-        id={id}
+        id={inputId}
         className={cn(
           "block w-full rounded-md border px-3 py-2 text-sm shadow-sm",
           "border-gray-300 bg-white text-gray-900",

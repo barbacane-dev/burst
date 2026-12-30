@@ -42,9 +42,12 @@ vi.mock("../../lib/use-theme", () => ({
 const handlers = new Map<string, Set<(e: unknown) => void>>();
 const fire = (type: string, payload: unknown) => handlers.get(type)?.forEach((h) => h(payload));
 
+let client: QueryClient;
+
 async function renderSidebar(path = "/channels/ch_room") {
   const { Sidebar } = await import("../layout/sidebar");
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client = qc;
   render(
     <QueryClientProvider client={qc}>
       <MemoryRouter initialEntries={[path]}>
@@ -92,6 +95,15 @@ describe("the sidebar follows the caller's role and memberships", () => {
     await renderSidebar("/channels/ch_room");
     fire("channel.left", { type: "channel.left", channelId: "ch_room", userId: "usr_bob" });
     expect(hoisted.navigateSpy).toHaveBeenCalledWith("/");
+  });
+
+  it("asks again for a channel's members when someone else leaves it, never when the caller does", async () => {
+    await renderSidebar("/channels/ch_room");
+    const invalidate = vi.spyOn(client, "invalidateQueries");
+    fire("channel.left", { type: "channel.left", channelId: "ch_room", userId: "usr_bob" });
+    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: ["members", "ch_room"] });
+    fire("channel.left", { type: "channel.left", channelId: "ch_room", userId: "usr_carol" });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["members", "ch_room"] });
   });
 
   it("stays put when someone else leaves, or when they leave another channel", async () => {

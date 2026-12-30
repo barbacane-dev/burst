@@ -53,9 +53,13 @@ export function Sidebar() {
   });
   useWsEvent<{ channelId: string; userId: string }>("channel.left", (ev) => {
     queryClient.invalidateQueries({ queryKey: ["channels"] });
-    queryClient.invalidateQueries({ queryKey: ["members", ev.channelId] });
-    // Removed from the channel on screen: it is no longer theirs to read.
-    if (ev.userId === user?.id && channelId === ev.channelId) navigate("/");
+    if (ev.userId !== user?.id) {
+      queryClient.invalidateQueries({ queryKey: ["members", ev.channelId] });
+      return;
+    }
+    // Out of the channel: it is no longer theirs to read, so its members are
+    // not asked for again, and the channel on screen closes.
+    if (channelId === ev.channelId) navigate("/");
   });
 
   const publicChannels = data?.items.filter((ch) => ch.kind === "public" || ch.kind === "private") ?? [];
@@ -323,7 +327,12 @@ function CreateChannelDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-      <div className="w-full max-w-sm rounded-lg bg-white p-6 shadow-xl dark:bg-gray-800">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Create Channel"
+        className="w-full max-w-sm rounded-lg bg-white p-6 shadow-xl dark:bg-gray-800"
+      >
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
             Create Channel
@@ -395,7 +404,12 @@ function BrowseChannelsDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-      <div className="w-full max-w-sm rounded-lg bg-white p-6 shadow-xl dark:bg-gray-800">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Browse Channels"
+        className="w-full max-w-sm rounded-lg bg-white p-6 shadow-xl dark:bg-gray-800"
+      >
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
             Browse Channels
@@ -497,7 +511,12 @@ function NewDmDialog({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-      <div className="w-full max-w-sm rounded-lg bg-white p-6 shadow-xl dark:bg-gray-800">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="New Direct Message"
+        className="w-full max-w-sm rounded-lg bg-white p-6 shadow-xl dark:bg-gray-800"
+      >
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100">
             New Direct Message
