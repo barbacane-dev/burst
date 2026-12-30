@@ -688,7 +688,7 @@ paths:
       description: >-
         Exchanges a refresh token for a new access token and a new refresh
         token. The refresh token comes from the body, or else from the
-        `burst_refresh` cookie, and the new one goes back the same way. The
+        refresh cookie, and the new one goes back the same way. The
         refresh token presented stops working; presented again, it ends its
         session. Each client address may call this 60 times a minute.
       tags:
@@ -710,6 +710,7 @@ paths:
             partition_key: client_ip
       parameters:
         - $ref: "#/components/parameters/RefreshCookie"
+        - $ref: "#/components/parameters/PlainRefreshCookie"
       requestBody:
         required: true
         description: The session's current refresh token, unless the cookie holds it.
@@ -760,7 +761,7 @@ paths:
       summary: Sign out
       description: >-
         Ends the session a refresh token belongs to, from the body or the
-        `burst_refresh` cookie, and removes the cookie; its access tokens stop
+        refresh cookie, and removes the cookie; its access tokens stop
         working at once. An unknown or ended session answers the same. Each
         client address may call this 60 times a minute.
       tags:
@@ -782,6 +783,7 @@ paths:
             partition_key: client_ip
       parameters:
         - $ref: "#/components/parameters/RefreshCookie"
+        - $ref: "#/components/parameters/PlainRefreshCookie"
       requestBody:
         required: true
         description: The refresh token of the session to end, unless the cookie holds it.
@@ -6031,12 +6033,26 @@ components:
 
   parameters:
     RefreshCookie:
-      name: burst_refresh
+      name: __Host-burst_refresh
       in: cookie
       required: false
       description: >-
         The refresh token of a browser that signed in with
         `refreshTokenCookie`. Read when the body carries none.
+      schema:
+        type: string
+        minLength: 73
+        maxLength: 73
+        pattern: "^burst_rt_[0-9a-f]{64}$"
+        example: "burst_rt_0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
+    PlainRefreshCookie:
+      name: burst_refresh
+      in: cookie
+      required: false
+      description: >-
+        The refresh cookie's name on an instance configured to serve plain
+        HTTP (`auth.local.secure_cookie` off), where the `__Host-` prefix is
+        not allowed. Ignored otherwise.
       schema:
         type: string
         minLength: 73
@@ -6325,15 +6341,16 @@ components:
           - no-store
     Set-Cookie-Refresh:
       description: >-
-        The `burst_refresh` cookie, `HttpOnly`, `SameSite=Strict`, on the path
-        `/api/auth`, and `Secure` unless configured otherwise. It holds the
-        refresh token when the client asked for the cookie or presented it,
-        and is removed (`Max-Age=0`) on sign-out.
+        The `__Host-burst_refresh` cookie, `HttpOnly`, `SameSite=Strict`,
+        `Secure`, on the path `/`. On an instance configured to serve plain
+        HTTP, `burst_refresh`, on the path `/api/auth`, without `Secure`. It
+        holds the refresh token when the client asked for the cookie or
+        presented it, and is removed (`Max-Age=0`) on sign-out.
       schema:
         type: string
         maxLength: 256
-        pattern: "^burst_refresh=(burst_rt_[0-9a-f]{64})?; "
-        example: "burst_refresh=burst_rt_0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0; Path=/api/auth; Max-Age=604800; HttpOnly; SameSite=Strict; Secure"
+        pattern: "^(__Host-)?burst_refresh=(burst_rt_[0-9a-f]{64})?; "
+        example: "__Host-burst_refresh=burst_rt_0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0; Path=/; Max-Age=604800; HttpOnly; SameSite=Strict; Secure"
     X-RateLimit-Limit:
       description: Maximum requests allowed in the current window.
       schema:
@@ -7504,8 +7521,9 @@ components:
           type: boolean
           default: false
           description: >-
-            Hands the refresh token out as the `burst_refresh` cookie, which
-            scripts cannot read, instead of in the response body. For browsers.
+            Hands the refresh token out as the `__Host-burst_refresh` cookie,
+            which scripts cannot read, instead of in the response body. For
+            browsers.
           example: true
 
     InvitationLookupRequest:
@@ -7592,7 +7610,7 @@ components:
           default: false
           description: >-
             Like a browser's sign-in, puts the new session's refresh token in
-            the `burst_refresh` cookie rather than the body.
+            the refresh cookie rather than the body.
           example: true
 
     CreateInvitationRequest:
@@ -7761,7 +7779,7 @@ components:
           pattern: "^burst_rt_[0-9a-f]{64}$"
           description: >-
             Exchanges for new tokens at `/api/auth/refresh`, once. Absent when
-            the refresh token is in the `burst_refresh` cookie.
+            the refresh token is in the refresh cookie.
           example: "burst_rt_0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
         refreshTokenExpiresIn:
           type: integer
@@ -7832,7 +7850,7 @@ components:
           default: false
           description: >-
             As at sign-in, the first admin's refresh token goes out as the
-            `burst_refresh` cookie instead of in the body.
+            refresh cookie instead of in the body.
           example: true
 
     IssuerDiscovery:

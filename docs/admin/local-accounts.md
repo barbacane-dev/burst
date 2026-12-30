@@ -146,12 +146,17 @@ same answer, whether the username exists or not.
 
 A browser keeps the refresh token where no script on the page can read it: a
 sign-in or bootstrap with `"refreshTokenCookie": true` hands it out as the
-`burst_refresh` cookie, `HttpOnly` and `SameSite=Strict`, sent only to
-`/api/auth`, and leaves it out of the response body. Refresh and sign-out read
-the cookie when their body is `{}`, a refresh replaces it, and sign-out removes
-it. The cookie is `Secure`, so browsers send it over HTTPS; Chrome and Firefox
-also send it to `http://localhost`. To serve Burst over plain HTTP otherwise,
-set `auth.local.secure_cookie` to `false`.
+`__Host-burst_refresh` cookie, `HttpOnly`, `SameSite=Strict` and `Secure`, and
+leaves it out of the response body. Refresh and sign-out read the cookie when
+their body is `{}`, a refresh replaces it, and sign-out removes it. The
+`__Host-` prefix makes browsers accept the cookie only from Burst's own host
+over HTTPS, so a site on another subdomain cannot set one in its place. The
+gateway passes it to the refresh and sign-out operations only.
+
+Browsers send a `Secure` cookie over HTTPS; Chrome and Firefox also send it to
+`http://localhost`. To serve Burst over plain HTTP otherwise, set
+`auth.local.secure_cookie` to `false`: the cookie is then `burst_refresh`,
+without `Secure`, sent only to `/api/auth`.
 
 A session ends when its refresh token goes 7 days unused. Deactivating a user
 ends all their sessions, and closes their open WebSockets within

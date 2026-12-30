@@ -508,14 +508,14 @@ fn set_cookie(reply: &Reply) -> String {
 /// The refresh token a `Set-Cookie` value stores.
 fn cookie_token(set_cookie: &str) -> String {
     set_cookie
-        .strip_prefix("burst_refresh=")
+        .strip_prefix("__Host-burst_refresh=")
         .and_then(|rest| rest.split(';').next())
         .unwrap_or_else(|| panic!("not the refresh cookie: {set_cookie}"))
         .to_string()
 }
 
 async fn with_cookie(app: &TestApp, uri: &str, token: &str) -> Reply {
-    let cookie = format!("theme=dark; burst_refresh={token}; lang=en");
+    let cookie = format!("theme=dark; __Host-burst_refresh={token}; lang=en");
     send(app, "POST", uri, &[("cookie", &cookie)], Some(json!({}))).await
 }
 
@@ -535,7 +535,7 @@ async fn a_browser_gets_its_refresh_token_as_an_httponly_cookie(pool: PgPool) {
     let cookie = set_cookie(&signed_in);
     assert!(cookie_token(&cookie).starts_with("burst_rt_"), "{cookie}");
     assert!(
-        cookie.ends_with("; Path=/api/auth; Max-Age=604800; HttpOnly; SameSite=Strict; Secure"),
+        cookie.ends_with("; Path=/; Max-Age=604800; HttpOnly; SameSite=Strict; Secure"),
         "{cookie}"
     );
     assert_eq!(
@@ -574,7 +574,7 @@ async fn a_refresh_reads_the_cookie_and_answers_with_a_new_one(pool: PgPool) {
     let reused = with_cookie(&app, "/api/auth/refresh", &first).await;
     assert_eq!(reused.status, StatusCode::UNAUTHORIZED);
     assert!(
-        set_cookie(&reused).starts_with("burst_refresh=; Path=/api/auth; Max-Age=0;"),
+        set_cookie(&reused).starts_with("__Host-burst_refresh=; Path=/; Max-Age=0;"),
         "a cookie that no longer refreshes is removed"
     );
     assert_eq!(
@@ -602,7 +602,7 @@ async fn signing_out_by_cookie_ends_the_session_and_removes_the_cookie(pool: PgP
     let out = with_cookie(&app, "/api/auth/logout", &cookie).await;
     assert_eq!(out.status, StatusCode::NO_CONTENT);
     assert!(
-        set_cookie(&out).starts_with("burst_refresh=; Path=/api/auth; Max-Age=0;"),
+        set_cookie(&out).starts_with("__Host-burst_refresh=; Path=/; Max-Age=0;"),
         "{}",
         set_cookie(&out)
     );
@@ -618,6 +618,33 @@ async fn signing_out_by_cookie_ends_the_session_and_removes_the_cookie(pool: PgP
     assert_eq!(without.status, StatusCode::NO_CONTENT, "nothing to end");
 }
 
+/// A cookie without the prefix, as a sibling subdomain could set, is not the
+/// refresh cookie.
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refresh_cookie_without_the_host_prefix_is_ignored(pool: PgPool) {
+    let app = standalone(&pool).await;
+    common::seed_user_with_password(&pool, "alice", PASSWORD).await;
+    let planted = cookie_token(&set_cookie(&login_for_a_cookie(&app).await));
+
+    let cookie = format!("burst_refresh={planted}");
+    let refreshed = send(
+        &app,
+        "POST",
+        "/api/auth/refresh",
+        &[("cookie", &cookie)],
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(refreshed.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        with_cookie(&app, "/api/auth/refresh", &planted)
+            .await
+            .status,
+        StatusCode::OK,
+        "the session was left alone"
+    );
+}
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn the_cookie_is_not_secure_when_configured_so(pool: PgPool) {
     let app = TestApp::new_standalone(pool.clone())
@@ -625,7 +652,26 @@ async fn the_cookie_is_not_secure_when_configured_so(pool: PgPool) {
         .await;
     common::seed_user_with_password(&pool, "alice", PASSWORD).await;
     let cookie = set_cookie(&login_for_a_cookie(&app).await);
-    assert!(cookie.ends_with("; HttpOnly; SameSite=Strict"), "{cookie}");
+    let token = cookie
+        .strip_prefix("burst_refresh=")
+        .and_then(|rest| rest.split(';').next())
+        .unwrap_or_else(|| panic!("no prefix without Secure: {cookie}"));
+    assert!(
+        cookie.ends_with("; Path=/api/auth; Max-Age=604800; HttpOnly; SameSite=Strict"),
+        "{cookie}"
+    );
+
+    let cookie = format!("burst_refresh={token}");
+    let refreshed = send(
+        &app,
+        "POST",
+        "/api/auth/refresh",
+        &[("cookie", &cookie)],
+        Some(json!({})),
+    )
+    .await;
+    assert_eq!(refreshed.status, StatusCode::OK, "{}", refreshed.body);
+    assert!(set_cookie(&refreshed).starts_with("burst_refresh=burst_rt_"));
 }
 
 // ── Behind a gateway ─────────────────────────────────────────────────────────

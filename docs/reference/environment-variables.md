@@ -36,7 +36,7 @@ key in `burst.toml` (see [Configuration Reference](./configuration.md)).
 | `BURST_AUTH_LOCAL_MAX_FAILED_LOGINS` | `auth.local.max_failed_logins` | `5` | Failed sign-ins per username before it is refused for the window |
 | `BURST_AUTH_LOCAL_FAILED_LOGIN_WINDOW_SECS` | `auth.local.failed_login_window_secs` | `900` | Window failed sign-ins are counted in |
 | `BURST_AUTH_LOCAL_OPEN_REGISTRATION` | `auth.local.open_registration` | `false` | Registration without an invitation, as a member |
-| `BURST_AUTH_LOCAL_SECURE_COOKIE` | `auth.local.secure_cookie` | `true` | `Secure` attribute of the refresh token cookie |
+| `BURST_AUTH_LOCAL_SECURE_COOKIE` | `auth.local.secure_cookie` | `true` | Whether the refresh token cookie is `Secure`, named `__Host-burst_refresh`; `false` names it `burst_refresh` |
 | `BURST_AUTH_LOCAL_SETUP_TOKEN` | `auth.local.setup_token` | generated at start | Token the first-admin bootstrap asks for; empty means unset |
 | `BURST_STORAGE_BACKEND` | `storage.backend` | `local` | Storage backend: `local` or `gateway` |
 | `BURST_STORAGE_LOCAL_PATH` | `storage.local_path` | `./uploads` | Local storage directory |

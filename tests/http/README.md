@@ -49,7 +49,7 @@ Signs in with a Burst account through a gateway whose `oidc-auth` has Burst as
 its issuer: discovery and keys through the gateway, a wrong password, sign-in,
 `/api/users/me` and an admin route behind the gateway's ACL, refresh, and a
 token refused once its session has signed out. The same again with the refresh
-token as the `burst_refresh` cookie, sent beside another cookie: the gateway
+token as the `__Host-burst_refresh` cookie, sent beside another cookie: the gateway
 relays `Set-Cookie` and passes the cookie only because the spec declares it.
 
 It needs Burst in `trusted-headers` mode, an admin created with `burst admin

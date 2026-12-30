@@ -132,7 +132,10 @@ async fn a_browser_bootstrapping_gets_the_refresh_cookie(pool: PgPool) {
         .to_str()
         .expect("ascii")
         .to_string();
-    assert!(cookie.starts_with("burst_refresh=burst_rt_"), "{cookie}");
+    assert!(
+        cookie.starts_with("__Host-burst_refresh=burst_rt_"),
+        "{cookie}"
+    );
     assert!(cookie.contains("; HttpOnly; SameSite=Strict"), "{cookie}");
     let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
         .await
