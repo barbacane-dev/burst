@@ -302,12 +302,15 @@ async fn a_member_subscribes_sees_and_removes_a_device(pool: sqlx::PgPool) {
 async fn subscribing_a_browser_again_replaces_its_subscription(pool: sqlx::PgPool) {
     let s = setup(&pool, |_| {}).await;
     let browser = Browser::new(&s.service, "shared");
-    s.subscribe("bob", &browser).await;
-    s.subscribe("bob", &browser).await;
+    let first = s.subscribe("bob", &browser).await;
+    let again = s.subscribe("bob", &browser).await;
+    assert_eq!(again["id"], first["id"], "the same browser keeps its id");
+    assert_eq!(again["createdAt"], first["createdAt"]);
     assert_eq!(s.devices("bob").await.len(), 1);
 
     // Carol signs in on the same browser: its pushes are hers now.
-    s.subscribe("carol", &browser).await;
+    let carols = s.subscribe("carol", &browser).await;
+    assert_ne!(carols["id"], first["id"]);
     assert!(s.devices("bob").await.is_empty());
     assert_eq!(s.devices("carol").await.len(), 1);
 }

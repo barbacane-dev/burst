@@ -155,7 +155,7 @@ async fn subscribe(
             "device must have 1 to {MAX_DEVICE_CHARS} characters"
         )));
     }
-    let row = db::push_subscriptions::upsert(
+    let upserted = db::push_subscriptions::upsert(
         &state.db,
         db::push_subscriptions::NewSubscription {
             user_id: auth.user_id,
@@ -168,8 +168,13 @@ async fn subscribe(
         },
     )
     .await?;
-    tracing::info!(user_id = %auth.user_id, subscription_id = %row.id, "push subscription added");
-    Ok((StatusCode::CREATED, Json(subscription_response(row))))
+    if upserted.created {
+        tracing::info!(user_id = %auth.user_id, subscription_id = %upserted.row.id, "push subscription added");
+    }
+    Ok((
+        StatusCode::CREATED,
+        Json(subscription_response(upserted.row)),
+    ))
 }
 
 /// Ends one of the caller's subscriptions.

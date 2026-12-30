@@ -34,21 +34,29 @@ pub struct NewSubscription<'a> {
     pub device: &'a str,
 }
 
-/// Stores the subscription. One endpoint is one browser: subscribing it again,
-/// as the same member or another, replaces the earlier row.
-pub async fn upsert(
-    pool: &PgPool,
-    new: NewSubscription<'_>,
-) -> Result<SubscriptionRow, sqlx::Error> {
+#[derive(Debug, FromRow)]
+pub struct Upserted {
+    #[sqlx(flatten)]
+    pub row: SubscriptionRow,
+    /// Whether the endpoint was new to its member.
+    pub created: bool,
+}
+
+/// Stores the subscription. One endpoint is one browser: registered again by
+/// the same member, it keeps its id and date; by another, it becomes theirs
+/// under a new id.
+pub async fn upsert(pool: &PgPool, new: NewSubscription<'_>) -> Result<Upserted, sqlx::Error> {
     sqlx::query_as(sqlx::AssertSqlSafe(format!(
         "INSERT INTO push_subscriptions AS s \
          (id, user_id, session_id, endpoint, p256dh, auth, origin, device) \
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8) \
          ON CONFLICT (endpoint) DO UPDATE SET \
-         id = EXCLUDED.id, user_id = EXCLUDED.user_id, session_id = EXCLUDED.session_id, \
+         id = CASE WHEN s.user_id = EXCLUDED.user_id THEN s.id ELSE EXCLUDED.id END, \
+         created_at = CASE WHEN s.user_id = EXCLUDED.user_id THEN s.created_at ELSE now() END, \
+         user_id = EXCLUDED.user_id, session_id = EXCLUDED.session_id, \
          p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth, origin = EXCLUDED.origin, \
-         device = EXCLUDED.device, created_at = now() \
-         RETURNING {COLUMNS}"
+         device = EXCLUDED.device \
+         RETURNING {COLUMNS}, s.id = $1 AS created"
     )))
     .bind(burst_core::id::new_id())
     .bind(new.user_id)
