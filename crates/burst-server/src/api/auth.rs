@@ -61,6 +61,9 @@ struct LoginRequest {
     password: String,
     #[serde(default)]
     refresh_token_cookie: bool,
+    /// The device token an earlier sign-in gave.
+    #[serde(default)]
+    device_token: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -215,7 +218,12 @@ async fn login(
     }
     let local = local(&state)?;
     let tokens = local
-        .sign_in(&state.db, &body.username, &body.password)
+        .sign_in(
+            &state.db,
+            &body.username,
+            &body.password,
+            body.device_token.as_deref(),
+        )
         .await?;
     tokens_response(
         local,

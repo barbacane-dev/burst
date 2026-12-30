@@ -1,6 +1,6 @@
 //! Burst's own accounts (ADR-015): the access tokens Burst signs, the
-//! sessions their refresh tokens keep alive, and the throttle on failed
-//! sign-ins.
+//! sessions their refresh tokens keep alive, the throttle on failed sign-ins,
+//! and the device tokens that tell a device which signed in before apart.
 //!
 //! Access tokens are ES256 JWTs, which Barbacane's `oidc-auth` and Burst's own
 //! verifier both accept. They name the user in `sub` and the session in `sid`;
@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use aws_lc_rs::rand::SystemRandom;
 use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair};
+use aws_lc_rs::{hkdf, hmac};
 use jsonwebtoken::jwk::{Jwk, PublicKeyUse};
 use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, Validation};
 use rand::RngExt;
@@ -20,7 +21,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::password;
-use super::throttle::LoginThrottle;
+use super::throttle::{LoginThrottle, Subject};
 use crate::config::LocalAccountsConfig;
 use crate::db;
 use crate::error::ApiError;
@@ -35,6 +36,11 @@ const REFRESH_PREFIX: &str = "burst_rt_";
 
 /// Every setup token Burst generates starts with this.
 const SETUP_PREFIX: &str = "burst_st_";
+
+/// Every device token starts with this.
+const DEVICE_PREFIX: &str = "burst_dv_";
+/// How long a device token tells its device apart at sign-in.
+const DEVICE_TOKEN_TTL: jiff::SignedDuration = jiff::SignedDuration::from_hours(90 * 24);
 
 pub struct LocalAuth {
     config: LocalAccountsConfig,
@@ -87,6 +93,8 @@ struct Key {
     encoding: EncodingKey,
     decoding: DecodingKey,
     jwk: Jwk,
+    /// Signs device tokens; derived from the private key.
+    device: hmac::Key,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -120,6 +128,10 @@ pub struct Tokens {
     pub refresh_token: Option<String>,
     /// Seconds the refresh token lasts without being used.
     pub refresh_token_expires_in: u64,
+    /// Given when a session starts, for the client to send with its next
+    /// sign-ins to this account: they count apart from other failures.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub device_token: Option<String>,
 }
 
 impl LocalAuth {
@@ -205,22 +217,31 @@ impl LocalAuth {
     }
 
     /// Signs `login` in with `password`. `login` is a username, or an email
-    /// address.
+    /// address. `device_token`, which an earlier sign-in to the account gave,
+    /// counts its failures apart from the account's.
     pub async fn sign_in(
         &self,
         pool: &PgPool,
         login: &str,
         password: &str,
+        device_token: Option<&str>,
     ) -> Result<Tokens, ApiError> {
+        let user = find_login(pool, login).await?;
+        let subject = match &user {
+            Some(user) => match device_token.and_then(|t| self.device_holder(t)) {
+                Some((holder, mac)) if holder == user.id => Subject::Device(user.id, mac),
+                _ => Subject::Account(user.id),
+            },
+            None => Subject::unknown(login),
+        };
         // Counted as a failure until it succeeds, so attempts made at once
         // cannot all pass the check.
-        if let Err(retry_after_secs) = self.throttle.attempt(login) {
+        if let Err(retry_after_secs) = self.throttle.attempt(&subject) {
             return Err(ApiError::TooManyRequests {
                 detail: "too many failed sign-ins for this username: try again later".into(),
                 retry_after_secs,
             });
         }
-        let user = find_login(pool, login).await?;
         let stored = user
             .as_ref()
             .filter(|u| !u.is_bot && u.deactivated_at.is_none())
@@ -231,7 +252,7 @@ impl LocalAuth {
         let Some(user) = user.filter(|_| matches) else {
             return Err(ApiError::InvalidCredentials);
         };
-        self.throttle.clear(login);
+        self.throttle.clear(&subject);
         self.start_session(pool, &user).await
     }
 
@@ -257,7 +278,9 @@ impl LocalAuth {
             self.refresh_expiry(),
         )
         .await?;
-        self.tokens(user, session_id, refresh)
+        let mut tokens = self.tokens(user, session_id, refresh)?;
+        tokens.device_token = self.device_token(user.id);
+        Ok(tokens)
     }
 
     /// Exchanges a refresh token for new tokens, rotating the refresh token.
@@ -318,7 +341,41 @@ impl LocalAuth {
             expires_in: self.config.access_token_ttl_secs,
             refresh_token: Some(refresh_token),
             refresh_token_expires_in: self.config.refresh_token_ttl_secs,
+            device_token: None,
         })
+    }
+
+    /// A device token for `user_id`: the user ID and the expiry, then their
+    /// HMAC-SHA256 under the newest key.
+    fn device_token(&self, user_id: Uuid) -> Option<String> {
+        let key = self.keys.first()?;
+        let expires = jiff::Timestamp::now()
+            .checked_add(DEVICE_TOKEN_TTL)
+            .ok()?
+            .as_second();
+        let mut payload = [0u8; 24];
+        payload[..16].copy_from_slice(user_id.as_bytes());
+        payload[16..].copy_from_slice(&expires.to_be_bytes());
+        let mac = hmac::sign(&key.device, &payload);
+        Some(format!(
+            "{DEVICE_PREFIX}{}{}",
+            hex::encode(payload),
+            hex::encode(mac.as_ref())
+        ))
+    }
+
+    /// The user a device token was given to, and its MAC, while the token
+    /// lasts and one of Burst's keys made it.
+    fn device_holder(&self, token: &str) -> Option<(Uuid, [u8; 32])> {
+        let bytes = hex::decode(token.strip_prefix(DEVICE_PREFIX)?).ok()?;
+        let (payload, mac) = bytes.split_at_checked(24)?;
+        let mac: [u8; 32] = mac.try_into().ok()?;
+        self.keys
+            .iter()
+            .find(|k| hmac::verify(&k.device, payload, &mac).is_ok())?;
+        let user_id = Uuid::from_slice(&payload[..16]).ok()?;
+        let expires = i64::from_be_bytes(payload[16..].try_into().ok()?);
+        (expires > jiff::Timestamp::now().as_second()).then_some((user_id, mac))
     }
 
     fn refresh_expiry(&self) -> jiff::Timestamp {
@@ -347,11 +404,17 @@ impl Key {
         jwk.common.public_key_use = Some(PublicKeyUse::Signature);
         let decoding =
             DecodingKey::from_jwk(&jwk).map_err(|e| format!("signing key {kid}: {e}"))?;
+        let device = hkdf::Salt::new(hkdf::HKDF_SHA256, b"burst device token")
+            .extract(&row.private_key)
+            .expand(&[b"v1"], hmac::HMAC_SHA256)
+            .map(hmac::Key::from)
+            .map_err(|_| format!("signing key {kid}: cannot derive the device token key"))?;
         Ok(Self {
             kid,
             encoding,
             decoding,
             jwk,
+            device,
         })
     }
 }

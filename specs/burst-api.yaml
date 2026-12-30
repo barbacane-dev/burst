@@ -633,9 +633,11 @@ paths:
       description: >-
         Exchanges a username, or an email address, and its password for an
         access token Burst signs and a refresh token. Every refusal answers
-        the same, whatever was wrong. A username is refused for a while after
-        too many failed attempts, and each client address may call this 20
-        times a minute.
+        the same, whatever was wrong. An account is refused for a while after
+        too many failed attempts, by its username and its email address alike,
+        except from a device that sends the `deviceToken` an earlier sign-in
+        returned, whose failures count apart. Each client address may call
+        this 20 times a minute.
       tags:
         - Auth
       security:
@@ -7543,6 +7545,16 @@ components:
             which scripts cannot read, instead of in the response body. For
             browsers.
           example: true
+        deviceToken:
+          type: string
+          minLength: 121
+          maxLength: 121
+          pattern: "^burst_dv_[0-9a-f]{112}$"
+          description: >-
+            The device token an earlier sign-in to this account returned. While
+            it lasts, this device's failed sign-ins count apart from the
+            account's, so failures elsewhere do not lock it out.
+          example: "burst_dv_0196f3a2c4b57d8e9f0a1b2c3d4e5f60000000006a3b2c1d0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
 
     InvitationLookupRequest:
       type: object
@@ -7806,6 +7818,16 @@ components:
           maximum: 315360000
           description: Seconds the session lasts without a refresh.
           example: 604800
+        deviceToken:
+          type: string
+          minLength: 121
+          maxLength: 121
+          pattern: "^burst_dv_[0-9a-f]{112}$"
+          description: >-
+            Returned when a session starts, for the client to keep and send with
+            its next sign-ins to this account, for 90 days. Absent from a
+            refresh.
+          example: "burst_dv_0196f3a2c4b57d8e9f0a1b2c3d4e5f60000000006a3b2c1d0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0"
 
     BootstrapStatus:
       type: object

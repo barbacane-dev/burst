@@ -186,12 +186,21 @@ with `burst admin create`.
 
 ## Failed Sign-Ins
 
-After 5 failed sign-ins for one username within 15 minutes, further attempts
-for it answer `429` until the 15 minutes have passed. Burst counts attempts per
-username, whether or not an account has it, and counts an attempt as soon as it
-starts, so attempts made at the same time get no more guesses than the limit.
-Behind Barbacane, the gateway also allows 20 sign-in attempts a minute per
-client address.
+After 5 failed sign-ins to one account within 15 minutes, further attempts
+answer `429` until the 15 minutes have passed. Sign-ins by the account's
+username and by its email address count together. Burst counts an attempt as
+soon as it starts, so attempts made at the same time get no more guesses than
+the limit. A login that names no account is counted the same way, so a refusal
+does not tell whether the account exists. Behind Barbacane, the gateway also
+allows 20 sign-in attempts a minute per client address.
+
+Each sign-in returns a `deviceToken`, which the web client keeps and sends with
+its next sign-in. A sign-in that sends the token an earlier sign-in to the same
+account returned counts its failures apart, against the same limit: someone
+failing to sign in to an account from elsewhere does not lock out the devices
+its owner signed in from in the last 90 days. The token grants nothing by
+itself. It is signed with Burst's signing key, so every instance sharing the
+database accepts it.
 
 Burst checks as many passwords at once as the host has CPUs; each check holds
 about 19 MiB. Sign-ins past that wait for their turn.

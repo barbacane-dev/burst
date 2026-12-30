@@ -123,7 +123,7 @@ sign in.
 | `issuer` | string | `"urn:burst"` | The `iss` claim of those tokens, and the issuer Burst's discovery document names. A URI, as the gateway's `oidc-auth` requires |
 | `access_token_ttl_secs` | integer | `900` | Access token lifetime |
 | `refresh_token_ttl_secs` | integer | `604800` | A session ends when its refresh token goes this long unused |
-| `max_failed_logins` | integer | `5` | Failed sign-ins for one username within the window before further attempts for it answer `429` until the window ends |
+| `max_failed_logins` | integer | `5` | Failed sign-ins to one account within the window, by username or email address, before further attempts answer `429` until the window ends. A device that signed in to the account before counts apart |
 | `failed_login_window_secs` | integer | `900` | The window failed sign-ins are counted in |
 | `open_registration` | boolean | `false` | Lets anyone who reaches the instance create a member account without an invitation |
 | `secure_cookie` | boolean | `true` | Hands the refresh token out as the `Secure` cookie `__Host-burst_refresh`, which browsers send over HTTPS only (Chrome and Firefox also to `http://localhost`). `false` for an instance served over plain HTTP: the cookie is then `burst_refresh`, on `/api/auth` |

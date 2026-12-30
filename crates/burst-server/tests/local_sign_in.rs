@@ -216,6 +216,94 @@ async fn failed_sign_ins_past_the_limit_are_refused_for_a_while(pool: PgPool) {
     assert_eq!(unknown.status, StatusCode::UNAUTHORIZED, "counted apart");
 }
 
+async fn login_from(app: &TestApp, username: &str, password: &str, device: &str) -> Reply {
+    send(
+        app,
+        "POST",
+        "/api/auth/login",
+        &[],
+        Some(json!({ "username": username, "password": password, "deviceToken": device })),
+    )
+    .await
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_accounts_username_and_email_address_share_its_failures(pool: PgPool) {
+    let app = TestApp::new_standalone(pool.clone())
+        .with_local_accounts(|local| local.max_failed_logins = 2)
+        .await;
+    common::seed_user_with_password(&pool, "alice", PASSWORD).await;
+
+    for _ in 0..2 {
+        assert_eq!(
+            login(&app, "alice", "wrong password!").await.status,
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    assert_eq!(
+        login(&app, "alice@test.example", PASSWORD).await.status,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_device_that_signed_in_before_is_not_locked_out_by_failures_elsewhere(pool: PgPool) {
+    let app = TestApp::new_standalone(pool.clone())
+        .with_local_accounts(|local| local.max_failed_logins = 2)
+        .await;
+    common::seed_user_with_password(&pool, "alice", PASSWORD).await;
+    common::seed_user_with_password(&pool, "bob", PASSWORD).await;
+    let signed_in = login(&app, "alice", PASSWORD).await;
+    let device = token(&signed_in, "deviceToken");
+    assert!(
+        device.starts_with("burst_dv_") && device.len() == 121,
+        "{device}"
+    );
+    let refreshed = refresh(&app, &token(&signed_in, "refreshToken")).await;
+    assert!(
+        refreshed.body.get("deviceToken").is_none(),
+        "only at sign-in"
+    );
+
+    for _ in 0..2 {
+        login(&app, "alice", "wrong password!").await;
+    }
+    assert_eq!(
+        login(&app, "alice", PASSWORD).await.status,
+        StatusCode::TOO_MANY_REQUESTS,
+        "locked out from elsewhere"
+    );
+    let from_device = login_from(&app, "alice", PASSWORD, &device).await;
+    assert_eq!(from_device.status, StatusCode::OK, "{}", from_device.body);
+
+    let device = token(&from_device, "deviceToken");
+    for _ in 0..2 {
+        assert_eq!(
+            login_from(&app, "alice", "wrong password!", &device)
+                .await
+                .status,
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    assert_eq!(
+        login_from(&app, "alice", PASSWORD, &device).await.status,
+        StatusCode::TOO_MANY_REQUESTS,
+        "the device's own failures count too"
+    );
+
+    let bobs = token(&login(&app, "bob", PASSWORD).await, "deviceToken");
+    let mut forged = token(&from_device, "deviceToken");
+    let last = if forged.ends_with('0') { "1" } else { "0" };
+    forged.replace_range(forged.len() - 1.., last);
+    for other in [bobs, forged] {
+        assert_eq!(
+            login_from(&app, "alice", PASSWORD, &other).await.status,
+            StatusCode::TOO_MANY_REQUESTS,
+            "another account's or a forged token counts against the account: {other}"
+        );
+    }
+}
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn sign_ins_made_at_once_get_no_more_guesses_than_the_limit(pool: PgPool) {
     let app = TestApp::new_standalone(pool.clone())

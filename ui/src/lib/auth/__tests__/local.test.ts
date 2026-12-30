@@ -67,6 +67,30 @@ describe("Burst account sign-in", () => {
     expect(hasLocalSession()).toBe(true);
   });
 
+  it("keeps the device token a session starts with, and sends it with the next sign-in", async () => {
+    const device = `burst_dv_${"0a".repeat(56)}`;
+    fetchMock.mockResolvedValue(reply(200, { ...tokens, deviceToken: device }));
+    await signIn("alice", "correct horse battery");
+    expect(sent(0).body).not.toHaveProperty("deviceToken");
+    await signOut();
+
+    fetchMock.mockResolvedValue(reply(200, tokens));
+    await signIn("alice", "correct horse battery");
+    expect(sent(2).body).toEqual({
+      username: "alice",
+      password: "correct horse battery",
+      refreshTokenCookie: true,
+      deviceToken: device,
+    });
+  });
+
+  it("leaves out a stored device token of the wrong shape", async () => {
+    localStorage.setItem("burst_device_token", "not a device token");
+    fetchMock.mockResolvedValue(reply(200, tokens));
+    await signIn("alice", "correct horse battery");
+    expect(sent().body).not.toHaveProperty("deviceToken");
+  });
+
   it("reports a refused sign-in with the server's detail", async () => {
     fetchMock.mockResolvedValue(
       reply(401, { type: "urn:burst:error:invalid-credentials", title: "Unauthorized", status: 401, detail: "Invalid username or password" }),

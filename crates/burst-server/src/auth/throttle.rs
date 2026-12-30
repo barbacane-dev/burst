@@ -1,23 +1,53 @@
-//! Failed sign-ins per username (ADR-015), counted in this process.
+//! Failed sign-ins (ADR-015), counted in this process.
 //!
-//! The key is the username as submitted, whether or not an account has it,
-//! so a refusal says nothing about which accounts exist. Each node counts its
-//! own attempts; the gateway limits attempts per client address.
+//! An account's failures count together, whether a sign-in names it by its
+//! username or its email address. A device that signed in to the account
+//! before counts apart, against the same limit, so failures from elsewhere do
+//! not lock its owner out. A login that names no account counts as itself, so
+//! a refusal says nothing about which accounts exist. Each node counts its own
+//! attempts; the gateway limits attempts per client address.
 
 use std::collections::HashMap;
+use std::hash::Hash;
 use std::sync::Mutex;
 use std::time::Duration;
 
 use tokio::time::Instant;
+use uuid::Uuid;
 
-/// Usernames tracked at once. Past it, expired windows are dropped first,
-/// then the oldest.
+/// Devices and unknown logins tracked at once. Past it, expired windows are
+/// dropped first, then the oldest. Accounts are never dropped while their
+/// window runs: there are only as many as the instance has.
 const MAX_TRACKED: usize = 10_000;
+
+/// What a failed sign-in counts against.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Subject {
+    /// An account, named by its username or its email address.
+    Account(Uuid),
+    /// An account, from the device holding a device token Burst gave it when
+    /// it signed in: the token's MAC tells the device apart.
+    Device(Uuid, [u8; 32]),
+    /// A login that names no account, trimmed and lowercased.
+    Unknown(String),
+}
+
+impl Subject {
+    pub fn unknown(login: &str) -> Self {
+        Self::Unknown(login.trim().to_lowercase())
+    }
+}
 
 pub struct LoginThrottle {
     max_failures: u32,
     window: Duration,
-    entries: Mutex<HashMap<String, Window>>,
+    counts: Mutex<Counts>,
+}
+
+#[derive(Default)]
+struct Counts {
+    accounts: HashMap<Uuid, Window>,
+    others: HashMap<Subject, Window>,
 }
 
 struct Window {
@@ -30,47 +60,48 @@ impl LoginThrottle {
         Self {
             max_failures,
             window,
-            entries: Mutex::new(HashMap::new()),
+            counts: Mutex::new(Counts::default()),
         }
     }
 
-    /// The seconds until `login` may try again, when its window has used up
-    /// its failures.
-    pub fn retry_after(&self, login: &str) -> Option<u64> {
-        let entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
-        self.wait(&entries, &key(login))
-    }
-
-    /// Starts a sign-in attempt for `login`, counted as a failure until
+    /// Starts a sign-in attempt for `subject`, counted as a failure until
     /// `clear` records its success. The check and the count are one step, so
     /// attempts made at the same time cannot all pass. `Err` holds the seconds
-    /// until `login` may try again.
-    pub fn attempt(&self, login: &str) -> Result<(), u64> {
-        let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
-        let key = key(login);
-        if let Some(secs) = self.wait(&entries, &key) {
-            return Err(secs);
+    /// until `subject` may try again.
+    pub fn attempt(&self, subject: &Subject) -> Result<(), u64> {
+        let mut counts = self.counts.lock().unwrap_or_else(|e| e.into_inner());
+        match subject {
+            Subject::Account(id) => self.attempt_in(&mut counts.accounts, id, None),
+            other => self.attempt_in(&mut counts.others, other, Some(MAX_TRACKED)),
         }
-        self.count(&mut entries, key);
-        Ok(())
     }
 
-    pub fn record_failure(&self, login: &str) {
-        let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
-        self.count(&mut entries, key(login));
+    /// Forgets the failures of `subject`, after it signs in.
+    pub fn clear(&self, subject: &Subject) {
+        let mut counts = self.counts.lock().unwrap_or_else(|e| e.into_inner());
+        match subject {
+            Subject::Account(id) => counts.accounts.remove(id),
+            other => counts.others.remove(other),
+        };
     }
 
-    fn wait(&self, entries: &HashMap<String, Window>, key: &str) -> Option<u64> {
-        let window = entries.get(key)?;
-        let elapsed = window.started.elapsed();
-        (window.failures >= self.max_failures && elapsed < self.window)
-            .then(|| (self.window - elapsed).as_secs_f64().ceil().max(1.0) as u64)
-    }
-
-    fn count(&self, entries: &mut HashMap<String, Window>, key: String) {
-        if !entries.contains_key(&key) && entries.len() >= MAX_TRACKED {
-            entries.retain(|_, w| w.started.elapsed() < self.window);
-            if entries.len() >= MAX_TRACKED
+    fn attempt_in<K: Clone + Eq + Hash>(
+        &self,
+        entries: &mut HashMap<K, Window>,
+        key: &K,
+        cap: Option<usize>,
+    ) -> Result<(), u64> {
+        let now = Instant::now();
+        if let Some(window) = entries.get(key) {
+            let elapsed = now.duration_since(window.started);
+            if window.failures >= self.max_failures && elapsed < self.window {
+                return Err((self.window - elapsed).as_secs_f64().ceil().max(1.0) as u64);
+            }
+        }
+        if !entries.contains_key(key) && entries.len() >= cap.unwrap_or(MAX_TRACKED) {
+            entries.retain(|_, w| now.duration_since(w.started) < self.window);
+            if let Some(cap) = cap
+                && entries.len() >= cap
                 && let Some(oldest) = entries
                     .iter()
                     .min_by_key(|(_, w)| w.started)
@@ -79,8 +110,7 @@ impl LoginThrottle {
                 entries.remove(&oldest);
             }
         }
-        let now = Instant::now();
-        let window = entries.entry(key).or_insert(Window {
+        let window = entries.entry(key.clone()).or_insert(Window {
             started: now,
             failures: 0,
         });
@@ -91,17 +121,8 @@ impl LoginThrottle {
             };
         }
         window.failures += 1;
+        Ok(())
     }
-
-    /// Forgets the failures of `login`, after it signs in.
-    pub fn clear(&self, login: &str) {
-        let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
-        entries.remove(&key(login));
-    }
-}
-
-fn key(login: &str) -> String {
-    login.trim().to_lowercase()
 }
 
 #[cfg(test)]
@@ -112,69 +133,109 @@ mod tests {
         LoginThrottle::new(3, Duration::from_secs(60))
     }
 
+    fn account(n: u128) -> Subject {
+        Subject::Account(Uuid::from_u128(n))
+    }
+
     #[tokio::test(start_paused = true)]
     async fn attempts_count_until_they_succeed_so_parallel_ones_stop_at_the_limit() {
         let t = throttle();
         // Three attempts in flight at once, none answered yet.
         for _ in 0..3 {
-            assert_eq!(t.attempt("alice"), Ok(()));
+            assert_eq!(t.attempt(&account(1)), Ok(()));
         }
-        assert_eq!(t.attempt("alice"), Err(60), "the fourth waits");
-        t.clear("alice");
-        assert_eq!(t.attempt("alice"), Ok(()), "a success clears the count");
+        assert_eq!(t.attempt(&account(1)), Err(60), "the fourth waits");
+        t.clear(&account(1));
+        assert_eq!(t.attempt(&account(1)), Ok(()), "a success clears the count");
     }
 
     #[tokio::test(start_paused = true)]
-    async fn the_failure_past_the_limit_is_refused_until_the_window_ends() {
-        let t = throttle();
-        for _ in 0..2 {
-            t.record_failure("alice");
-            assert_eq!(t.retry_after("alice"), None);
-        }
-        t.record_failure("alice");
-        assert_eq!(t.retry_after("alice"), Some(60));
-
-        tokio::time::advance(Duration::from_secs(45)).await;
-        assert_eq!(t.retry_after("alice"), Some(15));
-        tokio::time::advance(Duration::from_secs(15)).await;
-        assert_eq!(t.retry_after("alice"), None);
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn a_failure_after_the_window_starts_a_new_count() {
-        let t = throttle();
-        t.record_failure("alice");
-        t.record_failure("alice");
-        tokio::time::advance(Duration::from_secs(61)).await;
-        t.record_failure("alice");
-        t.record_failure("alice");
-        assert_eq!(t.retry_after("alice"), None, "two failures in this window");
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn usernames_count_apart_whatever_their_case_and_a_sign_in_clears_one() {
+    async fn the_attempt_past_the_limit_is_refused_until_the_window_ends() {
         let t = throttle();
         for _ in 0..3 {
-            t.record_failure("Alice ");
+            assert_eq!(t.attempt(&account(1)), Ok(()));
         }
-        assert!(t.retry_after("alice").is_some());
-        assert_eq!(t.retry_after("bob"), None);
-        t.clear("ALICE");
-        assert_eq!(t.retry_after("alice"), None);
+        assert_eq!(t.attempt(&account(1)), Err(60));
+        tokio::time::advance(Duration::from_secs(45)).await;
+        assert_eq!(t.attempt(&account(1)), Err(15));
+        tokio::time::advance(Duration::from_secs(15)).await;
+        assert_eq!(t.attempt(&account(1)), Ok(()));
     }
 
     #[tokio::test(start_paused = true)]
-    async fn past_the_tracking_limit_the_oldest_username_is_dropped() {
+    async fn an_attempt_after_the_window_starts_a_new_count() {
+        let t = throttle();
+        t.attempt(&account(1)).expect("first");
+        t.attempt(&account(1)).expect("second");
+        tokio::time::advance(Duration::from_secs(61)).await;
+        for _ in 0..3 {
+            assert_eq!(t.attempt(&account(1)), Ok(()), "a new window");
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn unknown_logins_count_apart_whatever_their_case() {
+        let t = throttle();
+        for _ in 0..3 {
+            t.attempt(&Subject::unknown("Nobody ")).expect("counted");
+        }
+        assert!(t.attempt(&Subject::unknown("nobody")).is_err());
+        assert_eq!(t.attempt(&Subject::unknown("someone")), Ok(()));
+        t.clear(&Subject::unknown("NOBODY"));
+        assert_eq!(t.attempt(&Subject::unknown("nobody")), Ok(()));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_device_counts_apart_from_its_account() {
+        let t = throttle();
+        let laptop = Subject::Device(Uuid::from_u128(1), [1; 32]);
+        let phone = Subject::Device(Uuid::from_u128(1), [2; 32]);
+        for _ in 0..3 {
+            t.attempt(&account(1)).expect("counted");
+        }
+        assert!(t.attempt(&account(1)).is_err(), "the account is locked");
+        for _ in 0..3 {
+            assert_eq!(t.attempt(&laptop), Ok(()), "not from the laptop");
+        }
+        assert!(t.attempt(&laptop).is_err(), "until it fails as often");
+        assert_eq!(t.attempt(&phone), Ok(()));
+        t.clear(&laptop);
+        assert!(t.attempt(&account(1)).is_err(), "still locked");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn no_number_of_other_failures_drops_an_accounts_count() {
+        let t = throttle();
+        for _ in 0..3 {
+            t.attempt(&account(0)).expect("counted");
+        }
+        for n in 1..=MAX_TRACKED as u128 {
+            tokio::time::advance(Duration::from_millis(1)).await;
+            t.attempt(&account(n)).expect("another account");
+            t.attempt(&Subject::unknown(&format!("user{n}")))
+                .expect("a login");
+        }
+        t.attempt(&Subject::Device(Uuid::from_u128(1), [0; 32]))
+            .expect("past the cap");
+        assert!(t.attempt(&account(0)).is_err(), "still counted");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn past_the_tracking_limit_the_oldest_unknown_login_is_dropped() {
         let t = LoginThrottle::new(1, Duration::from_secs(60));
-        t.record_failure("first");
+        t.attempt(&Subject::unknown("first")).expect("counted");
         for n in 1..MAX_TRACKED {
             tokio::time::advance(Duration::from_millis(1)).await;
-            t.record_failure(&format!("user{n}"));
+            t.attempt(&Subject::unknown(&format!("user{n}")))
+                .expect("counted");
         }
-        assert!(t.retry_after("first").is_some());
-        t.record_failure("one more");
-        assert_eq!(t.retry_after("first"), None, "the oldest was dropped");
-        assert!(t.retry_after("user1").is_some());
-        assert!(t.retry_after("one more").is_some());
+        assert!(t.attempt(&Subject::unknown("first")).is_err());
+        t.attempt(&Subject::unknown("one more")).expect("counted");
+        assert!(t.attempt(&Subject::unknown("user1")).is_err(), "kept");
+        assert_eq!(
+            t.attempt(&Subject::unknown("first")),
+            Ok(()),
+            "the oldest was dropped"
+        );
     }
 }
