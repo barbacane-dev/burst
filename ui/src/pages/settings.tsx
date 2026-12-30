@@ -4,6 +4,7 @@ import { useAuth } from "../lib/auth/use-auth";
 import { useTheme } from "../lib/use-theme";
 import { DENSITIES, useDensity } from "../lib/density";
 import {
+  changeMyPassword,
   clearMyStatus,
   getMyDoNotDisturb,
   setMyDoNotDisturb,
@@ -25,6 +26,8 @@ import {
   WEEKDAYS,
   type SnoozeChoice,
 } from "../lib/dnd";
+import { hasLocalSession } from "../lib/auth/local";
+import { ApiError } from "../lib/api/client";
 import { Avatar } from "../components/ui/avatar";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
@@ -48,6 +51,7 @@ export function SettingsPage() {
         <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Settings</h1>
 
         <ProfileSection user={user} />
+        {hasLocalSession() && <PasswordSection />}
         <StatusSection user={user} />
         <AppearanceSection theme={theme} setTheme={setTheme} />
         <NotificationSection />
@@ -127,6 +131,75 @@ function ProfileSection({ user }: { user: User }) {
           </Button>
         </div>
       </div>
+    </section>
+  );
+}
+
+/** For a Burst account: an identity provider's account changes its password there. */
+export function PasswordSection() {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const change = useMutation({
+    mutationFn: () => changeMyPassword(current, next),
+    onSuccess: () => {
+      setCurrent("");
+      setNext("");
+      setResult({ ok: true, message: "Password changed. Your other sessions are signed out." });
+    },
+    onError: (err) =>
+      setResult({
+        ok: false,
+        message:
+          err instanceof ApiError ? (err.problem.detail ?? err.problem.title) : "The password was not changed.",
+      }),
+  });
+
+  return (
+    <section>
+      <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-4">Password</h2>
+      <form
+        className="space-y-4 rounded-lg border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-900"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setResult(null);
+          change.mutate();
+        }}
+      >
+        <Input
+          id="current-password"
+          label="Current password"
+          type="password"
+          autoComplete="current-password"
+          required
+          value={current}
+          onChange={(e) => setCurrent(e.target.value)}
+        />
+        <Input
+          id="new-password"
+          label="New password"
+          type="password"
+          autoComplete="new-password"
+          minLength={12}
+          maxLength={256}
+          required
+          value={next}
+          onChange={(e) => setNext(e.target.value)}
+        />
+        <div className="flex items-center gap-3">
+          <Button type="submit" disabled={change.isPending}>
+            {change.isPending ? "Changing..." : "Change password"}
+          </Button>
+          {result && (
+            <span
+              role="status"
+              className={`text-sm ${result.ok ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`}
+            >
+              {result.message}
+            </span>
+          )}
+        </div>
+      </form>
     </section>
   );
 }

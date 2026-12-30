@@ -151,6 +151,16 @@ export default function () {
 
     const member = post("/api/auth/login", { username, password: memberPassword });
     check(member, { "The new account signs in → 200": (r) => r.status === 200 });
+    const newPassword = "a changed member passphrase";
+    const changed = http.put(
+      `${GATEWAY}/api/users/me/password`,
+      JSON.stringify({ currentPassword: memberPassword, newPassword }),
+      { headers: { ...json.headers, Authorization: `Bearer ${member.json("accessToken")}` } },
+    );
+    check(changed, { "The member changes their password → 204": (r) => r.status === 204 });
+    check(post("/api/auth/login", { username, password: newPassword }), {
+      "The changed password signs in → 200": (r) => r.status === 200,
+    });
     const refused = http.post(
       `${GATEWAY}/api/admin/users`,
       JSON.stringify({ username: `${username}y`, password: memberPassword }),

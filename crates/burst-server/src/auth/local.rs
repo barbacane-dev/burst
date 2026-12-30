@@ -261,6 +261,31 @@ impl LocalAuth {
         self.start_session(pool, &user).await
     }
 
+    /// Checks the password of `user`, signed in, who gives it to change it.
+    /// Counted with the account's failed sign-ins, so a stolen access token
+    /// gets no more guesses than a sign-in would.
+    pub async fn check_password(
+        &self,
+        user: &db::users::UserRow,
+        password: &str,
+    ) -> Result<(), ApiError> {
+        let subject = Subject::Account(user.id);
+        if let Err(retry_after_secs) = self.throttle.attempt(&subject) {
+            return Err(ApiError::TooManyRequests {
+                detail: "too many wrong passwords for this account: try again later".into(),
+                retry_after_secs,
+            });
+        }
+        let matches = password::verify_in_turn(password.to_owned(), user.password_hash.clone())
+            .await
+            .map_err(ApiError::Internal)?;
+        if !matches {
+            return Err(ApiError::WrongPassword);
+        }
+        self.throttle.clear(&subject);
+        Ok(())
+    }
+
     /// Opens a session for `user`, who has just proved who they are.
     pub async fn start_session(
         &self,

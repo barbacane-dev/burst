@@ -272,3 +272,93 @@ async fn reactivating_an_account_does_not_bring_its_sessions_back(pool: PgPool) 
         "she signs in again"
     );
 }
+
+// ── A user's own change ──────────────────────────────────────────────────────
+
+async fn change(
+    app: &TestApp,
+    access_token: &str,
+    current: &str,
+    new: &str,
+) -> (StatusCode, Value) {
+    send(
+        app,
+        "PUT",
+        "/api/users/me/password",
+        Some(access_token),
+        Some(json!({ "currentPassword": current, "newPassword": new })),
+    )
+    .await
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_user_changes_their_password_and_their_other_sessions_end(pool: PgPool) {
+    let app = standalone(&pool).await;
+    let alice = account(&pool, "alice", "member").await;
+    let (here, here_refresh) = sign_in(&app, "alice", PASSWORD).await.expect("here");
+    let (elsewhere, elsewhere_refresh) = sign_in(&app, "alice", PASSWORD).await.expect("there");
+
+    let (status, body) = change(&app, &here, PASSWORD, NEW_PASSWORD).await;
+    assert_eq!(status, StatusCode::NO_CONTENT, "{body}");
+
+    assert!(authenticates(&app, &here).await, "the session it came from");
+    assert!(refreshes(&app, &here_refresh).await);
+    assert!(!authenticates(&app, &elsewhere).await, "the others end");
+    assert!(!refreshes(&app, &elsewhere_refresh).await);
+    assert!(sign_in(&app, "alice", PASSWORD).await.is_none());
+    assert!(sign_in(&app, "alice", NEW_PASSWORD).await.is_some());
+
+    let action: String =
+        sqlx::query_scalar("SELECT action FROM audit_log WHERE target_id = $1 AND user_id = $1")
+            .bind(alice)
+            .fetch_one(&pool)
+            .await
+            .expect("audit entry");
+    assert_eq!(action, "user.password_changed");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_wrong_current_password_is_refused_and_counts_as_a_failed_sign_in(pool: PgPool) {
+    let app = TestApp::new_standalone(pool.clone())
+        .with_local_accounts(|local| local.max_failed_logins = 2)
+        .await;
+    account(&pool, "alice", "member").await;
+    let (token, _) = sign_in(&app, "alice", PASSWORD).await.expect("signed in");
+
+    for _ in 0..2 {
+        let (status, body) = change(&app, &token, "not the password", NEW_PASSWORD).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "not 401: the token is fine");
+        assert_eq!(body["detail"], "The current password is wrong");
+    }
+    let (status, _) = change(&app, &token, PASSWORD, NEW_PASSWORD).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+    assert!(
+        sign_in(&app, "alice", PASSWORD).await.is_none(),
+        "the account's sign-ins wait too"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_new_password_meets_the_rules_and_only_burst_accounts_take_one(pool: PgPool) {
+    let app = standalone(&pool).await;
+    account(&pool, "alice", "member").await;
+    let (token, _) = sign_in(&app, "alice", PASSWORD).await.expect("signed in");
+    let (status, _) = change(&app, &token, PASSWORD, "too short").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(
+        sign_in(&app, "alice", PASSWORD).await.is_some(),
+        "unchanged"
+    );
+
+    // An identity provider's account, signed in through the gateway.
+    let gateway = TestApp::new(pool.clone()).with_local_accounts(|_| {}).await;
+    let provisioned = common::seed_user(&pool, "bob").await;
+    let (status, _) = gateway
+        .put_json(
+            "/api/users/me/password",
+            provisioned.external_id.as_deref().expect("subject"),
+            json!({ "currentPassword": PASSWORD, "newPassword": NEW_PASSWORD }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+}

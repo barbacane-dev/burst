@@ -304,6 +304,83 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /api/users/me/password:
+    put:
+      operationId: changeMyPassword
+      summary: Change my password
+      description: >-
+        Changes the password of the signed-in Burst account, which gives its
+        current one, and ends its other sessions: their access tokens stop
+        working at once. A wrong current password counts as a failed sign-in
+        to the account. Audit-logged, without the passwords.
+      tags:
+        - Users
+      security:
+        - BearerAuth: []
+      x-barbacane-dispatch:
+        name: http-upstream
+        config:
+          url: "env://BURST_UPSTREAM_URL"
+      requestBody:
+        required: true
+        description: The current password and the new one.
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePasswordRequest"
+      responses:
+        "204":
+          description: The password is changed and the account's other sessions are over
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+        "400":
+          $ref: "#/components/responses/MalformedRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          description: The current password is wrong
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: An identity provider signs the account in, so it has no password here
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /api/users/me/status:
     put:
       operationId: setMyStatus
@@ -7758,6 +7835,31 @@ components:
           maxLength: 256
           pattern: "^[\\s\\S]+$"
           description: The account's new password, at least 12 characters.
+          example: "a different horse battery"
+
+    ChangePasswordRequest:
+      type: object
+      description: A signed-in Burst account's current password and its new one.
+      additionalProperties: false
+      required:
+        - currentPassword
+        - newPassword
+      properties:
+        currentPassword:
+          type: string
+          format: password
+          minLength: 1
+          maxLength: 1024
+          pattern: "^[\\s\\S]+$"
+          description: The password the account signs in with now.
+          example: "correct horse battery"
+        newPassword:
+          type: string
+          format: password
+          minLength: 12
+          maxLength: 256
+          pattern: "^[\\s\\S]+$"
+          description: The password it signs in with from now on, at least 12 characters.
           example: "a different horse battery"
 
     RefreshTokenRequest:

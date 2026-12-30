@@ -302,15 +302,20 @@ pub async fn deactivate(pool: &PgPool, id: Uuid) -> Result<Option<UserRow>, sqlx
     Ok(user)
 }
 
-/// Replaces the user's password hash and ends their sessions.
-pub async fn set_password(pool: &PgPool, id: Uuid, hash: &str) -> Result<(), sqlx::Error> {
+/// Replaces the user's password hash and ends their sessions, all but `keep`.
+pub async fn set_password(
+    pool: &PgPool,
+    id: Uuid,
+    hash: &str,
+    keep: Option<Uuid>,
+) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
     sqlx::query("UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1")
         .bind(id)
         .bind(hash)
         .execute(&mut *tx)
         .await?;
-    super::sessions::revoke_all(&mut *tx, id).await?;
+    super::sessions::revoke_all_but(&mut *tx, id, keep).await?;
     tx.commit().await
 }
 

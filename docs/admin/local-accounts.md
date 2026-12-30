@@ -167,6 +167,25 @@ ends all their sessions, and closes their open WebSockets within
 `websocket.session_check_secs`; reactivating the account does not bring the
 sessions back.
 
+## Changing Your Password
+
+A Burst account changes its own password in **Settings**, or with
+`PUT /api/users/me/password`, giving its current password:
+
+```bash
+curl -X PUT https://chat.example.com/api/users/me/password \
+  -H "Authorization: Bearer $ACCESS_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"currentPassword": "correct horse battery", "newPassword": "a different horse battery"}'
+```
+
+The new password follows the same rules as any other. Every other session of
+the account ends, so a password someone else learned stops keeping them signed
+in: their access tokens stop working at once, and their open WebSockets close
+within `websocket.session_check_secs`. The session the change came from goes
+on. A wrong current password answers `403` and counts as a failed sign-in to
+the account, so a stolen access token gets no more guesses than a sign-in. The
+change is recorded in the [audit log](audit-log.md) without the passwords.
+
 ## Resetting a Password
 
 An admin gives a Burst account a new password from the Users tab of the admin

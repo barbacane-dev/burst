@@ -17,6 +17,7 @@ pub fn router() -> Router<AppState> {
         .route("/users", get(list_users))
         .route("/users/{user_id}", get(get_user))
         .route("/users/me", get(get_me).patch(update_me))
+        .route("/users/me/password", put(change_password))
         .route("/users/me/status", put(set_status).delete(clear_status))
         .route(
             "/users/me/do-not-disturb",
@@ -167,6 +168,40 @@ async fn update_me(
         announce_status(&state, &response).await;
     }
     Ok(Json(response))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ChangePasswordRequest {
+    current_password: String,
+    new_password: String,
+}
+
+/// Changes the caller's password, given the current one, and ends their other
+/// sessions. For Burst accounts.
+async fn change_password(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    Json(body): Json<ChangePasswordRequest>,
+) -> Result<axum::http::StatusCode, ApiError> {
+    let local = state
+        .local_auth
+        .as_ref()
+        .ok_or_else(|| ApiError::NotFound("Sign-in with a Burst account".into()))?;
+    let user = db::users::find_by_id(&state.db, auth.user_id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound("User".into()))?;
+    crate::services::local_accounts::change_password(
+        &state.db,
+        local,
+        &user,
+        &body.current_password,
+        &body.new_password,
+        auth.session_id,
+    )
+    .await?;
+    tracing::info!(user_id = %user.id, "password changed");
+    Ok(axum::http::StatusCode::NO_CONTENT)
 }
 
 #[derive(Debug, Deserialize)]

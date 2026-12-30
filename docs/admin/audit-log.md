@@ -12,6 +12,7 @@ The audit log captures actions that change the security posture or structure of 
 | `invitation.created` | An admin invited someone, with a role. |
 | `invitation.revoked` | An admin revoked an invitation. |
 | `user.password_reset` | An admin gave a user a new password, ending the user's sessions. |
+| `user.password_changed` | A user changed their own password, ending their other sessions. |
 | `user.role_changed` | A user's role was promoted or demoted. |
 | `user.deactivated` | A user account was deactivated. |
 | `user.reactivated` | A user account was reactivated. |

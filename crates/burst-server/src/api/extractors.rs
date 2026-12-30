@@ -15,6 +15,8 @@ pub struct AuthUser {
     pub user_role: String,
     /// The API key the caller authenticated with, if any.
     pub api_key: Option<Uuid>,
+    /// The Burst session the caller's access token belongs to, if any.
+    pub session_id: Option<Uuid>,
 }
 
 impl AuthUser {
@@ -79,6 +81,7 @@ async fn authenticate(
         user_id: caller.user.id,
         user_role: caller.user.role,
         api_key: caller.api_key,
+        session_id: caller.session_id,
     })
 }
 

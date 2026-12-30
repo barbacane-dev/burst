@@ -20,6 +20,10 @@ impl IntoResponse for ApiError {
                 ProblemDetails::too_many_requests(detail.as_str())
             }
             ApiError::Forbidden => ProblemDetails::forbidden(),
+            ApiError::WrongPassword => ProblemDetails {
+                detail: Some("The current password is wrong".into()),
+                ..ProblemDetails::forbidden()
+            },
             ApiError::BadRequest(msg) => ProblemDetails::bad_request(msg.as_str()),
             ApiError::Conflict(msg) => ProblemDetails::conflict(msg.as_str()),
             ApiError::PayloadTooLarge(msg) => ProblemDetails::payload_too_large(msg.as_str()),
@@ -73,6 +77,10 @@ pub enum ApiError {
     },
     #[error("forbidden")]
     Forbidden,
+    /// A signed-in user's current password, given to change it, is wrong.
+    /// `403`, not `401`: the access token is fine.
+    #[error("wrong password")]
+    WrongPassword,
     #[error("bad request: {0}")]
     BadRequest(String),
     #[error("conflict: {0}")]
