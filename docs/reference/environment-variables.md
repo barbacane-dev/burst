@@ -50,6 +50,7 @@ key in `burst.toml` (see [Configuration Reference](./configuration.md)).
 | `BURST_STORAGE_CLEANUP_RETENTION_DAYS` | `storage.cleanup_retention_days` | `30` | Soft-delete retention |
 | `BURST_WEBSOCKET_BROADCAST_CAPACITY` | `websocket.broadcast_capacity` | `1024` | Broadcast channel capacity |
 | `BURST_WEBSOCKET_EVENT_BUFFER_CAPACITY` | `websocket.event_buffer_capacity` | `500` | Per-connection event buffer |
+| `BURST_WEBSOCKET_SESSION_CHECK_SECS` | `websocket.session_check_secs` | `30` | How often an open WebSocket checks its credential still holds |
 | `BURST_TELEMETRY_OTLP_ENDPOINT` | `telemetry.otlp_endpoint` | *none* | OTLP gRPC endpoint |
 | `BURST_TELEMETRY_TRACE_SAMPLE_RATE` | `telemetry.trace_sample_rate` | `1.0` | Trace sampling rate |
 | `BURST_BROKER_BACKEND` | `broker.backend` | `in_process` | Broker: `in_process` or `pg_notify` |

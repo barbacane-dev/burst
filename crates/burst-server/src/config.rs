@@ -311,6 +311,11 @@ pub struct WebSocketConfig {
     /// Size of the ring buffer used for gap-fill on reconnect.
     #[serde(default = "default_event_buffer_capacity")]
     pub event_buffer_capacity: usize,
+    /// How often an open socket checks that its credential still holds: the
+    /// user is not deactivated, the Burst session is live, the API key is not
+    /// revoked. A socket whose credential no longer holds is closed.
+    #[serde(default = "default_session_check_secs")]
+    pub session_check_secs: u64,
 }
 
 impl Default for WebSocketConfig {
@@ -318,6 +323,7 @@ impl Default for WebSocketConfig {
         Self {
             broadcast_capacity: default_broadcast_capacity(),
             event_buffer_capacity: default_event_buffer_capacity(),
+            session_check_secs: default_session_check_secs(),
         }
     }
 }
@@ -328,6 +334,10 @@ fn default_broadcast_capacity() -> usize {
 
 fn default_event_buffer_capacity() -> usize {
     500
+}
+
+fn default_session_check_secs() -> u64 {
+    30
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -501,6 +511,11 @@ impl Config {
     fn validate(&self) -> Result<(), ConfigError> {
         if self.database.url.is_empty() {
             return Err(ConfigError::Missing("database.url (or BURST_DATABASE_URL)"));
+        }
+        if self.websocket.session_check_secs == 0 {
+            return Err(ConfigError::Invalid(
+                "websocket.session_check_secs must be at least 1".into(),
+            ));
         }
         // Fail closed: an empty list in trusted-headers mode would believe the
         // identity headers from every peer.
@@ -786,6 +801,12 @@ fn apply_overrides(
         var("BURST_WEBSOCKET_EVENT_BUFFER_CAPACITY"),
     )? {
         config.websocket.event_buffer_capacity = n;
+    }
+    if let Some(n) = parsed(
+        "BURST_WEBSOCKET_SESSION_CHECK_SECS",
+        var("BURST_WEBSOCKET_SESSION_CHECK_SECS"),
+    )? {
+        config.websocket.session_check_secs = n;
     }
     let text = |name: &str| var(name).map(|v| Some(v).filter(|v| !v.is_empty()));
     if let Some(v) = text("BURST_WEB_ROOT") {
@@ -1193,6 +1214,7 @@ mod tests {
             ("BURST_STORAGE_CLEANUP_RETENTION_DAYS", "7"),
             ("BURST_WEBSOCKET_BROADCAST_CAPACITY", "2048"),
             ("BURST_WEBSOCKET_EVENT_BUFFER_CAPACITY", "512"),
+            ("BURST_WEBSOCKET_SESSION_CHECK_SECS", "10"),
             ("BURST_TELEMETRY_OTLP_ENDPOINT", "http://otel:4317"),
             ("BURST_TELEMETRY_TRACE_SAMPLE_RATE", "0.25"),
         ]);
@@ -1205,11 +1227,21 @@ mod tests {
         assert_eq!(config.storage.cleanup_retention_days, 7);
         assert_eq!(config.websocket.broadcast_capacity, 2048);
         assert_eq!(config.websocket.event_buffer_capacity, 512);
+        assert_eq!(config.websocket.session_check_secs, 10);
         assert_eq!(
             config.telemetry.otlp_endpoint.as_deref(),
             Some("http://otel:4317")
         );
         assert!((config.telemetry.trace_sample_rate - 0.25).abs() < f64::EPSILON);
+    }
+
+    #[test]
+    fn sockets_check_their_credential_at_least_every_second() {
+        assert_eq!(with(&[]).websocket.session_check_secs, 30);
+        let err = with(&[("BURST_WEBSOCKET_SESSION_CHECK_SECS", "0")])
+            .validate()
+            .expect_err("no check at all");
+        assert!(err.to_string().contains("session_check_secs"), "{err}");
     }
 
     #[test]

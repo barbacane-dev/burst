@@ -134,7 +134,8 @@ sign-in returns an access token and a refresh token. The access token is an
 ES256 JWT with `iss`, `aud` (`burst`), `sub` (the user ID), `sid` (the
 session), `groups` (the user's role), `iat` and `exp`. Each refresh replaces
 the refresh token; presenting a replaced one ends the session. Signing out, or
-deactivating the user, makes the session's access tokens stop working at once.
+deactivating the user, makes the session's access tokens stop working at once,
+and closes its open WebSockets within `websocket.session_check_secs`.
 
 The signing key is generated on first start and stored in the database. Its
 public half is served at `/.well-known/jwks.json`, and the discovery document
@@ -197,6 +198,7 @@ Tunes WebSocket event broadcasting.
 |-----|------|---------|-------------|
 | `broadcast_capacity` | integer | `1024` | Channel capacity for broadcasting events to connected clients |
 | `event_buffer_capacity` | integer | `500` | Per-connection buffer for outgoing events |
+| `session_check_secs` | integer | `30` | How often an open WebSocket checks that its credential still holds: the user is not deactivated, the Burst session is live, the API key is not revoked. A socket that fails the check is closed with code `1008` |
 
 Example:
 

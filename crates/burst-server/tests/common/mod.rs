@@ -111,6 +111,14 @@ impl TestApp {
         self
     }
 
+    /// Makes open sockets check their credential every `secs` seconds.
+    pub fn with_session_check_secs(mut self, secs: u64) -> Self {
+        self.state.config.websocket.session_check_secs = secs;
+        self.router = app_router(self.state.clone());
+        self.admin = admin_router(self.state.clone());
+        self
+    }
+
     fn with_auth(
         pool: PgPool,
         auth: burst_server::config::AuthConfig,

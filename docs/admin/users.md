@@ -20,7 +20,7 @@ You can manage users from the admin panel at `/admin` in the Burst UI. The panel
 
 - See all registered users with their current role and status.
 - Promote or demote users by changing their role.
-- Deactivate users to revoke their access without deleting their data.
+- Deactivate users to revoke their access without deleting their data. Their requests are refused at once, and their open WebSockets close within `websocket.session_check_secs` (30 seconds).
 
 ## Promoting and Demoting Users
 
