@@ -625,11 +625,11 @@ jobs:
               -e BURST_OIDC_GROUPS_CLAIM=roles \
               -e BURST_WEB_OIDC_CLIENT_ID=burst-web
           fi
+          # Burst's auth settings are the image's own: the browser tests' live
+          # updates depend on them.
           docker run -d --name burst --network host \
             -v burst-data:/var/lib/burst \
             -e BURST_DATABASE_URL="$DATABASE_URL" \
-            -e BURST_AUTH_MODE=trusted-headers \
-            -e BURST_AUTH_TRUSTED_PROXIES=127.0.0.1/32 \
             "$@" \
             localhost/burst-aio:e2e
           for i in $(seq 1 60); do

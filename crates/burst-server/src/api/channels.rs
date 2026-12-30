@@ -118,6 +118,9 @@ pub struct ChannelResponse {
     pub unread_count: i64,
     pub created_at: String,
     pub updated_at: String,
+    /// The caller's notification preference, when they are a member.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notify: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -167,6 +170,7 @@ fn channel_with_unread_to_response(row: &db::channels::ChannelWithUnreadRow) -> 
         unread_count: row.unread_count,
         created_at: rfc3339(row.created_at),
         updated_at: rfc3339(row.updated_at),
+        notify: Some(row.notify.clone()),
     }
 }
 
@@ -184,6 +188,7 @@ pub fn channel_to_response(row: &db::channels::ChannelRow) -> ChannelResponse {
         unread_count: 0,
         created_at: rfc3339(row.created_at),
         updated_at: rfc3339(row.updated_at),
+        notify: None,
     }
 }
 
@@ -389,7 +394,13 @@ async fn get_channel(
         return Err(ApiError::NotFound("Channel".into()));
     }
 
-    Ok(Json(channel_to_response(&channel)))
+    let mut response = channel_to_response(&channel);
+    if actor.channel.is_some() {
+        response.notify = db::channels::find_member(&state.db, id, auth.user_id)
+            .await?
+            .map(|member| member.notify);
+    }
+    Ok(Json(response))
 }
 
 #[derive(Debug, Deserialize)]
