@@ -177,8 +177,13 @@ with `burst admin create`.
 
 After 5 failed sign-ins for one username within 15 minutes, further attempts
 for it answer `429` until the 15 minutes have passed. Burst counts attempts per
-username, whether or not an account has it. Behind Barbacane, the gateway also
-allows 20 sign-in attempts a minute per client address.
+username, whether or not an account has it, and counts an attempt as soon as it
+starts, so attempts made at the same time get no more guesses than the limit.
+Behind Barbacane, the gateway also allows 20 sign-in attempts a minute per
+client address.
+
+Burst checks as many passwords at once as the host has CPUs; each check holds
+about 19 MiB. Sign-ins past that wait for their turn.
 
 ## Behind a Gateway
 

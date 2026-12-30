@@ -328,9 +328,8 @@ pub async fn register(
 
 /// The Argon2id hash of `password`, computed off the async runtime.
 async fn hash(password: String) -> Result<String, ApiError> {
-    tokio::task::spawn_blocking(move || password::hash(&password))
+    password::hash_in_turn(password)
         .await
-        .map_err(|e| ApiError::Internal(format!("password hashing failed: {e}")))?
         .map_err(ApiError::Internal)
 }
 

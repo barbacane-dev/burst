@@ -212,7 +212,9 @@ impl LocalAuth {
         login: &str,
         password: &str,
     ) -> Result<Tokens, ApiError> {
-        if let Some(retry_after_secs) = self.throttle.retry_after(login) {
+        // Counted as a failure until it succeeds, so attempts made at once
+        // cannot all pass the check.
+        if let Err(retry_after_secs) = self.throttle.attempt(login) {
             return Err(ApiError::TooManyRequests {
                 detail: "too many failed sign-ins for this username: try again later".into(),
                 retry_after_secs,
@@ -223,13 +225,10 @@ impl LocalAuth {
             .as_ref()
             .filter(|u| !u.is_bot && u.deactivated_at.is_none())
             .and_then(|u| u.password_hash.clone());
-        let attempt = password.to_owned();
-        let matches =
-            tokio::task::spawn_blocking(move || password::verify(&attempt, stored.as_deref()))
-                .await
-                .map_err(|e| ApiError::Internal(format!("password check failed: {e}")))?;
+        let matches = password::verify_in_turn(password.to_owned(), stored)
+            .await
+            .map_err(ApiError::Internal)?;
         let Some(user) = user.filter(|_| matches) else {
-            self.throttle.record_failure(login);
             return Err(ApiError::InvalidCredentials);
         };
         self.throttle.clear(login);

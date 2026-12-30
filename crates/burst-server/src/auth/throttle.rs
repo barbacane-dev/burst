@@ -38,15 +38,36 @@ impl LoginThrottle {
     /// its failures.
     pub fn retry_after(&self, login: &str) -> Option<u64> {
         let entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
-        let window = entries.get(&key(login))?;
+        self.wait(&entries, &key(login))
+    }
+
+    /// Starts a sign-in attempt for `login`, counted as a failure until
+    /// `clear` records its success. The check and the count are one step, so
+    /// attempts made at the same time cannot all pass. `Err` holds the seconds
+    /// until `login` may try again.
+    pub fn attempt(&self, login: &str) -> Result<(), u64> {
+        let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+        let key = key(login);
+        if let Some(secs) = self.wait(&entries, &key) {
+            return Err(secs);
+        }
+        self.count(&mut entries, key);
+        Ok(())
+    }
+
+    pub fn record_failure(&self, login: &str) {
+        let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+        self.count(&mut entries, key(login));
+    }
+
+    fn wait(&self, entries: &HashMap<String, Window>, key: &str) -> Option<u64> {
+        let window = entries.get(key)?;
         let elapsed = window.started.elapsed();
         (window.failures >= self.max_failures && elapsed < self.window)
             .then(|| (self.window - elapsed).as_secs_f64().ceil().max(1.0) as u64)
     }
 
-    pub fn record_failure(&self, login: &str) {
-        let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
-        let key = key(login);
+    fn count(&self, entries: &mut HashMap<String, Window>, key: String) {
         if !entries.contains_key(&key) && entries.len() >= MAX_TRACKED {
             entries.retain(|_, w| w.started.elapsed() < self.window);
             if entries.len() >= MAX_TRACKED
@@ -89,6 +110,18 @@ mod tests {
 
     fn throttle() -> LoginThrottle {
         LoginThrottle::new(3, Duration::from_secs(60))
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn attempts_count_until_they_succeed_so_parallel_ones_stop_at_the_limit() {
+        let t = throttle();
+        // Three attempts in flight at once, none answered yet.
+        for _ in 0..3 {
+            assert_eq!(t.attempt("alice"), Ok(()));
+        }
+        assert_eq!(t.attempt("alice"), Err(60), "the fourth waits");
+        t.clear("alice");
+        assert_eq!(t.attempt("alice"), Ok(()), "a success clears the count");
     }
 
     #[tokio::test(start_paused = true)]
