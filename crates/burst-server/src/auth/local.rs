@@ -379,16 +379,16 @@ fn subject(sub: &str, sid: &str) -> Result<LocalSubject, ApiError> {
     })
 }
 
-/// The account `login` names: a username, or else an email address.
+/// The account `login` names: with an `@`, the one with that email address,
+/// else the one with that username. A Burst account's username has no `@`,
+/// so a username an identity provider gave cannot stand for an email address.
 async fn find_login(pool: &PgPool, login: &str) -> Result<Option<db::users::UserRow>, sqlx::Error> {
     let login = login.trim();
-    if let Some(user) = db::users::find_by_username(pool, login).await? {
-        return Ok(Some(user));
-    }
     if login.contains('@') {
-        return db::users::find_by_email(pool, login).await;
+        db::users::find_by_email(pool, login).await
+    } else {
+        db::users::find_by_username(pool, login).await
     }
-    Ok(None)
 }
 
 fn new_refresh_token() -> String {

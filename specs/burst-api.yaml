@@ -247,7 +247,8 @@ paths:
       summary: Update current user profile
       description: >-
         Updates the authenticated user's profile fields. Only provided fields
-        are updated; omitted fields are left unchanged.
+        are updated; omitted fields are left unchanged. An email address must
+        be shaped like one: a local part, an `@`, and a domain with a dot.
       tags:
         - Users
       security:
@@ -283,6 +284,21 @@ paths:
           $ref: "#/components/responses/MalformedRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: Another user has the email address
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
         "429":
           $ref: "#/components/responses/RateLimited"
         "500":
@@ -6999,7 +7015,9 @@ components:
           type: string
           format: email
           maxLength: 320
-          description: Email address.
+          description: >-
+            Email address, which no other user has. A Burst account also signs
+            in with it.
           example: "alice@example.com"
         statusText:
           type: string

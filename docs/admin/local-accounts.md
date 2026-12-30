@@ -133,8 +133,10 @@ after a restart of the browser. Tabs take turns refreshing, since each refresh
 replaces the cookie.
 
 `POST /api/auth/login` takes a username, or an email address, and the password,
-and returns an access token and a refresh token. Every refused sign-in gets the
-same answer, whether the username exists or not.
+and returns an access token and a refresh token. A sign-in with an `@` is an
+email address, since no Burst account's username has one, and no user can take
+another's email address. Every refused sign-in gets the same answer, whether
+the username exists or not.
 
 - The **access token** lasts 15 minutes. Send it as `Authorization: Bearer`.
 - The **refresh token** gets a new pair from `POST /api/auth/refresh`. Each

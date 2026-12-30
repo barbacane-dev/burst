@@ -40,6 +40,64 @@ async fn update_email(pool: sqlx::PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn an_email_address_is_shaped_like_one(pool: sqlx::PgPool) {
+    let user = common::seed_user(&pool, "dana").await;
+    let app = common::TestApp::new(pool);
+    let eid = user.external_id.as_deref().expect("external_id");
+
+    for bad in [
+        "",
+        "dana",
+        "dana@localhost",
+        "da na@example.org",
+        "dana@erin@example.org",
+    ] {
+        let (status, body) = app
+            .patch("/api/users/me", eid, serde_json::json!({ "email": bad }))
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad:?}: {body}");
+    }
+    let (status, body) = app
+        .patch(
+            "/api/users/me",
+            eid,
+            serde_json::json!({ "email": " dana@example.org " }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(body["email"], "dana@example.org");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_email_address_another_user_has_is_taken(pool: sqlx::PgPool) {
+    let user = common::seed_user(&pool, "dana").await;
+    common::seed_user(&pool, "erin").await;
+    let app = common::TestApp::new(pool);
+    let eid = user.external_id.as_deref().expect("external_id");
+
+    let (status, body) = app
+        .patch(
+            "/api/users/me",
+            eid,
+            serde_json::json!({ "email": "erin@test.example" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(
+        body["detail"],
+        "the email address 'erin@test.example' is taken"
+    );
+    let (status, body) = app
+        .patch(
+            "/api/users/me",
+            eid,
+            serde_json::json!({ "email": "dana@test.example" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "their own address: {body}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn update_status_text(pool: sqlx::PgPool) {
     let user = common::seed_user(&pool, "carol").await;
     let app = common::TestApp::new(pool);

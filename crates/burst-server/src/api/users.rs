@@ -135,9 +135,24 @@ async fn update_me(
     State(state): State<AppState>,
     Json(body): Json<UpdateMeRequest>,
 ) -> Result<Json<UserResponse>, ApiError> {
+    let email = body
+        .email
+        .as_deref()
+        .map(crate::services::local_accounts::check_email)
+        .transpose()?
+        .map(str::to_owned);
+    if let Some(email) = &email
+        && db::users::find_by_email(&state.db, email)
+            .await?
+            .is_some_and(|other| other.id != auth.user_id)
+    {
+        return Err(ApiError::Conflict(format!(
+            "the email address '{email}' is taken"
+        )));
+    }
     let update = db::users::UpdateUser {
         display_name: body.display_name,
-        email: body.email,
+        email,
         avatar_url: None,
         status_text: body.status_text,
     };

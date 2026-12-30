@@ -95,19 +95,11 @@ impl NewAccount {
                  characters"
             )));
         }
-        let email = email.map(str::trim).filter(|e| !e.is_empty());
-        if let Some(email) = email {
-            let shaped = email.chars().count() <= MAX_EMAIL_LENGTH
-                && !email.chars().any(char::is_whitespace)
-                && email
-                    .split_once('@')
-                    .is_some_and(|(local, domain)| !local.is_empty() && domain.contains('.'));
-            if !shaped {
-                return Err(ApiError::BadRequest(format!(
-                    "'{email}' is not an email address"
-                )));
-            }
-        }
+        let email = email
+            .map(str::trim)
+            .filter(|e| !e.is_empty())
+            .map(check_email)
+            .transpose()?;
         password::check_new(password).map_err(ApiError::BadRequest)?;
         Ok(Self {
             username: username.to_string(),
@@ -132,6 +124,26 @@ impl NewAccount {
     async fn into_row(self, role: &str) -> Result<db::users::CreateUser, ApiError> {
         let hash = hash(self.password.clone()).await?;
         Ok(self.row(hash, role))
+    }
+}
+
+/// `email`, trimmed, when it is shaped like an email address: up to 320
+/// characters, no whitespace, one `@` after a non-empty local part, and a
+/// domain with a dot. Every account's email address follows this rule, since
+/// one with an `@` signs in.
+pub fn check_email(email: &str) -> Result<&str, ApiError> {
+    let email = email.trim();
+    let shaped = email.chars().count() <= MAX_EMAIL_LENGTH
+        && !email.chars().any(char::is_whitespace)
+        && email.split_once('@').is_some_and(|(local, domain)| {
+            !local.is_empty() && !domain.contains('@') && domain.contains('.')
+        });
+    if shaped {
+        Ok(email)
+    } else {
+        Err(ApiError::BadRequest(format!(
+            "'{email}' is not an email address"
+        )))
     }
 }
 
@@ -440,6 +452,7 @@ mod tests {
             "@example.org",
             "alice@localhost",
             "a lice@example.org",
+            "alice@bob@example.org",
         ] {
             assert!(
                 NewAccount::new("alice", None, Some(bad), PASSWORD).is_err(),
