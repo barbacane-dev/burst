@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { Outlet, useNavigate } from "react-router-dom";
 import { Sidebar } from "./sidebar";
 import { MessageSquare } from "lucide-react";
@@ -10,7 +10,11 @@ import { syncPush } from "../../lib/push";
 import { showBrowserNotification } from "../../lib/notifications";
 import { applyToUserList, type StatusChangedEvent } from "../../lib/status";
 import { applyDndToUserList, type DndChangedEvent } from "../../lib/dnd";
+import { throttle } from "../../lib/utils";
 import type { Message, NotificationEvent, PaginatedResponse, User } from "../../lib/api/types";
+
+/** How often, at most, incoming messages refresh the channel list. */
+export const CHANNELS_REFRESH_MS = 2000;
 
 export function MainLayout() {
   const queryClient = useQueryClient();
@@ -45,12 +49,14 @@ export function MainLayout() {
 
   // Keeps unread counts current. It does not notify: every member receives
   // this event, including the author, whatever their channel preference.
-  useWsEvent<{ type: string; channelId: string; message: Message }>(
-    "message.created",
-    () => {
-      queryClient.invalidateQueries({ queryKey: ["channels"] });
-    },
+  // Every member of every channel gets this event, so a busy team would have
+  // each client fetch its channel list once per message: once every two
+  // seconds at most is enough for the unread counts.
+  const refreshChannels = useMemo(
+    () => throttle(() => queryClient.invalidateQueries({ queryKey: ["channels"] }), CHANNELS_REFRESH_MS),
+    [queryClient],
   );
+  useWsEvent<{ type: string; channelId: string; message: Message }>("message.created", refreshChannels);
 
   // The server sends this only to the member it has decided to notify.
   useWsEvent<NotificationEvent>("notification.created", (ev) => {
