@@ -133,7 +133,8 @@ Passwords are stored as Argon2id hashes and need at least 12 characters. A
 sign-in returns an access token and a refresh token. The access token is an
 ES256 JWT with `iss`, `aud` (`burst`), `sub` (the user ID), `sid` (the
 session), `groups` (the user's role), `iat` and `exp`. Each refresh replaces
-the refresh token; presenting a replaced one ends the session. Signing out, or
+the refresh token; a replaced one presented again within a minute gets the
+same new one, and later ends the session. Signing out, or
 deactivating the user, makes the session's access tokens stop working at once,
 and closes its open WebSockets within `websocket.session_check_secs`.
 

@@ -197,10 +197,20 @@ export default function () {
     const me = http.get(`${GATEWAY}/api/users/me`, bearer(refreshed.json("accessToken")));
     check(me, { "Token from a cookie refresh → 200": (r) => r.status === 200 });
 
-    const reused = withCookie("/api/auth/refresh", first);
-    check(reused, {
-      "Replaced cookie → 401, and it is removed": (r) =>
-        r.status === 401 && /^__Host-burst_refresh=; .*Max-Age=0/.test(setCookie(r)),
+    // Within a minute of a refresh, as from another tab, the replaced cookie
+    // gets the same new one.
+    const soon = withCookie("/api/auth/refresh", first);
+    check(soon, {
+      "Replaced cookie at once → 200, the same new cookie": (r) =>
+        r.status === 200 && cookieToken(r) === second,
+    });
+    const third = cookieToken(withCookie("/api/auth/refresh", second));
+    const stale = withCookie("/api/auth/refresh", first);
+    check(stale, {
+      "A cookie two refreshes old → 401, and it is removed": (r) =>
+        third !== undefined &&
+        r.status === 401 &&
+        /^__Host-burst_refresh=; .*Max-Age=0/.test(setCookie(r)),
     });
 
     const again = signInForCookie();

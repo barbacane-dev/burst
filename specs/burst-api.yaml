@@ -706,9 +706,10 @@ paths:
       description: >-
         Exchanges a refresh token for a new access token and a new refresh
         token. The refresh token comes from the body, or else from the
-        refresh cookie, and the new one goes back the same way. The
-        refresh token presented stops working; presented again, it ends its
-        session. Each client address may call this 60 times a minute.
+        refresh cookie, and the new one goes back the same way. Presented
+        again within a minute, as by two tabs at once, the replaced refresh
+        token gets the same new one; presented later, it ends its session.
+        Each client address may call this 60 times a minute.
       tags:
         - Auth
       security:
