@@ -53,7 +53,7 @@ export function ChannelPage() {
 
   // ── User display-name lookup ───────────────────────────────────────────────
 
-  const { usersById, users } = useUsersById();
+  const { usersById, picturesById, users } = useUsersById();
 
   // ── DM title: resolve the other participant's display name ─────────────────
 
@@ -182,6 +182,7 @@ export function ChannelPage() {
                   currentUserId={user?.id ?? ""}
                   channelId={channelId!}
                   usersById={usersById}
+                  picturesById={picturesById}
                   onOpenThread={() => openThread(msg.id)}
                   isThreadOpen={threadMessageId === msg.id}
                 />
@@ -215,6 +216,7 @@ export function ChannelPage() {
           threadMessageId={threadMessageId}
           currentUserId={user?.id ?? ""}
           usersById={usersById}
+          picturesById={picturesById}
           onClose={closeThread}
         />
       )}

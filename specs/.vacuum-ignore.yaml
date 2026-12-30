@@ -6,6 +6,7 @@ owasp-define-error-validation:
   # No parameters and no body: neither the gateway nor Burst has input to refuse.
   - $.paths['/api/users/me'].get.responses
   - $.paths['/api/users/me/status'].delete.responses
+  - $.paths['/api/users/me/avatar'].delete.responses
   - $.paths['/api/push/key'].get.responses
   - $.paths['/api/users/me/push-subscriptions'].get.responses
   - $.paths['/api/users/me/do-not-disturb'].get.responses

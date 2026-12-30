@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../lib/auth/use-auth";
 import { useTheme } from "../lib/use-theme";
@@ -7,6 +7,8 @@ import {
   changeMyPassword,
   clearMyStatus,
   getMyDoNotDisturb,
+  removeMyAvatar,
+  setMyAvatar,
   setMyDoNotDisturb,
   setMyStatus,
   updateMe,
@@ -27,6 +29,7 @@ import {
   type SnoozeChoice,
 } from "../lib/dnd";
 import { hasLocalSession } from "../lib/auth/local";
+import { isUploadedPicture, squarePicture } from "../lib/avatar";
 import { ApiError } from "../lib/api/client";
 import { Avatar } from "../components/ui/avatar";
 import { Button } from "../components/ui/button";
@@ -93,13 +96,7 @@ function ProfileSection({ user }: { user: User }) {
     <section>
       <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-4">Profile</h2>
       <div className="rounded-lg border border-gray-200 bg-white p-6 dark:border-gray-700 dark:bg-gray-900">
-        <div className="mb-4 flex items-center gap-4">
-          <Avatar name={user.displayName} src={user.avatarUrl} size="lg" />
-          <div>
-            <p className="font-medium text-gray-900 dark:text-gray-100">@{user.username}</p>
-            <p className="text-sm text-gray-500 dark:text-gray-400 capitalize">{user.role}</p>
-          </div>
-        </div>
+        <ProfilePicture user={user} />
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <Input
@@ -139,6 +136,82 @@ function ProfileSection({ user }: { user: User }) {
 }
 
 /** For a Burst account: an identity provider's account changes its password there. */
+/** The signed-in user's picture, which they change or remove. */
+export function ProfilePicture({ user }: { user: User }) {
+  const { updateUser } = useAuth();
+  const queryClient = useQueryClient();
+  const file = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const saved = (updated: User) => {
+    updateUser(updated);
+    queryClient.invalidateQueries({ queryKey: ["users"] });
+  };
+  const failed = (err: unknown) =>
+    setError(
+      err instanceof ApiError
+        ? (err.problem.detail ?? err.problem.title)
+        : err instanceof Error
+          ? err.message
+          : "The picture was not saved.",
+    );
+  const upload = useMutation({
+    mutationFn: async (picked: File) => setMyAvatar(await squarePicture(picked)),
+    onMutate: () => setError(null),
+    onSuccess: saved,
+    onError: failed,
+  });
+  const remove = useMutation({
+    mutationFn: removeMyAvatar,
+    onMutate: () => setError(null),
+    onSuccess: saved,
+    onError: failed,
+  });
+
+  return (
+    <div className="mb-4 flex items-center gap-4">
+      <Avatar name={user.displayName} src={user.avatarUrl} size="xl" />
+      <div className="space-y-1">
+        <p className="font-medium text-gray-900 dark:text-gray-100">@{user.username}</p>
+        <p className="text-sm text-gray-500 dark:text-gray-400 capitalize">{user.role}</p>
+        <div className="flex items-center gap-2 pt-1">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => file.current?.click()}
+            disabled={upload.isPending}
+          >
+            {upload.isPending ? "Uploading..." : "Change picture"}
+          </Button>
+          {isUploadedPicture(user.avatarUrl) && (
+            <Button type="button" variant="ghost" size="sm" onClick={() => remove.mutate()} disabled={remove.isPending}>
+              Remove picture
+            </Button>
+          )}
+          <input
+            ref={file}
+            type="file"
+            accept="image/*"
+            aria-label="Picture file"
+            className="hidden"
+            onChange={(e) => {
+              const picked = e.target.files?.[0];
+              e.target.value = "";
+              if (picked) upload.mutate(picked);
+            }}
+          />
+        </div>
+        {error && (
+          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+            {error}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function PasswordSection() {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");

@@ -43,6 +43,8 @@ vi.mock("../../lib/api/users", () => ({
   clearMyStatus: vi.fn(),
   getMyDoNotDisturb: vi.fn().mockResolvedValue({}),
   setMyDoNotDisturb: vi.fn(),
+  setMyAvatar: vi.fn(),
+  removeMyAvatar: vi.fn(),
 }));
 vi.mock("../../lib/use-theme", () => ({
   useTheme: () => ({ theme: "light", resolved: "light", setTheme: vi.fn() }),

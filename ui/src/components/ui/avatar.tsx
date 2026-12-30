@@ -1,13 +1,17 @@
+import { useState } from "react";
 import { cn } from "../../lib/utils";
+import { pictureSrc } from "../../lib/avatar";
 
 interface AvatarProps {
   src?: string;
   name: string;
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md" | "lg" | "xl";
   className?: string;
 }
 
 export function Avatar({ src, name, size = "md", className }: AvatarProps) {
+  // A picture that does not load gives way to the initials.
+  const [failed, setFailed] = useState<string | null>(null);
   const initials = name
     .split(" ")
     .map((n) => n[0])
@@ -19,13 +23,15 @@ export function Avatar({ src, name, size = "md", className }: AvatarProps) {
     sm: "h-6 w-6 text-xs",
     md: "h-8 w-8 text-sm",
     lg: "h-10 w-10 text-base",
+    xl: "h-16 w-16 text-xl",
   };
 
-  if (src) {
+  if (src && failed !== src) {
     return (
       <img
-        src={src}
+        src={pictureSrc(src)}
         alt={name}
+        onError={() => setFailed(src)}
         className={cn(
           "rounded-full object-cover",
           sizeClasses[size],

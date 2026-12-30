@@ -8,7 +8,7 @@ use uuid::Uuid;
 
 use crate::AppState;
 use crate::api::PaginatedResponse;
-use crate::api::extractors::{AuthUser, PaginationParams};
+use crate::api::extractors::{AuthUser, PaginationParams, QueryTokenAuthUser};
 use crate::db;
 use crate::error::ApiError;
 
@@ -18,6 +18,8 @@ pub fn router() -> Router<AppState> {
         .route("/users/{user_id}", get(get_user))
         .route("/users/me", get(get_me).patch(update_me))
         .route("/users/me/password", put(change_password))
+        .route("/users/me/avatar", put(set_avatar).delete(remove_avatar))
+        .route("/users/{user_id}/avatar", get(get_avatar))
         .route("/users/me/status", put(set_status).delete(clear_status))
         .route(
             "/users/me/do-not-disturb",
@@ -406,4 +408,118 @@ pub async fn jit_provision(
             "cannot provision '{external_id}': its username or email is already taken by another user"
         ))),
     }
+}
+
+/// Sets the caller's picture from the image in the body: PNG, JPEG, GIF or
+/// WebP, at most 1 MiB. Burst keeps it as a 256-pixel square PNG.
+async fn set_avatar(
+    auth: AuthUser,
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+    body: bytes::Bytes,
+) -> Result<Json<UserResponse>, ApiError> {
+    if auth.api_key.is_some() {
+        return Err(ApiError::BadRequest(
+            "a bot's picture is set by an admin".into(),
+        ));
+    }
+    let content_type = headers
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or_default();
+    if !matches!(
+        content_type,
+        "image/png" | "image/jpeg" | "image/gif" | "image/webp"
+    ) {
+        return Err(ApiError::BadRequest(
+            "the picture is sent as image/png, image/jpeg, image/gif or image/webp".into(),
+        ));
+    }
+    let picture = crate::services::avatars::normalize(&body)?;
+    let user = db::users::find_by_id(&state.db, auth.user_id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound("User".into()))?;
+    let previous = crate::services::avatars::uploaded_key(user.id, user.avatar_url.as_deref());
+
+    let key = crate::services::avatars::storage_key(user.id, &picture.version);
+    state
+        .storage
+        .put(&key, bytes::Bytes::from(picture.png), "image/png")
+        .await
+        .map_err(|e| ApiError::Internal(e.to_string()))?;
+    db::users::update_avatar(
+        &state.db,
+        user.id,
+        &crate::services::avatars::url(user.id, &picture.version),
+    )
+    .await?;
+    if let Some(previous) = previous.filter(|p| *p != key)
+        && let Err(e) = state.storage.delete(&previous).await
+    {
+        tracing::warn!(user_id = %user.id, error = %e, "cannot delete a replaced picture");
+    }
+
+    let user = db::users::find_by_id(&state.db, auth.user_id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound("User".into()))?;
+    tracing::info!(user_id = %user.id, "picture set");
+    Ok(Json(user_to_response(&user)))
+}
+
+/// Removes the picture the caller uploaded. With an identity provider, its
+/// picture comes back at the next sign-in.
+async fn remove_avatar(
+    auth: AuthUser,
+    State(state): State<AppState>,
+) -> Result<Json<UserResponse>, ApiError> {
+    let user = db::users::find_by_id(&state.db, auth.user_id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound("User".into()))?;
+    if let Some(key) = crate::services::avatars::uploaded_key(user.id, user.avatar_url.as_deref()) {
+        db::users::clear_avatar(&state.db, user.id).await?;
+        if let Err(e) = state.storage.delete(&key).await {
+            tracing::warn!(user_id = %user.id, error = %e, "cannot delete a removed picture");
+        }
+    }
+    let user = db::users::find_by_id(&state.db, auth.user_id)
+        .await?
+        .ok_or_else(|| ApiError::NotFound("User".into()))?;
+    Ok(Json(user_to_response(&user)))
+}
+
+/// A user's uploaded picture, for any signed-in user. An `<img>` cannot send
+/// a bearer header, so the token may come as the `access_token` parameter.
+async fn get_avatar(
+    _auth: QueryTokenAuthUser,
+    State(state): State<AppState>,
+    Path(user_id): Path<String>,
+) -> Result<axum::response::Response, ApiError> {
+    use axum::http::header;
+    use axum::response::IntoResponse;
+
+    let not_found = || ApiError::NotFound("Picture".into());
+    let id = burst_core::id::parse_prefixed_id(&user_id, "usr_").ok_or_else(not_found)?;
+    let user = db::users::find_by_id(&state.db, id)
+        .await?
+        .ok_or_else(not_found)?;
+    let key = crate::services::avatars::uploaded_key(user.id, user.avatar_url.as_deref())
+        .ok_or_else(not_found)?;
+    let (data, _) = state.storage.get(&key).await.map_err(|_| not_found())?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/png"),
+            // The address names the picture's version: a new picture is a new address.
+            (
+                header::CACHE_CONTROL,
+                "private, max-age=31536000, immutable",
+            ),
+            (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+            (
+                header::CONTENT_SECURITY_POLICY,
+                "default-src 'none'; sandbox",
+            ),
+        ],
+        data,
+    )
+        .into_response())
 }

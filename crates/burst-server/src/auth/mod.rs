@@ -334,7 +334,10 @@ async fn sync_profile(
     let mut written = false;
     let new_name = display_name(claims);
     let new_email = claim_string(claims, "email");
-    let new_avatar = claim_string(claims, "picture");
+    // A picture the user uploaded stays: the identity provider's does not
+    // replace it.
+    let new_avatar = claim_string(claims, "picture")
+        .filter(|_| !crate::services::avatars::is_uploaded(user.avatar_url.as_deref()));
     let new_username = claim_string(claims, "preferred_username");
 
     let changed = new_name.as_ref().is_some_and(|n| n != &user.display_name)
