@@ -489,6 +489,55 @@ async fn a_refresh_rotates_the_refresh_token(pool: PgPool) {
     assert_eq!(third.status, StatusCode::OK, "{}", third.body);
 }
 
+/// Moves every session's last refresh back past the reuse grace.
+async fn past_the_reuse_grace(pool: &PgPool) {
+    sqlx::query("UPDATE sessions SET refreshed_at = refreshed_at - interval '61 seconds'")
+        .execute(pool)
+        .await
+        .expect("move the refreshes back");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_replaced_refresh_token_presented_again_soon_gets_the_same_new_one(pool: PgPool) {
+    let app = standalone(&pool).await;
+    common::seed_user_with_password(&pool, "alice", PASSWORD).await;
+    let first = token(&login(&app, "alice", PASSWORD).await, "refreshToken");
+    let second = refresh(&app, &first).await;
+    let second_refresh = token(&second, "refreshToken");
+
+    // A retry after the first answer was lost.
+    let retried = refresh(&app, &first).await;
+    assert_eq!(retried.status, StatusCode::OK, "{}", retried.body);
+    assert_eq!(token(&retried, "refreshToken"), second_refresh);
+    assert_eq!(
+        me(&app, &token(&retried, "accessToken")).await.status,
+        StatusCode::OK
+    );
+
+    let third = refresh(&app, &second_refresh).await;
+    assert_eq!(third.status, StatusCode::OK, "rotation goes on");
+    assert_ne!(token(&third, "refreshToken"), second_refresh);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn refreshes_made_at_once_all_get_the_same_new_refresh_token(pool: PgPool) {
+    let app = standalone(&pool).await;
+    common::seed_user_with_password(&pool, "alice", PASSWORD).await;
+    let first = token(&login(&app, "alice", PASSWORD).await, "refreshToken");
+
+    let replies = futures_util::future::join_all((0..6).map(|_| refresh(&app, &first))).await;
+    let tokens: std::collections::HashSet<String> = replies
+        .iter()
+        .map(|reply| {
+            assert_eq!(reply.status, StatusCode::OK, "{}", reply.body);
+            token(reply, "refreshToken")
+        })
+        .collect();
+    assert_eq!(tokens.len(), 1, "{tokens:?}");
+    let current = tokens.into_iter().next().expect("one");
+    assert_eq!(refresh(&app, &current).await.status, StatusCode::OK);
+}
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_refresh_token_used_again_ends_its_session(pool: PgPool) {
     let app = standalone(&pool).await;
@@ -497,6 +546,7 @@ async fn a_refresh_token_used_again_ends_its_session(pool: PgPool) {
     let stolen = token(&first, "refreshToken");
     let rotated = refresh(&app, &stolen).await;
     assert_eq!(rotated.status, StatusCode::OK);
+    past_the_reuse_grace(&pool).await;
 
     assert_eq!(
         refresh(&app, &stolen).await.status,
@@ -673,6 +723,15 @@ async fn a_refresh_reads_the_cookie_and_answers_with_a_new_one(pool: PgPool) {
         StatusCode::OK
     );
 
+    let soon = with_cookie(&app, "/api/auth/refresh", &first).await;
+    assert_eq!(soon.status, StatusCode::OK, "{}", soon.body);
+    assert_eq!(
+        cookie_token(&set_cookie(&soon)),
+        second,
+        "the same new cookie"
+    );
+
+    past_the_reuse_grace(&pool).await;
     let reused = with_cookie(&app, "/api/auth/refresh", &first).await;
     assert_eq!(reused.status, StatusCode::UNAUTHORIZED);
     assert!(

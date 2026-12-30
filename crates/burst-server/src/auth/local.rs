@@ -34,6 +34,11 @@ pub const AUDIENCE: &str = "burst";
 /// refresh token sent as a bearer token is looked up as one and refused.
 const REFRESH_PREFIX: &str = "burst_rt_";
 
+/// How long after a refresh the refresh token it replaced still refreshes,
+/// getting the same new one: for tabs refreshing at once, and for a retry
+/// after a response that never arrived. Later, it ends the session.
+pub const REUSE_GRACE: jiff::SignedDuration = jiff::SignedDuration::from_secs(60);
+
 /// Every setup token Burst generates starts with this.
 const SETUP_PREFIX: &str = "burst_st_";
 
@@ -284,36 +289,59 @@ impl LocalAuth {
     }
 
     /// Exchanges a refresh token for new tokens, rotating the refresh token.
-    /// A refresh token presented again after its rotation ends its session.
+    /// The new refresh token is derived from the one presented and a random
+    /// salt, so the replaced token presented again within `REUSE_GRACE` gets
+    /// the same one back; presented later, it ends its session.
     pub async fn refresh(&self, pool: &PgPool, refresh_token: &str) -> Result<Tokens, ApiError> {
         let presented = hash(refresh_token);
         let mut tx = pool.begin().await?;
         let session = db::sessions::find_for_update(&mut tx, &presented)
             .await?
             .ok_or(ApiError::Unauthorized)?;
-        if session.previous_token_hash.as_deref() == Some(presented.as_slice()) {
-            tracing::warn!(
-                session_id = %session.id,
-                user_id = %session.user_id,
-                "a rotated refresh token was used again: ending the session"
-            );
-            db::sessions::revoke(&mut *tx, session.id).await?;
-            tx.commit().await?;
-            return Err(ApiError::Unauthorized);
-        }
+        let replayed = if session.previous_token_hash.as_deref() == Some(presented.as_slice()) {
+            let Some(current) = replacement(&session, refresh_token) else {
+                tracing::warn!(
+                    session_id = %session.id,
+                    user_id = %session.user_id,
+                    "a rotated refresh token was used again: ending the session"
+                );
+                db::sessions::revoke(&mut *tx, session.id).await?;
+                tx.commit().await?;
+                return Err(ApiError::Unauthorized);
+            };
+            Some(current)
+        } else {
+            None
+        };
         let ended =
             session.revoked_at.is_some() || session.expires_at.to_jiff() <= jiff::Timestamp::now();
         if ended {
             return Err(ApiError::Unauthorized);
         }
-        let user = db::users::find_by_id(pool, session.user_id).await?;
+        // In the transaction: a refresh waiting for the session's lock holds a
+        // connection, so one taken from the pool here could wait for it.
+        let user = db::users::find_by_id(&mut *tx, session.user_id).await?;
         let Some(user) = user.filter(|u| !u.is_bot && u.deactivated_at.is_none()) else {
             db::sessions::revoke(&mut *tx, session.id).await?;
             tx.commit().await?;
             return Err(ApiError::Unauthorized);
         };
-        let refresh = new_refresh_token();
-        db::sessions::rotate(&mut tx, session.id, &hash(&refresh), self.refresh_expiry()).await?;
+        let refresh = match replayed {
+            Some(current) => current,
+            None => {
+                let salt: [u8; 32] = rand::rng().random();
+                let refresh = derive_refresh_token(refresh_token, &salt);
+                db::sessions::rotate(
+                    &mut tx,
+                    session.id,
+                    &hash(&refresh),
+                    &salt,
+                    self.refresh_expiry(),
+                )
+                .await?;
+                refresh
+            }
+        };
         tx.commit().await?;
         self.tokens(&user, session.id, refresh)
     }
@@ -454,6 +482,27 @@ async fn find_login(pool: &PgPool, login: &str) -> Result<Option<db::users::User
     }
 }
 
+/// The session's current refresh token, when `replaced` is the token its last
+/// refresh replaced and that refresh was within `REUSE_GRACE`.
+fn replacement(session: &db::sessions::SessionRow, replaced: &str) -> Option<String> {
+    let salt = session.rotation_salt.as_deref()?;
+    let since = jiff::Timestamp::now().duration_since(session.refreshed_at.to_jiff());
+    if since > REUSE_GRACE {
+        return None;
+    }
+    let current = derive_refresh_token(replaced, salt);
+    (hash(&current) == session.token_hash).then_some(current)
+}
+
+/// The refresh token that replaces `previous`: HMAC-SHA256 of it, keyed with
+/// `salt`. Without the salt, which only the database holds, no one can tell
+/// it from `previous`.
+fn derive_refresh_token(previous: &str, salt: &[u8]) -> String {
+    let key = hmac::Key::new(hmac::HMAC_SHA256, salt);
+    let mac = hmac::sign(&key, previous.as_bytes());
+    format!("{REFRESH_PREFIX}{}", hex::encode(mac.as_ref()))
+}
+
 fn new_refresh_token() -> String {
     let bytes: [u8; 32] = rand::rng().random();
     format!("{REFRESH_PREFIX}{}", hex::encode(bytes))
@@ -474,6 +523,20 @@ mod tests {
         assert_eq!(token.len(), REFRESH_PREFIX.len() + 64);
         assert!(super::super::api_key::looks_like_key(&token));
         assert_ne!(new_refresh_token(), token);
+    }
+
+    #[test]
+    fn a_derived_refresh_token_depends_on_both_the_previous_one_and_the_salt() {
+        let previous = new_refresh_token();
+        let derived = derive_refresh_token(&previous, &[1; 32]);
+        assert!(derived.starts_with(REFRESH_PREFIX));
+        assert_eq!(derived.len(), REFRESH_PREFIX.len() + 64);
+        assert_eq!(derive_refresh_token(&previous, &[1; 32]), derived);
+        assert_ne!(derive_refresh_token(&previous, &[2; 32]), derived);
+        assert_ne!(
+            derive_refresh_token(&new_refresh_token(), &[1; 32]),
+            derived
+        );
     }
 
     #[test]

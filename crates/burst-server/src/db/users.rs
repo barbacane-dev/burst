@@ -27,7 +27,10 @@ pub struct UserRow {
     pub updated_at: jiff_sqlx::Timestamp,
 }
 
-pub async fn find_by_id(pool: &PgPool, id: Uuid) -> Result<Option<UserRow>, sqlx::Error> {
+pub async fn find_by_id(
+    executor: impl sqlx::PgExecutor<'_>,
+    id: Uuid,
+) -> Result<Option<UserRow>, sqlx::Error> {
     sqlx::query_as::<_, UserRow>(
         "SELECT id, external_id, username, display_name, email, avatar_url, \
          role, status, status_text, status_emoji, status_expires_at, dnd_until, dnd_start, dnd_end, \
@@ -36,7 +39,7 @@ pub async fn find_by_id(pool: &PgPool, id: Uuid) -> Result<Option<UserRow>, sqlx
          FROM users WHERE id = $1",
     )
     .bind(id)
-    .fetch_optional(pool)
+    .fetch_optional(executor)
     .await
 }
 

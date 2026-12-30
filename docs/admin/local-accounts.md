@@ -140,7 +140,9 @@ the username exists or not.
 
 - The **access token** lasts 15 minutes. Send it as `Authorization: Bearer`.
 - The **refresh token** gets a new pair from `POST /api/auth/refresh`. Each
-  refresh replaces the refresh token. If a replaced one is presented again,
+  refresh replaces the refresh token. Presented again within a minute of that
+  refresh, as by two tabs refreshing at once or by a client retrying after a
+  lost answer, the replaced token gets the same new one. Presented later,
   Burst ends the session, since only a copy of the token could do that.
 - `POST /api/auth/logout` ends the session. Its access tokens stop working at
   once, and its open WebSockets close within `websocket.session_check_secs`

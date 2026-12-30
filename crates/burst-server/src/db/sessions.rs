@@ -11,11 +11,15 @@ pub struct SessionRow {
     pub user_id: Uuid,
     pub token_hash: Vec<u8>,
     pub previous_token_hash: Option<Vec<u8>>,
+    /// What the last refresh derived `token_hash`'s token with.
+    pub rotation_salt: Option<Vec<u8>>,
+    pub refreshed_at: jiff_sqlx::Timestamp,
     pub expires_at: jiff_sqlx::Timestamp,
     pub revoked_at: Option<jiff_sqlx::Timestamp>,
 }
 
-const COLUMNS: &str = "id, user_id, token_hash, previous_token_hash, expires_at, revoked_at";
+const COLUMNS: &str = "id, user_id, token_hash, previous_token_hash, rotation_salt, refreshed_at, \
+                       expires_at, revoked_at";
 
 pub async fn create(
     pool: &PgPool,
@@ -51,19 +55,22 @@ pub async fn find_for_update(
     .await
 }
 
-/// Replaces the session's refresh token, keeping the one it replaces.
+/// Replaces the session's refresh token, keeping the one it replaces and the
+/// salt the new one was derived with.
 pub async fn rotate(
     tx: &mut sqlx::PgConnection,
     id: Uuid,
     token_hash: &[u8],
+    rotation_salt: &[u8],
     expires_at: Timestamp,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE sessions SET previous_token_hash = token_hash, token_hash = $2, \
-         refreshed_at = now(), expires_at = $3 WHERE id = $1",
+         rotation_salt = $3, refreshed_at = now(), expires_at = $4 WHERE id = $1",
     )
     .bind(id)
     .bind(token_hash)
+    .bind(rotation_salt)
     .bind(expires_at.to_sqlx())
     .execute(tx)
     .await?;
