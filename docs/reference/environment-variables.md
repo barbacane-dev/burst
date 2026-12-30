@@ -95,6 +95,7 @@ Read by the all-in-one image's entrypoint.
 |----------|-------------|
 | `BURST_TLS_CERT` | Certificate chain, PEM, the public gateway serves HTTPS with. Defaults to `/etc/burst/tls/tls.crt`. When this variable or `BURST_TLS_KEY` is set, or either default file exists, port 8080 serves HTTPS and both files must be readable ([HTTPS](../guide/https.md)) |
 | `BURST_TLS_KEY` | The certificate's private key, PEM. Defaults to `/etc/burst/tls/tls.key` |
+| `BURST_OIDC_ISSUER_URL` | Unset, people sign in with Burst accounts and the gateway verifies the tokens Burst signs. Set, they sign in with that identity provider only: the image turns Burst accounts off and needs `BURST_WEB_OIDC_CLIENT_ID` (`OIDC_CLIENT_ID` in the compose file) |
 
 ### S3 Sidecar Variables
 

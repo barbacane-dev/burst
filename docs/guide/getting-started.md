@@ -4,7 +4,7 @@ This guide walks you through signing in to Burst and sending your first message.
 
 ## Signing In
 
-Burst uses your organization's identity provider (OIDC) for authentication, handled by the Barbacane gateway. When you open Burst, you'll be redirected to your SSO login page.
+Depending on how your instance is set up, you sign in with a Burst username and password, or through your organization's identity provider (SSO), whose sign-in page opens when you open Burst.
 
 **Local development:** Sign in with `alice` or `bob` using any password. The mock OIDC server accepts any credentials for these users. Alice has the admin role; Bob is a regular member.
 

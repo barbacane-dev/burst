@@ -29,6 +29,8 @@ See the [configuration reference](../reference/configuration.md#authoidc) for ev
 
 ## Gateway Configuration
 
+In the all-in-one image, setting `BURST_OIDC_ISSUER_URL` turns Burst accounts off and needs `OIDC_CLIENT_ID`, the web client's ID at the provider ([Quick Start](../guide/quick-start.md#sign-in-with-an-identity-provider)).
+
 Set `BURST_AUTH_MODE=trusted-headers` and `BURST_AUTH_TRUSTED_PROXIES` on Burst, and the following variables in your Barbacane deployment:
 
 | Variable | Required | Description |

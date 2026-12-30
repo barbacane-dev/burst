@@ -87,10 +87,12 @@ Barbacane validates JWTs (oidc-auth plugin) and sets `X-Auth-Consumer` / `X-Auth
 **All-in-one** (recommended: two services, the image and PostgreSQL; no gateway compilation needed):
 
 ```bash
-cp docker/.env.example docker/.env   # Configure secrets + OIDC
+cp docker/.env.example docker/.env   # Set POSTGRES_PASSWORD
 docker compose -f docker/docker-compose.all-in-one.yaml pull
 docker compose -f docker/docker-compose.all-in-one.yaml up -d
 ```
+
+People sign in with Burst accounts: the first admin is created with the setup token Burst logs (`docker compose ... logs burst | grep setup_token`). Setting `BURST_OIDC_ISSUER_URL` and `OIDC_CLIENT_ID` signs them in with your identity provider instead ([Quick Start](docs/guide/quick-start.md)).
 
 Files are kept on the `burstdata` volume. To keep them in S3 instead, add `-f docker/docker-compose.all-in-one.s3.yaml`, which runs RustFS (or point its `BURST_S3_*` settings at your own bucket).
 

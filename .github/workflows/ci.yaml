@@ -468,14 +468,22 @@ jobs:
       matrix:
         # storage local: the image's own volume, the default. gateway: S3
         # through the image's storage sidecar, to RustFS. scheme https: a
-        # certificate and key mounted at /etc/burst/tls.
+        # certificate and key mounted at /etc/burst/tls. accounts provider:
+        # an identity provider signs people in. burst: none is set, so Burst
+        # accounts do, and the first admin is created as the quick start does.
         include:
           - storage: local
             scheme: http
+            accounts: provider
           - storage: gateway
             scheme: http
+            accounts: provider
           - storage: local
             scheme: https
+            accounts: provider
+          - storage: local
+            scheme: http
+            accounts: burst
     services:
       postgres:
         image: postgres:17
@@ -522,6 +530,7 @@ jobs:
       DATABASE_URL: postgres://burst:burst@localhost:5432/burst
       GATEWAY_URL: ${{ matrix.scheme }}://localhost:8080
       SCHEME: ${{ matrix.scheme }}
+      ACCOUNTS: ${{ matrix.accounts }}
     steps:
       - uses: actions/checkout@v7
 
@@ -557,6 +566,18 @@ jobs:
           printf '%s\n' "$out" | grep -qF 'cannot read /etc/burst/tls/tls.key' \
             || { echo "::error::the image did not name the missing key"; exit 1; }
 
+      - name: An identity provider without the web client's ID stops the image
+        if: matrix.accounts == 'burst'
+        run: |
+          set +e
+          out=$(docker run --rm -e BURST_OIDC_ISSUER_URL=http://127.0.0.1:9099/burst localhost/burst-aio:e2e 2>&1)
+          code=$?
+          set -e
+          printf '%s\n' "$out" | tail -n 5
+          test "$code" -ne 0 || { echo "::error::the image started with a provider and no web client ID"; exit 1; }
+          printf '%s\n' "$out" | grep -qF "not the web client's ID" \
+            || { echo "::error::the image did not name the missing client ID"; exit 1; }
+
       - name: Start RustFS
         if: matrix.storage == 'gateway'
         run: |
@@ -564,14 +585,17 @@ jobs:
             -e RUSTFS_ROOT_USER=burst -e RUSTFS_ROOT_PASSWORD=burst-e2e-secret \
             rustfs/rustfs:latest server /data
 
+      # The seed's users would close the first-admin bootstrap.
       - name: Seed the database
+        if: matrix.accounts == 'provider'
         run: |
           chmod +x ci-bin/examples/seed
           ci-bin/examples/seed "$DATABASE_URL"
 
       # Host networking stands in for the compose network: PostgreSQL, RustFS
       # and the identity provider are on localhost. The S3 settings are those
-      # of docker/docker-compose.all-in-one.s3.yaml.
+      # of docker/docker-compose.all-in-one.s3.yaml. With Burst accounts, no
+      # sign-in setting at all, as in the quick start.
       - name: Start the all-in-one container
         env:
           STORAGE: ${{ matrix.storage }}
@@ -593,14 +617,18 @@ jobs:
               -e BURST_STORAGE_GATEWAY_URL=http://127.0.0.1:8081 \
               -e BURST_STORAGE_GATEWAY_API_KEY=burst-e2e-key
           fi
+          if [ "$ACCOUNTS" = provider ]; then
+            set -- "$@" \
+              -e BURST_OIDC_ISSUER_URL=http://127.0.0.1:9099/burst \
+              -e BURST_OIDC_ISSUER_OVERRIDE=http://localhost:9099/burst \
+              -e BURST_OIDC_GROUPS_CLAIM=roles \
+              -e BURST_WEB_OIDC_CLIENT_ID=burst-web
+          fi
           docker run -d --name burst --network host \
             -v burst-data:/var/lib/burst \
             -e BURST_DATABASE_URL="$DATABASE_URL" \
             -e BURST_AUTH_MODE=trusted-headers \
             -e BURST_AUTH_TRUSTED_PROXIES=127.0.0.1/32 \
-            -e BURST_OIDC_ISSUER_URL=http://127.0.0.1:9099/burst \
-            -e BURST_OIDC_ISSUER_OVERRIDE=http://localhost:9099/burst \
-            -e BURST_OIDC_GROUPS_CLAIM=roles \
             "$@" \
             localhost/burst-aio:e2e
           for i in $(seq 1 60); do
@@ -618,8 +646,47 @@ jobs:
             | tar xzf - --strip-components=1
           sudo mv k6 /usr/local/bin/
 
+      - name: The web client signs in the way the image was set up for
+        run: |
+          if [ "$SCHEME" = https ]; then export CURL_CA_BUNDLE="$PWD/tls/tls.crt"; fi
+          env_js=$(curl -fsS "$GATEWAY_URL/env.js")
+          printf '%s\n' "$env_js"
+          login=$(curl -s -o /dev/null -w '%{http_code}' -X POST "$GATEWAY_URL/api/auth/login" \
+            -H 'Content-Type: application/json' -d '{"username":"nobody","password":"not a password"}')
+          if [ "$ACCOUNTS" = burst ]; then
+            printf '%s' "$env_js" | grep -qF '"LOCAL_ACCOUNTS":"true"' \
+              || { echo "::error::Burst accounts are off without an identity provider"; exit 1; }
+            printf '%s' "$env_js" | grep -qF '"OIDC_CLIENT_ID":""' \
+              || { echo "::error::the web client has an identity provider"; exit 1; }
+            test "$login" = 401 || { echo "::error::a refused sign-in answered $login"; exit 1; }
+          else
+            printf '%s' "$env_js" | grep -qF '"LOCAL_ACCOUNTS":"false"' \
+              || { echo "::error::Burst accounts are on beside an identity provider"; exit 1; }
+            printf '%s' "$env_js" | grep -qF '"OIDC_CLIENT_ID":"burst-web"' \
+              || { echo "::error::the web client has no identity provider"; exit 1; }
+            test "$login" = 404 || { echo "::error::sign-in with a Burst account answered $login"; exit 1; }
+          fi
+
+      # The setup token as the quick start reads it, from the logs.
+      - name: Create the first admin with the logged setup token
+        if: matrix.accounts == 'burst'
+        run: |
+          token=$(docker logs burst 2>&1 | grep -o '"setup_token":"[^"]*"' | head -n 1 | cut -d '"' -f 4)
+          test -n "$token" || { echo "::error::Burst logged no setup token"; docker logs burst 2>&1 | tail -n 20; exit 1; }
+          code=$(curl -s -o /tmp/bootstrap.json -w '%{http_code}' -X POST "$GATEWAY_URL/api/auth/bootstrap" \
+            -H 'Content-Type: application/json' \
+            -d "{\"setupToken\":\"$token\",\"username\":\"root\",\"password\":\"aio admin passphrase\"}")
+          test "$code" = 201 || { echo "::error::the bootstrap answered $code"; cat /tmp/bootstrap.json; exit 1; }
+
+      - name: Run the local accounts smoke test
+        if: matrix.accounts == 'burst'
+        run: >-
+          k6 run -e USERNAME=root -e PASSWORD="aio admin passphrase"
+          tests/http/local-accounts.js
+
       # k6 trusts the test certificate through SSL_CERT_FILE, as Go reads it.
       - name: Run smoke tests
+        if: matrix.accounts == 'provider'
         run: |
           if [ "$SCHEME" = https ]; then export SSL_CERT_FILE="$PWD/tls/tls.crt"; fi
           k6 run tests/http/smoke.js
@@ -675,6 +742,7 @@ jobs:
           exit 1
 
       - name: Files are where the storage setting puts them
+        if: matrix.accounts == 'provider'
         env:
           STORAGE: ${{ matrix.storage }}
         run: |

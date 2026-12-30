@@ -18,7 +18,7 @@ Put the certificate chain and its private key, both PEM, in a directory as `tls.
       - ./tls:/etc/burst/tls:ro
 ```
 
-Port 8080 then answers HTTPS only. Register the web client's redirect URI at the identity provider as `https://<your host>/callback`.
+Port 8080 then answers HTTPS only. With an identity provider, register the web client's redirect URI there as `https://<your host>/callback`.
 
 For files elsewhere in the container, set `BURST_TLS_CERT` and `BURST_TLS_KEY` to their paths. When either variable is set, or either default file exists, the image needs both files: it stops at startup with `error: HTTPS needs a certificate and its key; cannot read <file>` instead of serving plain HTTP.
 

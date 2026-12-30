@@ -309,7 +309,7 @@ Sign in without an identity provider (ADR-015).
 ### Gateway tier
 
 - [x] `/api/auth/*` declared unauthenticated in the spec; `oidc-auth` configurable with Burst as issuer
-- [ ] The all-in-one image uses Burst as the gateway's issuer when no identity provider is configured, and turns local accounts off when one is
+- [x] The all-in-one image uses Burst as the gateway's issuer when no identity provider is configured, and turns local accounts off when one is
 
 ---
 
