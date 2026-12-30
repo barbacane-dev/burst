@@ -99,6 +99,17 @@ export default function () {
       "Tokens are not stored": (r) => r.headers["Cache-Control"] === "no-store",
     });
     session = res.json();
+
+    // The gateway checks the body against the spec, which declares deviceToken.
+    const fromDevice = post("/api/auth/login", {
+      username: USERNAME,
+      password: PASSWORD,
+      deviceToken: session.deviceToken,
+    });
+    check(fromDevice, {
+      "Sign in returns a device token": () => /^burst_dv_[0-9a-f]{112}$/.test(session.deviceToken || ""),
+      "Sign in with the device token → 200": (r) => r.status === 200,
+    });
   });
 
   group("Burst's token passes the gateway", () => {

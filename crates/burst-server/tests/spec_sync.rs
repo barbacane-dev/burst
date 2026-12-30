@@ -210,6 +210,7 @@ fn auth_tokens_match_spec() {
         expires_in: 900,
         refresh_token: Some("burst_rt_".into()),
         refresh_token_expires_in: 604_800,
+        device_token: Some("burst_dv_".into()),
     };
     assert_fields_match("Tokens", "AuthTokens", &example);
 }

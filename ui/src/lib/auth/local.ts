@@ -14,6 +14,8 @@ export interface AuthTokens {
   /** Seconds until the access token expires. */
   expiresIn: number;
   refreshTokenExpiresIn: number;
+  /** Given when a session starts; sent with this browser's next sign-in. */
+  deviceToken?: string;
 }
 
 /** A new account, with the invitation it comes with, if any. */
@@ -41,6 +43,13 @@ export interface BootstrapRequest {
 
 /** localStorage: this browser holds a Burst session cookie worth refreshing. */
 const SESSION_FLAG = "burst_local_session";
+/**
+ * localStorage: the device token of the last session this browser started.
+ * Sent with the next sign-in, it keeps failures elsewhere from locking this
+ * browser out; it grants nothing by itself.
+ */
+const DEVICE_TOKEN = "burst_device_token";
+const DEVICE_TOKEN_SHAPE = /^burst_dv_[0-9a-f]{112}$/;
 /** Web Locks name: one tab at a time refreshes, so two never present the same cookie. */
 const REFRESH_LOCK = "burst-refresh";
 
@@ -90,11 +99,19 @@ async function tokens(response: Response): Promise<AuthTokens> {
     throw await problem(response);
   }
   markLocalSession(true);
-  return response.json();
+  const body: AuthTokens = await response.json();
+  if (body.deviceToken) {
+    localStorage.setItem(DEVICE_TOKEN, body.deviceToken);
+  }
+  return body;
 }
 
 export async function signIn(username: string, password: string): Promise<AuthTokens> {
-  return tokens(await post("login", { username, password, refreshTokenCookie: true }));
+  const stored = localStorage.getItem(DEVICE_TOKEN);
+  const deviceToken = stored && DEVICE_TOKEN_SHAPE.test(stored) ? stored : undefined;
+  return tokens(
+    await post("login", { username, password, refreshTokenCookie: true, deviceToken }),
+  );
 }
 
 /** Creates the first admin and signs them in. */
