@@ -1,65 +1,68 @@
-import { test, expect } from "@playwright/test";
-import { login } from "./helpers";
+import { test, expect, newcomer, signInWithForm, unique } from "./fixtures";
 
-test.describe("Admin panel", () => {
-  test("admin can access the admin panel", async ({ page }) => {
-    // alice is seeded as admin in seed.rs
-    await login(page, "alice");
+test.describe("administration", () => {
+  test("an admin creates an account, which signs in", async ({ page, people, signIn, browser }) => {
+    await signIn(page, people.alice, "/admin");
+    const username = unique("frank");
+    await page.getByRole("button", { name: "Create user" }).click();
+    await page.getByLabel("Username").fill(username);
+    await page.getByLabel("Password").fill("frank's own passphrase");
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.getByText(`@${username}`, { exact: true })).toBeVisible();
 
-    const adminButton = page.locator('button[title="Administration"]');
-    await expect(adminButton).toBeVisible({ timeout: 5_000 });
-    await adminButton.click();
-    await expect(page).toHaveURL("/admin");
-
-    // Tabs should be visible.
-    await expect(page.locator("button", { hasText: "Users" })).toBeVisible();
-    await expect(
-      page.locator("button", { hasText: "Channels" }),
-    ).toBeVisible();
-    await expect(
-      page.locator("button", { hasText: "Audit Log" }),
-    ).toBeVisible();
+    const context = await browser.newContext();
+    const frank = await context.newPage();
+    await signInWithForm(frank, { username, displayName: username, password: "frank's own passphrase" });
+    await context.close();
   });
 
-  test("non-admin user does not see admin link", async ({ page }) => {
-    // bob is seeded as member in seed.rs
-    await login(page, "bob");
+  test("an admin gives someone a new password", async ({ page, people, apiAs, signIn, browser }) => {
+    const erin = await newcomer(apiAs, people.alice);
+    await signIn(page, people.alice, "/admin");
+    const row = page.locator("div.rounded-lg").filter({ hasText: `@${erin.username}` });
+    await row.getByRole("button", { name: "Reset password", exact: true }).click();
+    await page.getByLabel(`New password for @${erin.username}`).fill("a password from the admin");
+    await page.getByRole("button", { name: "Set password", exact: true }).click();
+    await expect(page.getByRole("status").first()).toBeVisible();
 
-    // The Administration button should not be in the sidebar.
-    await expect(
-      page.locator('button[title="Administration"]'),
-    ).not.toBeVisible();
+    const context = await browser.newContext();
+    const signedIn = await context.newPage();
+    await signInWithForm(signedIn, { ...erin, password: "a password from the admin" });
+    await context.close();
   });
 
-  test("admin can view users list", async ({ page }) => {
-    await login(page, "alice");
+  test("a deactivated account cannot sign in", async ({ page, people, apiAs, signIn, expectApiError }) => {
+    expectApiError(401, "POST", /^\/api\/auth\/login$/);
+    const erin = await newcomer(apiAs, people.alice);
+    await signIn(page, people.alice, "/admin");
+    const row = page.locator("div.rounded-lg").filter({ hasText: `@${erin.username}` });
+    await row.getByRole("button", { name: "Deactivate" }).click();
+    await expect(row.getByText("Deactivated")).toBeVisible();
 
-    await page.click('button[title="Administration"]');
-    await page.click("button:has-text('Users')");
-
-    // Should see at least the current user in the list.
-    await expect(
-      page.locator(".border.border-gray-200").first(),
-    ).toBeVisible({ timeout: 5_000 });
+    const login = await page.request.post("/api/auth/login", { data: { username: erin.username, password: erin.password } });
+    expect(login.status()).toBe(401);
   });
 
-  test("admin can view channels list", async ({ page }) => {
-    await login(page, "alice");
-
-    await page.click('button[title="Administration"]');
-    await page.click("button:has-text('Channels')");
-
-    // The channels tab should be active.
-    await expect(page.locator("button:has-text('Channels')")).toBeVisible();
+  test("the audit log records what admins did", async ({ page, people, apiAs, signIn }) => {
+    await newcomer(apiAs, people.alice);
+    await signIn(page, people.alice, "/admin");
+    await page.getByRole("button", { name: "Audit Log" }).click();
+    await expect(page.getByText(/user\.created/).first()).toBeVisible();
   });
 
-  test("admin can view audit log", async ({ page }) => {
-    await login(page, "alice");
+  test("an admin exports a channel and downloads the archive", async ({ page, people, apiAs, signIn }) => {
+    const name = unique("export");
+    const channel = (await (await apiAs(people.alice)).post("/channels", { name, kind: "public" })) as { id: string };
+    await (await apiAs(people.alice)).post(`/channels/${channel.id}/messages`, { content: "for the record" });
 
-    await page.click('button[title="Administration"]');
-    await page.click("button:has-text('Audit Log')");
-
-    // The audit log tab should be active.
-    await expect(page.locator("button:has-text('Audit Log')")).toBeVisible();
+    await signIn(page, people.alice, "/admin");
+    await page.getByRole("button", { name: "Exports" }).click();
+    await page.getByLabel("What to export").selectOption({ label: `#${name}` });
+    await page.getByRole("button", { name: "Start export" }).click();
+    const ready = page.getByText("Ready").first();
+    await expect(ready).toBeVisible({ timeout: 20_000 });
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Download" }).first().click();
+    expect((await download).suggestedFilename()).toMatch(/\.zip$/);
   });
 });
