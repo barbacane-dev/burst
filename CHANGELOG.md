@@ -4,6 +4,21 @@ All notable changes to Burst are documented in this file. From 0.2.0 on, each
 release's section is written by release-please from the conventional commits
 it contains; earlier sections follow [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.5.0](https://github.com/barbacane-dev/burst/compare/v0.4.0...v0.5.0) (2026-12-30)
+
+
+### Features
+
+* **auth:** users change their own password, which ends their other sessions ([#124](https://github.com/barbacane-dev/burst/issues/124)) ([d199899](https://github.com/barbacane-dev/burst/commit/d19989925e1c582b1e8ee7133596138b019ffb10))
+
+
+### Bug Fixes
+
+* **auth:** a replaced refresh token presented again within a minute gets the same new one ([#123](https://github.com/barbacane-dev/burst/issues/123)) ([38b694f](https://github.com/barbacane-dev/burst/commit/38b694fcc1aabee64bc6a1d9fd0043d3f156a045))
+* **auth:** failed sign-ins count per account, and a known device is not locked out ([#122](https://github.com/barbacane-dev/burst/issues/122)) ([cc70e15](https://github.com/barbacane-dev/burst/commit/cc70e150c4b78b3c8388eea585a83f8ea3141740))
+* **auth:** no username can shadow an email sign-in, and email addresses are checked ([#121](https://github.com/barbacane-dev/burst/issues/121)) ([1d8723e](https://github.com/barbacane-dev/burst/commit/1d8723e02c5736783848571bac14e7f8d46d77cc))
+* **auth:** the refresh cookie takes the __Host- prefix ([#120](https://github.com/barbacane-dev/burst/issues/120)) ([4724081](https://github.com/barbacane-dev/burst/commit/47240812fa62de5ed7595c77378a81fc6c01eecf))
+
 ## [0.4.0](https://github.com/barbacane-dev/burst/compare/v0.3.1...v0.4.0) (2026-12-30)
 
 
