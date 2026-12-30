@@ -179,6 +179,9 @@ async fn push_to_browsers(
         .into_iter()
         .filter(|user| !active.contains(user))
         .collect();
+    if !active.is_empty() {
+        tracing::debug!(skipped = active.len(), "no push to members using a client");
+    }
     if away.is_empty() {
         return Ok(());
     }
@@ -214,7 +217,9 @@ async fn push_to_browsers(
                     topic: Some(topic),
                 };
                 match push.send(&subscription, &message).await {
-                    push::Outcome::Delivered => {}
+                    push::Outcome::Delivered => {
+                        tracing::debug!(subscription_id = %subscription.id, "push delivered");
+                    }
                     push::Outcome::Gone => {
                         tracing::info!(subscription_id = %subscription.id, "push subscription gone");
                         if let Err(e) = db::push_subscriptions::delete(pool, subscription.id).await {
