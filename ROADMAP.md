@@ -295,6 +295,7 @@ Sign in without an identity provider (ADR-015).
 - [x] First-run admin bootstrap (endpoint and `burst admin create`); disabled once a user exists; the endpoint asks for a setup token, configured or generated at start and logged
 - [x] Invitations; open self-registration as an instance setting, off by default
 - [x] Admin password reset; session revocation on deactivation
+- [x] Changing your own password, which ends your other sessions
 - [x] Login throttling per account; per client address as a gateway rate limit on `/api/auth/login` (ADR-018)
 
 ### Frontend
@@ -305,6 +306,7 @@ Sign in without an identity provider (ADR-015).
 - [x] Invitation acceptance page, and a sign-up page while registration is open
 - [x] Admin panel: reset password, invitation management
 - [x] Admin panel: create a user with a password
+- [x] Settings: change your password
 
 ### Gateway tier
 

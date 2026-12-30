@@ -366,12 +366,52 @@ pub async fn reset_password(
     }
     password::check_new(password).map_err(ApiError::BadRequest)?;
     let hash = hash(password.to_owned()).await?;
-    db::users::set_password(pool, user.id, &hash).await?;
+    db::users::set_password(pool, user.id, &hash, None).await?;
     db::audit_log::insert(
         pool,
         burst_core::id::new_id(),
         actor,
         "user.password_reset",
+        "user",
+        user.id,
+        None,
+    )
+    .await?;
+    Ok(())
+}
+
+/// Changes the password of `user`, signed in, who gives the current one, and
+/// ends their other sessions: all but `keep`, the one they changed it from.
+pub async fn change_password(
+    pool: &PgPool,
+    local: &crate::auth::local::LocalAuth,
+    user: &db::users::UserRow,
+    current: &str,
+    new: &str,
+    keep: Option<Uuid>,
+) -> Result<(), ApiError> {
+    if user.is_bot {
+        return Err(ApiError::BadRequest(
+            "a bot signs in with API keys, not a password".into(),
+        ));
+    }
+    if user.external_id.is_some() || user.password_hash.is_none() {
+        return Err(ApiError::Conflict(
+            "the account signs in through its identity provider".into(),
+        ));
+    }
+    password::check_new(new).map_err(ApiError::BadRequest)?;
+    local.check_password(user, current).await?;
+    let hash = hash(new.to_owned()).await?;
+    db::users::set_password(pool, user.id, &hash, keep).await?;
+    db::audit_log::insert(
+        pool,
+        burst_core::id::new_id(),
+        db::audit_log::Actor {
+            user_id: user.id,
+            api_key: None,
+        },
+        "user.password_changed",
         "user",
         user.id,
         None,

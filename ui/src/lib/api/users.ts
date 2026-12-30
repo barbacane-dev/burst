@@ -19,6 +19,17 @@ export async function updateMe(body: {
   });
 }
 
+/**
+ * Changes the password of the signed-in Burst account, which ends its other
+ * sessions. A wrong current password answers 403.
+ */
+export async function changeMyPassword(currentPassword: string, newPassword: string): Promise<void> {
+  return apiFetch<void>("/users/me/password", {
+    method: "PUT",
+    body: JSON.stringify({ currentPassword, newPassword }),
+  });
+}
+
 export interface StatusInput {
   text?: string;
   emoji?: string;
