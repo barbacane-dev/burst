@@ -1,8 +1,12 @@
+import { useEffect } from "react";
 import { Outlet, useNavigate } from "react-router-dom";
 import { Sidebar } from "./sidebar";
 import { MessageSquare } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useWsEvent } from "../../lib/ws/hooks";
+import { wsClient } from "../../lib/ws/client";
+import { trackActivity } from "../../lib/activity";
+import { syncPush } from "../../lib/push";
 import { showBrowserNotification } from "../../lib/notifications";
 import { applyToUserList, type StatusChangedEvent } from "../../lib/status";
 import { applyDndToUserList, type DndChangedEvent } from "../../lib/dnd";
@@ -11,6 +15,33 @@ import type { Message, NotificationEvent, PaginatedResponse, User } from "../../
 export function MainLayout() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+
+  // Tells the server while this client is in use, so it holds pushes back.
+  useEffect(() => {
+    const tracker = trackActivity((active) => wsClient.send({ type: "activity", active }));
+    const stopOnOpen = wsClient.onOpen(() => tracker.resend());
+    return () => {
+      stopOnOpen();
+      tracker.stop();
+    };
+  }, []);
+
+  // A clicked push asks the open window to route to its channel or thread.
+  useEffect(() => {
+    const serviceWorkers = navigator.serviceWorker;
+    if (!serviceWorkers) return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === "navigate" && typeof event.data.url === "string" && /^\/(?!\/)/.test(event.data.url)) {
+        navigate(event.data.url);
+      }
+    };
+    serviceWorkers.addEventListener("message", onMessage);
+    return () => serviceWorkers.removeEventListener("message", onMessage);
+  }, [navigate]);
+
+  useEffect(() => {
+    syncPush().catch(() => {});
+  }, []);
 
   // Keeps unread counts current. It does not notify: every member receives
   // this event, including the author, whatever their channel preference.

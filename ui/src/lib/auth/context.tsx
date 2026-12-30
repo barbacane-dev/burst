@@ -4,6 +4,7 @@ import { setRefresher } from "../api/refresh";
 import type { User } from "../api/types";
 import { queryClient } from "../query-client";
 import { wsClient } from "../ws/client";
+import { endPushOnSignOut } from "../push";
 import { AuthContext } from "./auth-context";
 import { withStatus, type StatusChangedEvent } from "../status";
 import { withDnd, type DndChangedEvent } from "../dnd";
@@ -183,6 +184,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(() => {
+    // Before the token is cleared: removing the subscription needs it.
+    void endPushOnSignOut();
     if (hasLocalSession()) {
       void signOut().catch(() => {});
     }

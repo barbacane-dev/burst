@@ -1,6 +1,6 @@
 # Notifications
 
-Burst uses browser notifications to alert you about new messages when the tab is not focused.
+Burst alerts you to new messages with browser notifications while a Burst tab is open, and with push notifications when none is.
 
 ## Browser Notifications
 
@@ -9,6 +9,26 @@ When a message arrives that your preference for its channel covers, and the Burs
 You are never notified of your own messages.
 
 Your browser will prompt you to allow notifications the first time. You must grant permission for notifications to work.
+
+## Push Notifications
+
+Push notifications reach you with no Burst window open, on your computer and on your phone.
+
+Open **Settings**, find **Notifications**, and click **Turn on** beside **Push notifications on this device**. Your browser asks for permission the first time. Turn push on in each browser you want notified in.
+
+Burst sends a push only while no Burst window of yours is in use: while you are working in Burst on your computer, your phone stays quiet. A Burst window counts as in use while it is visible and focused and you used it in the last few minutes. Pushes follow the same rules as browser notifications: your preference for each channel, and do not disturb. Clicking one opens its channel, or its thread for a reply.
+
+### iPhone and iPad
+
+Safari delivers push notifications only to an app on the Home Screen, from iOS and iPadOS 16.4. Add Burst to your Home Screen first ([Installing the App](app.md)), open it from there, then turn push on in **Settings**.
+
+### Your Devices
+
+**Settings** lists the browsers that receive your pushes, **This device** marking the one you are using. **Remove** stops pushes to one, such as a phone you no longer have. Signing out stops pushes in that browser; turn them on again after signing back in.
+
+If your browser blocks notifications for the site, **Settings** says so: allow them in the browser's site settings, then turn push on.
+
+Administrators can turn push off, or leave the message text out of pushes so they name only the author and the channel ([`[push]`](../reference/configuration.md#push)).
 
 ## Per-Channel Preferences
 
