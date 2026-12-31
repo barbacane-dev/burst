@@ -38,7 +38,7 @@ Burst is pre-1.0: a minor version can change the API or the configuration, and t
 **Notifications**
 - Per channel: every message, mentions only, or nothing
 - Do not disturb and custom statuses
-- An installable web app with push notifications, delivered even when no Burst tab is open
+- An installable web app for desktop and phone, with push notifications delivered even when no Burst tab is open
 - Light and dark themes
 
 **People and access**
