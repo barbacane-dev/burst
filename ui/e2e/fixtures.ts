@@ -1,5 +1,5 @@
 import { test as base, expect, type APIRequestContext, type BrowserContext, type Page } from "@playwright/test";
-import { people, signInThroughApi, type Person } from "./people";
+import { people, signInThroughApi, waitOutLimit, type Person } from "./people";
 
 export { expect };
 
@@ -43,7 +43,7 @@ export async function submitLogin(page: Page, username: string, password: string
     await page.getByRole("button", { name: /^Sign in/ }).click();
     const response = await answer;
     if (response.status() !== 429 || attempt >= 8) return response;
-    await page.waitForTimeout(retryAfter(response.headers()));
+    await waitOutLimit(retryAfter(response.headers()));
   }
 }
 
