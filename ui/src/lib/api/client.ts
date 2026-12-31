@@ -91,18 +91,21 @@ export async function apiFetch<T>(
   return response.json();
 }
 
+/** The most items the API returns in one page. */
+export const PAGE_SIZE = 200;
+
 /**
- * Every item of a cursor-paginated list, following the cursor to the last page.
- * Stops when a page repeats the cursor it was asked for, so a faulty server
- * cannot loop it.
+ * Every item of a cursor-paginated list, following the cursor to the last page,
+ * in pages of [`PAGE_SIZE`]. Stops when a page repeats the cursor it was asked
+ * for, so a faulty server cannot loop it.
  */
 export async function apiFetchAll<T>(path: string): Promise<PaginatedResponse<T>> {
   const items: T[] = [];
-  const separator = path.includes("?") ? "&" : "?";
+  const first = `${path}${path.includes("?") ? "&" : "?"}limit=${PAGE_SIZE}`;
   let cursor: string | undefined;
   do {
     const page: PaginatedResponse<T> = await apiFetch<PaginatedResponse<T>>(
-      cursor ? `${path}${separator}cursor=${encodeURIComponent(cursor)}` : path,
+      cursor ? `${first}&cursor=${encodeURIComponent(cursor)}` : first,
     );
     items.push(...page.items);
     cursor = page.cursor !== cursor ? page.cursor : undefined;
