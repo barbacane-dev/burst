@@ -113,9 +113,27 @@ Your JWT should include the configured claim with group values, for example:
 
 If the claim contains multiple values, the highest-privilege role is used.
 
+## Required Groups
+
+By default everyone your identity provider signs in can use Burst. To admit only some of them, list groups in `auth.required_groups` (`BURST_AUTH_REQUIRED_GROUPS`, comma-separated; `oidc.requiredGroups` in the Helm chart): a user must hold at least one of them, by exact name, in the groups claim.
+
+```toml
+[auth]
+required_groups = ["chat-users", "chat-admins"]
+```
+
+It applies in both tiers, to every request an identity from the provider makes, before any user record is created or updated:
+
+- A token holding none of the groups is refused with `403` and the problem type `urn:burst:error:not-in-required-group`; the web client says the account has no access to the instance. Nobody who is refused gets an account.
+- A token without the groups claim holds none of them, so it is refused too.
+- A user who leaves every required group is refused from their next request; their account and its role stay as they were, and they can use Burst again once they hold a group.
+- Burst accounts ([local accounts](local-accounts.md)) and bot API keys are not checked: Burst admits them itself.
+
+With a list set, the groups claim needs to reach Burst: `BURST_AUTH_OIDC_GROUPS_CLAIM` standalone, `BURST_OIDC_GROUPS_CLAIM` behind the gateway.
+
 ## JIT User Provisioning
 
-When Burst authenticates a subject it has not seen before, it creates a user record with the role the groups claim gives, or **member** without one. The username, display name, email and avatar come from the token's claims (`preferred_username`, `name`, `email`, `picture`), and are synced again when they change.
+When Burst authenticates a subject it has not seen before, and the subject holds one of the [required groups](#required-groups) if any are set, it creates a user record with the role the groups claim gives, or **member** without one. The username, display name, email and avatar come from the token's claims (`preferred_username`, `name`, `email`, `picture`), and are synced again when they change.
 
 You can then promote the user to a different role from the [admin panel](users.md).
 
@@ -139,6 +157,7 @@ Start the mock server as part of the standard `docker compose up` development se
 | `500` with "cannot verify tokens" in the log | Standalone: Burst cannot reach the identity provider and holds no keys yet. |
 | User created with wrong role | The groups claim is missing or `BURST_OIDC_GROUPS_CLAIM` does not match the claim name in your JWT. |
 | `403 Forbidden` on admin endpoints | The user's JWT does not include the `admin` role. |
+| `403` with `urn:burst:error:not-in-required-group`, "No access to this instance" in the web client | The user holds none of `auth.required_groups` in the groups claim, or the claim is not configured. The server logs `identity refused: it holds none of the required groups` with the user's `sub`. |
 | Issuer mismatch error | The token's `iss` claim does not match the expected issuer. Use `BURST_AUTH_OIDC_ISSUER_OVERRIDE` (standalone) or `BURST_OIDC_ISSUER_OVERRIDE` (gateway) if the internal and external URLs differ. |
 
 ## See Also

@@ -241,6 +241,16 @@ pub async fn provision(
     if let Some(subject) = identity.local {
         return local_user(state, subject).await;
     }
+    if !holds_a_required_group(
+        &state.config.auth.required_groups,
+        identity.groups.as_deref(),
+    ) {
+        tracing::info!(
+            external_id = %identity.external_id,
+            "identity refused: it holds none of the required groups"
+        );
+        return Err(ApiError::NotInRequiredGroup);
+    }
     let user = provision_user(state, identity).await?;
     // Group bindings follow the groups the identity carries (ADR-017). A
     // failure here leaves memberships as they were; it does not refuse the
@@ -375,6 +385,12 @@ async fn sync_profile(
     written
 }
 
+/// Whether `groups` holds one of `required`. An empty `required` admits every
+/// identity; an identity that says nothing about groups holds none.
+fn holds_a_required_group(required: &[String], groups: Option<&[String]>) -> bool {
+    required.is_empty() || groups.is_some_and(|groups| groups.iter().any(|g| required.contains(g)))
+}
+
 /// The role `groups` imply, or `None` when the identity says nothing about
 /// groups. Absent groups are not "no groups": reading them as `member` would
 /// demote every user whose identity carries none, including one an admin has
@@ -492,6 +508,26 @@ mod tests {
     #[test]
     fn an_absent_groups_header_says_nothing_about_the_role() {
         assert_eq!(role(None), None);
+    }
+
+    #[test]
+    fn a_required_group_admits_only_identities_holding_one() {
+        let required = vec!["chat-users".to_string(), "chat-admins".to_string()];
+        let holds =
+            |header: Option<&str>| holds_a_required_group(&required, groups(header).as_deref());
+        assert!(holds(Some("dev, chat-admins")));
+        assert!(!holds(Some("dev")));
+        assert!(!holds(Some("")));
+        // Saying nothing about groups is holding none of them.
+        assert!(!holds(None));
+        // Group names compare exactly.
+        assert!(!holds(Some("Chat-Users")));
+    }
+
+    #[test]
+    fn no_required_group_admits_every_identity() {
+        assert!(holds_a_required_group(&[], None));
+        assert!(holds_a_required_group(&[], groups(Some("dev")).as_deref()));
     }
 
     /// An empty value is a statement, unlike an absent header: the identity was

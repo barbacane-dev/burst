@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth/use-auth";
 import { getOidcConfig, exchangeCodeForToken } from "../lib/auth/oidc";
+import { ApiError, NOT_IN_REQUIRED_GROUP } from "../lib/api/client";
 import { Spinner } from "../components/ui/spinner";
 
 /**
@@ -12,6 +13,7 @@ export function CallbackPage() {
   const navigate = useNavigate();
   const { loginWithToken } = useAuth();
   const [error, setError] = useState<string | null>(null);
+  const [notInRequiredGroup, setNotInRequiredGroup] = useState(false);
 
   useEffect(() => {
     async function handleCallback() {
@@ -44,6 +46,9 @@ export function CallbackPage() {
         await loginWithToken(token);
         navigate("/", { replace: true });
       } catch (err) {
+        if (err instanceof ApiError && err.problem.type === NOT_IN_REQUIRED_GROUP) {
+          setNotInRequiredGroup(true);
+        }
         setError(err instanceof Error ? err.message : "Token exchange failed");
       }
     }
@@ -55,8 +60,14 @@ export function CallbackPage() {
     return (
       <div className="flex min-h-screen items-center justify-center bg-gray-50 dark:bg-gray-950">
         <div className="max-w-sm text-center">
-          <p className="text-lg font-semibold text-red-600">Authentication Failed</p>
-          <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">{error}</p>
+          <p className="text-lg font-semibold text-red-600">
+            {notInRequiredGroup ? "No access to this instance" : "Authentication Failed"}
+          </p>
+          <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+            {notInRequiredGroup
+              ? "You signed in, but your account is not in a group allowed to use this instance. Ask your administrator for access."
+              : error}
+          </p>
           <a
             href="/login"
             className="mt-4 inline-block text-sm text-indigo-600 hover:underline"

@@ -129,6 +129,11 @@ pub struct AuthConfig {
     /// Burst's own accounts and the access tokens it signs for them (ADR-015).
     #[serde(default)]
     pub local: LocalAccountsConfig,
+    /// Groups an identity from the identity provider must hold one of to use
+    /// Burst. Empty, every authenticated identity may. Burst accounts and API
+    /// keys are not checked.
+    #[serde(default)]
+    pub required_groups: Vec<String>,
 }
 
 /// Sign-in with a Burst username and password (ADR-015).
@@ -752,12 +757,10 @@ fn apply_overrides(
         config.database.max_connections = n;
     }
     if let Some(v) = var("BURST_AUTH_TRUSTED_PROXIES") {
-        config.auth.trusted_proxies = v
-            .split(',')
-            .map(str::trim)
-            .filter(|e| !e.is_empty())
-            .map(str::to_string)
-            .collect();
+        config.auth.trusted_proxies = comma_list(&v);
+    }
+    if let Some(v) = var("BURST_AUTH_REQUIRED_GROUPS") {
+        config.auth.required_groups = comma_list(&v);
     }
     if let Some(v) = var("BURST_AUTH_MODE") {
         config.auth.mode = v
@@ -935,6 +938,16 @@ fn apply_overrides(
     Ok(())
 }
 
+/// The non-empty, trimmed entries of a comma-separated list.
+fn comma_list(value: &str) -> Vec<String> {
+    value
+        .split(',')
+        .map(str::trim)
+        .filter(|e| !e.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
 /// The `BURST_AUTH_OIDC_*` overrides. Any of them creates the `[auth.oidc]`
 /// section when the file has none; validation then requires its issuer.
 fn apply_oidc_overrides(
@@ -1014,6 +1027,7 @@ mod tests {
                 trusted_proxies: vec!["127.0.0.1/32".into()],
                 oidc: None,
                 local: Default::default(),
+                required_groups: Vec::new(),
             },
             web: WebConfig::default(),
             push: PushConfig::default(),
@@ -1456,6 +1470,30 @@ mod tests {
             err.to_string().contains("BURST_STORAGE_MAX_FILE_SIZE"),
             "{err}"
         );
+    }
+
+    #[test]
+    fn the_required_groups_come_from_the_environment() {
+        let config = with(&[("BURST_AUTH_REQUIRED_GROUPS", " chat-users, ,chat-admins ")]);
+        assert_eq!(
+            config.auth.required_groups,
+            vec!["chat-users", "chat-admins"]
+        );
+        assert!(with(&[]).auth.required_groups.is_empty());
+    }
+
+    #[test]
+    fn the_required_groups_come_from_the_file() {
+        let config: Config = toml::from_str(
+            r#"
+            [database]
+            url = "postgres://localhost/burst"
+            [auth]
+            required_groups = ["chat-users"]
+            "#,
+        )
+        .expect("config");
+        assert_eq!(config.auth.required_groups, vec!["chat-users"]);
     }
 
     #[test]

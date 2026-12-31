@@ -17,6 +17,9 @@ mode = "trusted-headers"
 # otherwise claim any identity. List the gateway, and nothing else.
 # Override with BURST_AUTH_TRUSTED_PROXIES as a comma-separated list.
 trusted_proxies = ["127.0.0.1/32"]
+# Groups an identity from the identity provider must hold one of to use Burst
+# (BURST_AUTH_REQUIRED_GROUPS). Empty admits everyone the provider signs in.
+# required_groups = ["chat-users"]
 
 # Required in oidc mode; each key also has a BURST_AUTH_OIDC_* variable.
 # [auth.oidc]
