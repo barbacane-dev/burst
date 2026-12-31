@@ -111,7 +111,8 @@ postgresql:
   image:
     repository: postgres
     tag: "17"
-  # Generated and kept across upgrades when empty.
+  # Generated and kept across upgrades when empty. Tools that render the chart
+  # without reading the cluster (Argo CD) generate a new one on every render.
   password: ""
   persistence:
     size: 8Gi
@@ -156,8 +157,11 @@ storage:
   # whole up to this size, so a finished export can be downloaded.
   maxExportSize: 104857600
 
-# The key the server presents to the storage gateway. Generated and kept across
-# upgrades unless set here or in an existing Secret (key: apiKey).
+# The key the server presents to the storage gateway, with storage.backend: s3.
+# Generated and kept across upgrades unless set here or in an existing Secret
+# (key: apiKey). Tools that render the chart without reading the cluster (Argo
+# CD) generate a new key on every render and restart the server and the storage
+# gateway each time: with them, set existingSecret.
 storageApiKey:
   existingSecret: ""
   value: ""
