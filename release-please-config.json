@@ -85,6 +85,10 @@
         {
           "type": "generic",
           "path": "docs/guide/quick-start.md"
+        },
+        {
+          "type": "generic",
+          "path": "README.md"
         }
       ]
     }
