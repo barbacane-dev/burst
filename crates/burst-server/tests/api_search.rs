@@ -308,6 +308,33 @@ async fn search_headline_highlights_query_terms(pool: sqlx::PgPool) {
     );
 }
 
+/// The headline is rendered as HTML: a tag in a message must reach the
+/// searcher as text, and Markdown syntax is left out.
+#[sqlx::test(migrations = "../../migrations")]
+async fn search_headline_escapes_html_and_drops_markdown(pool: sqlx::PgPool) {
+    let (app, ch_id) = setup(&pool).await;
+
+    app.post(
+        &format!("/api/channels/{ch_id}/messages"),
+        "alice@test.example",
+        serde_json::json!({
+            "content": "**Plan** for zebra <img src=x onerror=alert(1)> and \u{E000}more\n\n- `deploy` tomorrow"
+        }),
+    )
+    .await;
+
+    let (status, body) = app
+        .get("/api/search/messages?q=zebra", "bob@test.example")
+        .await;
+
+    assert_eq!(status, StatusCode::OK);
+    let headline = body["items"][0]["headline"].as_str().unwrap();
+    assert_eq!(
+        headline,
+        "Plan for <mark>zebra</mark> &lt;img src=x onerror=alert(1)&gt; and more · deploy tomorrow"
+    );
+}
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn search_with_invalid_channel_id_returns_bad_request(pool: sqlx::PgPool) {
     let (app, _) = setup(&pool).await;

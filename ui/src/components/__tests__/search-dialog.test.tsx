@@ -130,4 +130,17 @@ describe("SearchDialog", () => {
     expect(lastOptions().cursor).toBe("0.5_next");
     expect(screen.queryByText("Show more results")).toBeNull();
   });
+  it("shows a snippet's tags as text, and only its matches as marks", async () => {
+    vi.mocked(searchMessages).mockResolvedValue({
+      items: [result("msg_1", { headline: '<mark>zebra</mark> <img src=x onerror="alert(1)"> &amp; &lt;b&gt;' })],
+      cursor: undefined,
+    });
+    const { container } = renderDialog();
+    type("zebra");
+
+    await waitFor(() => expect(container.querySelector("mark")?.textContent).toBe("zebra"));
+    expect(container.querySelector("img")).toBeNull();
+    expect(container.querySelector("b")).toBeNull();
+    expect(screen.getByText('<img src=x onerror="alert(1)"> & <b>')).toBeTruthy();
+  });
 });

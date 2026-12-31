@@ -8719,8 +8719,10 @@ components:
           pattern: "^[\\s\\S]*$"
           maxLength: 1000
           description: >-
-            Highlighted snippet with <mark> tags around matching terms.
-            Suitable for rendering in search result UIs.
+            The text around the matching terms, as HTML: Markdown syntax is
+            removed, lines are joined with " · ", every character is
+            escaped, and each matching term is wrapped in <mark>, the only
+            tag it contains.
           example: "The <mark>deploy</mark> <mark>fix</mark> is ready for review"
         createdAt:
           description: When the matching message was posted.

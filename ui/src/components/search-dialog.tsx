@@ -7,6 +7,7 @@ import { searchWindow } from "../lib/search-dates";
 import { Spinner } from "./ui/spinner";
 import { useUsersById } from "../lib/hooks/use-users-by-id";
 import type { SearchResult } from "../lib/api/types";
+import { snippetParts } from "../lib/snippet";
 
 export function SearchDialog({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
@@ -175,10 +176,11 @@ export function SearchDialog({ onClose }: { onClose: () => void }) {
                           )}
                         </time>
                       </div>
-                      <p
-                        className="text-sm text-gray-700 dark:text-gray-300 [&_mark]:rounded [&_mark]:bg-yellow-200/60 [&_mark]:px-0.5 dark:[&_mark]:bg-yellow-500/30"
-                        dangerouslySetInnerHTML={{ __html: result.headline }}
-                      />
+                      <p className="text-sm text-gray-700 dark:text-gray-300 [&_mark]:rounded [&_mark]:bg-yellow-200/60 [&_mark]:px-0.5 dark:[&_mark]:bg-yellow-500/30">
+                        {snippetParts(result.headline).map((part, i) =>
+                          part.match ? <mark key={i}>{part.text}</mark> : <span key={i}>{part.text}</span>,
+                        )}
+                      </p>
                       {result.matchedFile && (
                         <p className="mt-1 flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400">
                           <Paperclip className="h-3 w-3 shrink-0" />
