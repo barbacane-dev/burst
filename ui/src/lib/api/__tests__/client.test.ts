@@ -115,6 +115,7 @@ describe("apiFetchAll", () => {
 
     expect(await apiFetchAll("/things")).toEqual({ items: [1, 2] });
     expect(fetch).toHaveBeenCalledOnce();
+    expect(vi.mocked(fetch).mock.calls[0][0]).toBe("/api/things?limit=200");
   });
 
   it("encodes the cursor and keeps the path's own query", async () => {
@@ -123,7 +124,7 @@ describe("apiFetchAll", () => {
       .mockResolvedValueOnce(page({ items: [2] }));
 
     expect(await apiFetchAll("/things?joined=true")).toEqual({ items: [1, 2] });
-    expect(vi.mocked(fetch).mock.calls[1][0]).toBe("/api/things?joined=true&cursor=a%20b%26c");
+    expect(vi.mocked(fetch).mock.calls[1][0]).toBe("/api/things?joined=true&limit=200&cursor=a%20b%26c");
   });
 
   it("stops when a page repeats the cursor it was asked for", async () => {

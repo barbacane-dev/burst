@@ -4,14 +4,15 @@ import { listUsers } from "../users";
 import { listAdminChannels, listAdminUsers } from "../admin";
 import { listAllWebhooks } from "../webhooks";
 
-// Lists the web client treats as complete: each must read every page.
+// Lists the web client treats as complete: each must read every page, in the
+// largest pages the API gives.
 const lists: [string, () => Promise<{ items: unknown[] }>, string][] = [
-  ["listChannels", listChannels, "/api/channels?joined=true"],
-  ["browseChannels", browseChannels, "/api/channels"],
-  ["listUsers", listUsers, "/api/users"],
-  ["listAdminUsers", listAdminUsers, "/api/admin/users"],
-  ["listAdminChannels", listAdminChannels, "/api/admin/channels"],
-  ["listAllWebhooks", listAllWebhooks, "/api/admin/webhooks"],
+  ["listChannels", listChannels, "/api/channels?joined=true&limit=200"],
+  ["browseChannels", browseChannels, "/api/channels?limit=200"],
+  ["listUsers", listUsers, "/api/users?limit=200"],
+  ["listAdminUsers", listAdminUsers, "/api/admin/users?limit=200"],
+  ["listAdminChannels", listAdminChannels, "/api/admin/channels?limit=200"],
+  ["listAllWebhooks", listAllWebhooks, "/api/admin/webhooks?limit=200"],
 ];
 
 function json(body: unknown): Response {
@@ -46,5 +47,30 @@ describe("lists read every page", () => {
     expect(urls[0]).toBe(path);
     expect(urls[1].startsWith(path)).toBe(true);
     expect(new URL(urls[1], "http://burst.test").searchParams.get("cursor")).toBe("page-2");
+  });
+});
+
+describe("the user list", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  // Every page load reads it, and each request counts against the gateway's
+  // limit of 300 a minute per person.
+  it("takes five requests for 1,000 users", async () => {
+    const users = Array.from({ length: 1000 }, (_, i) => ({ id: `usr_${i}` }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const query = new URL(url, "http://burst.test").searchParams;
+        const limit = Math.min(Number(query.get("limit") ?? "50"), 200);
+        const start = Number(query.get("cursor") ?? "0");
+        const end = start + limit;
+        return json(end < users.length ? { items: users.slice(start, end), cursor: String(end) } : { items: users.slice(start) });
+      }),
+    );
+
+    expect((await listUsers()).items).toHaveLength(1000);
+    expect(fetch).toHaveBeenCalledTimes(5);
   });
 });
