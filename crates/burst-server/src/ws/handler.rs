@@ -83,16 +83,6 @@ async fn handle_socket(
             }
         };
 
-    // ── Presence: mark online, for every node ─────────────────────────────────
-    match db::ws_connections::connect(&state.db, activity.connection_id, user_id).await {
-        Ok(true) => crate::ws::presence::announce(&state, user_id, "online").await,
-        Ok(false) => {}
-        Err(e) => {
-            tracing::warn!(user_id = %user_id, error = %e, "cannot record a socket's connection")
-        }
-    }
-    crate::ws::presence::update_gauge(&state).await;
-
     // ── Gap-fill on reconnect ─────────────────────────────────────────────────
     if let Some(last_id) = last_event_id {
         gap_fill(
@@ -107,6 +97,18 @@ async fn handle_socket(
 
     // ── Subscribe to broadcast ────────────────────────────────────────────────
     let mut rx = state.broker.subscribe();
+
+    // ── Presence: mark online, for every node ─────────────────────────────────
+    // After subscribing: these are database writes, and an event published
+    // before the subscription would never reach this socket.
+    match db::ws_connections::connect(&state.db, activity.connection_id, user_id).await {
+        Ok(true) => crate::ws::presence::announce(&state, user_id, "online").await,
+        Ok(false) => {}
+        Err(e) => {
+            tracing::warn!(user_id = %user_id, error = %e, "cannot record a socket's connection")
+        }
+    }
+    crate::ws::presence::update_gauge(&state).await;
 
     // ── Credential checks: sign-out, deactivation, revocation ───────────────
     let period = std::time::Duration::from_secs(state.config.websocket.session_check_secs);
