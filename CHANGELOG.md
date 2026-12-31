@@ -4,6 +4,37 @@ All notable changes to Burst are documented in this file. From 0.2.0 on, each
 release's section is written by release-please from the conventional commits
 it contains; earlier sections follow [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.6.0](https://github.com/barbacane-dev/burst/compare/v0.5.0...v0.6.0) (2026-12-31)
+
+
+### Features
+
+* **push:** web push to members' browsers when no client of theirs is in use ([#127](https://github.com/barbacane-dev/burst/issues/127)) ([3d68f53](https://github.com/barbacane-dev/burst/commit/3d68f53a2552d924166cf557d47b1a528073c1fb))
+* **ui:** edit and delete messages, channel settings, private channels ([0212982](https://github.com/barbacane-dev/burst/commit/02129825a36553a652e51b14d4a07c1cc228095c))
+* **ui:** installable web app, with a prompt for new versions ([#126](https://github.com/barbacane-dev/burst/issues/126)) ([e2d48fb](https://github.com/barbacane-dev/burst/commit/e2d48fb83546017ab6b2018326a9f024337e8326))
+* **ui:** turn on push notifications per device, and report activity ([#129](https://github.com/barbacane-dev/burst/issues/129)) ([9b8455a](https://github.com/barbacane-dev/burst/commit/9b8455a07372f87e9a9962c244506745aed79248))
+* **users:** change your profile picture ([4e81c0d](https://github.com/barbacane-dev/burst/commit/4e81c0d1743f406a82526294fe6bd22b79d3f273))
+
+
+### Bug Fixes
+
+* **channels:** a rename reaches members at once, and an empty topic clears ([0212982](https://github.com/barbacane-dev/burst/commit/02129825a36553a652e51b14d4a07c1cc228095c))
+* **channels:** joining a public channel from the web client answered 400 ([#130](https://github.com/barbacane-dev/burst/issues/130)) ([d8903a0](https://github.com/barbacane-dev/burst/commit/d8903a0c4261c924c8887c27e99346aaf5c8b65b))
+* **docker:** the all-in-one image's own settings keep WebSockets working ([0212982](https://github.com/barbacane-dev/burst/commit/02129825a36553a652e51b14d4a07c1cc228095c))
+* **mentions:** a username with a hyphen can be mentioned ([850000b](https://github.com/barbacane-dev/burst/commit/850000b159d2ade2d5100c1d3308406934c9d0c3))
+* **search:** snippets are escaped text with marked matches, without Markdown ([#137](https://github.com/barbacane-dev/burst/issues/137)) ([4069e4e](https://github.com/barbacane-dev/burst/commit/4069e4ed28c47807b70eec38d349eb552b02662e))
+* **security:** a Content-Security-Policy on every response ([#138](https://github.com/barbacane-dev/burst/issues/138)) ([3ce5657](https://github.com/barbacane-dev/burst/commit/3ce565746f9fb0a9ba81b3bfbe4b6e31e0c492a0))
+* **ui:** a new display name shows at once in the sidebar ([850000b](https://github.com/barbacane-dev/burst/commit/850000b159d2ade2d5100c1d3308406934c9d0c3))
+* **ui:** a phone layout: the channel list as home screen, and what opens from it full width ([#136](https://github.com/barbacane-dev/burst/issues/136)) ([982bee4](https://github.com/barbacane-dev/burst/commit/982bee40b25d8f0ce414b24b622471f3d0f3f59e))
+* **ui:** archiving a channel shows at once ([850000b](https://github.com/barbacane-dev/burst/commit/850000b159d2ade2d5100c1d3308406934c9d0c3))
+* **ui:** leaving a channel stops asking for its members; dialogs and fields are named ([850000b](https://github.com/barbacane-dev/burst/commit/850000b159d2ade2d5100c1d3308406934c9d0c3))
+* **ui:** members and pinned panels open over a thread ([0212982](https://github.com/barbacane-dev/burst/commit/02129825a36553a652e51b14d4a07c1cc228095c))
+
+
+### Performance Improvements
+
+* **ui:** incoming messages refresh the channel list at most every two seconds ([4e81c0d](https://github.com/barbacane-dev/burst/commit/4e81c0d1743f406a82526294fe6bd22b79d3f273))
+
 ## [0.5.0](https://github.com/barbacane-dev/burst/compare/v0.4.0...v0.5.0) (2026-12-30)
 
 
