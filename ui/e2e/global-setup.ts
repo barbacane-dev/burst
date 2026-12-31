@@ -1,11 +1,11 @@
 import { request } from "@playwright/test";
-import { PASSWORD, RUN_ENV, people, signInThroughApi } from "./people";
+import { CAST, PASSWORD, RUN_ENV, people, signInThroughApi } from "./people";
 
 /**
- * Creates this run's people with the admin's account: alice an admin, bob,
- * carol and dave members, each named with the run's id so runs never collide.
- * The gateway allows each person 300 requests a minute, so the flows share
- * the work among them.
+ * Creates this run's people with the admin's account: alice an admin, the
+ * rest members, each named with the run's id so runs never collide. The
+ * gateway allows each person 300 requests a minute, so the flows share the
+ * work among them.
  */
 export default async function globalSetup(): Promise<void> {
   process.env[RUN_ENV] ??= Date.now().toString(36);
@@ -20,12 +20,7 @@ export default async function globalSetup(): Promise<void> {
   const { accessToken } = await signInThroughApi((url, options) => api.post(url, options), username, password);
 
   const all = people();
-  for (const [name, role] of [
-    ["alice", "admin"],
-    ["bob", "member"],
-    ["carol", "member"],
-    ["dave", "member"],
-  ] as const) {
+  for (const [name, role] of CAST) {
     const person = all[name];
     const created = await api.post("/api/admin/users", {
       headers: { Authorization: `Bearer ${accessToken}` },

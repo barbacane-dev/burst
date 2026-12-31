@@ -228,5 +228,6 @@ export function message(page: Page, text: string) {
 
 /** The channel named `name` in the sidebar, with its unread count if any. */
 export function sidebarChannel(page: Page, name: string) {
-  return page.getByRole("navigation").getByRole("button", { name: new RegExp(`^${name}( \\d+)?$`) });
+  // A private channel's lock announces it: "Private name".
+  return page.getByRole("navigation").getByRole("button", { name: new RegExp(`^(Private )?${name}( \\d+)?$`) });
 }

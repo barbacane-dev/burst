@@ -1,5 +1,5 @@
 import { apiFetch, apiFetchAll, apiFetchFormData } from "./client";
-import type { Channel, ChannelMember, Message, PaginatedResponse } from "./types";
+import type { Channel, ChannelMember, Message, NotifyPreference, PaginatedResponse } from "./types";
 
 export async function listChannels(): Promise<PaginatedResponse<Channel>> {
   return apiFetchAll<Channel>("/channels?joined=true");
@@ -141,6 +141,25 @@ export async function sendMessage(
   return apiFetch<Message>(`/channels/${channelId}/messages`, {
     method: "POST",
     body: JSON.stringify({ content, ...(threadId ? { threadId } : {}) }),
+  });
+}
+
+/** Changes a channel's name or topic; an empty topic clears it. */
+export async function updateChannel(
+  channelId: string,
+  changes: { name?: string; topic?: string },
+): Promise<Channel> {
+  return apiFetch<Channel>(`/channels/${channelId}`, {
+    method: "PATCH",
+    body: JSON.stringify(changes),
+  });
+}
+
+/** Sets what the signed-in member hears about in a channel. */
+export async function setChannelNotify(channelId: string, notify: NotifyPreference): Promise<void> {
+  await apiFetch<void>(`/channels/${channelId}/members/me/notify`, {
+    method: "PATCH",
+    body: JSON.stringify({ notify }),
   });
 }
 

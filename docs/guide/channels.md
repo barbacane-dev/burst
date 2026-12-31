@@ -11,6 +11,8 @@ Channels are where team conversations happen. Every channel has a name, an optio
 
 Click the **+** icon next to "Channels" in the sidebar. Enter a channel name and click **Create**. The name is automatically converted to a URL-friendly slug (e.g., "Engineering Team" becomes `engineering-team`).
 
+Tick **Private** to make it a private channel: only the people added to it can find and read it. A lock marks it in the sidebar.
+
 You become the channel **owner** with full control over the channel.
 
 ## Browsing and Joining
@@ -25,9 +27,16 @@ Any member of a channel can add someone to it, except a guest. Adding someone is
 
 Click the people icon in the channel header to open the **Members** panel, then **Add people** and choose who to add. The panel lists everyone in the channel with their role.
 
-## Channel Topic and Description
+## Channel Name and Topic
 
-Members can update the topic and description via the channel settings. Guests cannot. The topic appears in the channel header as a quick reference.
+Click the gear in the channel header to open **Channel settings**. Any member except a guest can change the channel's name and topic there, and click **Save**. The topic appears in the channel header as a quick reference; empty it to remove it. The other members see the change at once.
+
+## Editing and Deleting Messages
+
+Point at a message, tap it, or reach it with Tab to show its actions.
+
+- **Edit message** (your own messages): change the text, then press Enter to save or Escape to cancel. The message shows *(edited)*, for everyone, at once.
+- **Delete message** (your own, or anyone's in a channel you moderate): confirm with **Delete**. The message is replaced by *This message was deleted*.
 
 ## Leaving a Channel
 

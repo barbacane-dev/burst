@@ -260,3 +260,52 @@ async fn dm_appears_in_channel_list_for_both_participants(pool: sqlx::PgPool) {
         );
     }
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn renaming_a_channel_is_announced_and_an_empty_topic_clears_it(pool: sqlx::PgPool) {
+    let app = common::TestApp::new(pool.clone());
+    let alice = common::seed_user(&pool, "alice").await;
+    let ch = common::seed_channel(&pool, "general", alice.id).await;
+    let ch_id = format!("ch_{}", ch.id);
+    let mut rx = app.state.broker.subscribe();
+
+    let (status, renamed) = app
+        .patch(
+            &format!("/api/channels/{ch_id}"),
+            "alice@test.example",
+            serde_json::json!({ "name": "  town-square ", "topic": "what's new" }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{renamed}");
+    assert_eq!(renamed["name"], "town-square");
+    assert_eq!(renamed["topic"], "what's new");
+    let mut announced = false;
+    while let Ok(ev) = rx.try_recv() {
+        if let burst_server::ws::ServerEvent::ChannelUpdated { channel_id, .. } = ev {
+            announced |= channel_id == ch_id;
+        }
+    }
+    assert!(announced, "members' clients learn of the change");
+
+    let (_, cleared) = app
+        .patch(
+            &format!("/api/channels/{ch_id}"),
+            "alice@test.example",
+            serde_json::json!({ "topic": "" }),
+        )
+        .await;
+    assert!(
+        cleared.get("topic").is_none_or(serde_json::Value::is_null),
+        "{cleared}"
+    );
+    assert_eq!(cleared["name"], "town-square", "an absent name stays");
+
+    let (status, _) = app
+        .patch(
+            &format!("/api/channels/{ch_id}"),
+            "alice@test.example",
+            serde_json::json!({ "name": "   " }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}

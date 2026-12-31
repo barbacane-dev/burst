@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Hash, LogOut, MessageSquare, Plus, X, MessageCircle, Search, Sun, Moon, Settings, Shield } from "lucide-react";
+import { Hash, Lock, LogOut, MessageSquare, Plus, X, MessageCircle, Search, Sun, Moon, Settings, Shield } from "lucide-react";
 import { useQuery, useQueries, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useWsEvent } from "../../lib/ws/hooks";
 import { useAuth } from "../../lib/auth/use-auth";
@@ -50,6 +50,11 @@ export function Sidebar() {
   // new direct message or someone adding them, or leaves or is removed.
   useWsEvent("channel.joined", () => {
     queryClient.invalidateQueries({ queryKey: ["channels"] });
+  });
+  // Renamed, a new topic, archived or brought back.
+  useWsEvent<{ channelId: string }>("channel.updated", (ev) => {
+    queryClient.invalidateQueries({ queryKey: ["channels"] });
+    queryClient.invalidateQueries({ queryKey: ["channel", ev.channelId] });
   });
   useWsEvent<{ channelId: string; userId: string }>("channel.left", (ev) => {
     queryClient.invalidateQueries({ queryKey: ["channels"] });
@@ -152,7 +157,13 @@ export function Sidebar() {
             channel={ch}
             isActive={channelId === ch.id}
             onClick={() => navigate(`/channels/${ch.id}`)}
-            icon={<Hash className="mr-2 h-4 w-4 shrink-0 text-gray-400" />}
+            icon={
+              ch.kind === "private" ? (
+                <Lock aria-label="Private" className="mr-2 h-4 w-4 shrink-0 text-gray-400" />
+              ) : (
+                <Hash className="mr-2 h-4 w-4 shrink-0 text-gray-400" />
+              )
+            }
             label={ch.name ?? ch.slug ?? "unnamed"}
           />
         ))}
@@ -303,10 +314,12 @@ function CreateChannelDialog({ onClose }: { onClose: () => void }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [name, setName] = useState("");
+  const [isPrivate, setIsPrivate] = useState(false);
   const [error, setError] = useState("");
 
   const mutation = useMutation({
-    mutationFn: (channelName: string) => createChannel({ name: channelName }),
+    mutationFn: (channelName: string) =>
+      createChannel({ name: channelName, kind: isPrivate ? "private" : "public" }),
     onSuccess: (channel) => {
       queryClient.invalidateQueries({ queryKey: ["channels"] });
       navigate(`/channels/${channel.id}`);
@@ -361,6 +374,21 @@ function CreateChannelDialog({ onClose }: { onClose: () => void }) {
             placeholder="e.g. engineering"
             autoFocus
           />
+
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={isPrivate}
+              onChange={(e) => setIsPrivate(e.target.checked)}
+              className="mt-0.5"
+            />
+            <span>
+              <span className="block text-gray-900 dark:text-gray-100">Private</span>
+              <span className="block text-xs text-gray-500 dark:text-gray-400">
+                Only the people added to it can find and read it.
+              </span>
+            </span>
+          </label>
 
           <div className="flex justify-end gap-2">
             <Button variant="secondary" type="button" onClick={onClose}>

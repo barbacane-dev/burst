@@ -21,8 +21,22 @@ function person(name: string): Person {
   };
 }
 
-export function people() {
-  return { alice: person("alice"), bob: person("bob"), carol: person("carol"), dave: person("dave") };
+/** Who global setup creates, and their roles. */
+export const CAST = [
+  ["alice", "admin"],
+  ["bob", "member"],
+  ["carol", "member"],
+  ["dave", "member"],
+  ["ed", "member"],
+  ["fay", "member"],
+  ["gil", "member"],
+  ["hal", "member"],
+] as const;
+
+type Name = (typeof CAST)[number][0];
+
+export function people(): Record<Name, Person> {
+  return Object.fromEntries(CAST.map(([name]) => [name, person(name)])) as Record<Name, Person>;
 }
 
 /**

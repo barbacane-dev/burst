@@ -7,7 +7,7 @@ import {
 } from "react";
 import { useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Hash, MessageCircle, Pin, Users } from "lucide-react";
+import { Hash, Lock, MessageCircle, Pin, Settings, Users } from "lucide-react";
 import {
   getChannel,
   listMembers,
@@ -21,6 +21,8 @@ import { MessageComposer } from "../components/message/message-composer";
 import { ThreadPanel } from "../components/channel/thread-panel";
 import { PinnedMessagesPanel } from "../components/channel/pinned-messages-panel";
 import { MembersPanel } from "../components/channel/members-panel";
+import { ChannelSettingsDialog } from "../components/channel/channel-settings";
+import { can } from "../lib/permissions";
 import { useUsersById } from "../lib/hooks/use-users-by-id";
 import { useChannelWsSync } from "../lib/hooks/use-channel-ws-sync";
 import { useThreadParam } from "../lib/hooks/use-thread-param";
@@ -36,6 +38,7 @@ export function ChannelPage() {
   const [threadMessageId, setThreadMessageId] = useState<string | null>(null);
   const [showPins, setShowPins] = useState(false);
   const [showMembers, setShowMembers] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
 
   // Starts from the sidebar's copy, and follows changes such as archiving:
   // they invalidate this query.
@@ -60,9 +63,17 @@ export function ChannelPage() {
   const { data: members } = useQuery<ChannelMember[]>({
     queryKey: ["members", channelId],
     queryFn: () => listMembers(channelId!),
-    enabled: !!channelId && isDm,
+    enabled: !!channelId,
     staleTime: 60_000,
   });
+
+  // The reader's standing here: whether they may edit the channel and delete
+  // others' messages.
+  const actor = {
+    instance: user?.role ?? "guest",
+    channel: members?.find((m) => m.userId === user?.id)?.role,
+  } as const;
+  const canDeleteOthers = can(actor, "deleteOthersMessage");
 
   function channelTitle(): string {
     if (!channel) return "Loading...";
@@ -106,8 +117,11 @@ export function ChannelPage() {
 
   const { typingUsers, sendTypingStart, sendTypingStop } = useTypingIndicator(channelId ?? "", user?.id);
 
+  // The right side holds one panel at a time: opening one closes the others.
   const openThread = useCallback((messageId: string) => {
     setThreadMessageId(messageId);
+    setShowMembers(false);
+    setShowPins(false);
   }, []);
   useThreadParam(openThread);
 
@@ -121,7 +135,9 @@ export function ChannelPage() {
         <header className="flex h-14 items-center border-b border-gray-200 px-4 dark:border-gray-700">
           {isDm
             ? <MessageCircle className="mr-2 h-5 w-5 text-gray-400" />
-            : <Hash className="mr-2 h-5 w-5 text-gray-400" />
+            : channel?.kind === "private"
+              ? <Lock aria-label="Private" className="mr-2 h-5 w-5 text-gray-400" />
+              : <Hash className="mr-2 h-5 w-5 text-gray-400" />
           }
           <h2 className="text-base font-semibold text-gray-900 dark:text-gray-100">
             {channelTitle()}
@@ -133,9 +149,19 @@ export function ChannelPage() {
           )}
           <div className="ml-auto flex items-center gap-1">
             <button
+              onClick={() => setShowSettings(true)}
+              disabled={!channel}
+              className="rounded p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800"
+              title="Channel settings"
+              aria-label="Channel settings"
+            >
+              <Settings className="h-4 w-4" />
+            </button>
+            <button
               onClick={() => {
-                setShowMembers((m) => !m);
+                setShowMembers(!showMembers);
                 setShowPins(false);
+                setThreadMessageId(null);
               }}
               className={`rounded p-1.5 ${showMembers ? "bg-indigo-100 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400" : "text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800"}`}
               title="Members"
@@ -145,8 +171,9 @@ export function ChannelPage() {
             </button>
             <button
               onClick={() => {
-                setShowPins((p) => !p);
+                setShowPins(!showPins);
                 setShowMembers(false);
+                setThreadMessageId(null);
               }}
               className={`rounded p-1.5 ${showPins ? "bg-indigo-100 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400" : "text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800"}`}
               title="Pinned messages"
@@ -183,6 +210,7 @@ export function ChannelPage() {
                   channelId={channelId!}
                   usersById={usersById}
                   picturesById={picturesById}
+                  canDeleteOthers={canDeleteOthers}
                   onOpenThread={() => openThread(msg.id)}
                   isThreadOpen={threadMessageId === msg.id}
                 />
@@ -217,11 +245,12 @@ export function ChannelPage() {
           currentUserId={user?.id ?? ""}
           usersById={usersById}
           picturesById={picturesById}
+          canDeleteOthers={canDeleteOthers}
           onClose={closeThread}
         />
       )}
 
-      {showMembers && channel && user && !threadMessageId && (
+      {showMembers && channel && user && (
         <MembersPanel
           channel={channel}
           currentUser={user}
@@ -230,11 +259,18 @@ export function ChannelPage() {
         />
       )}
 
-      {showPins && channelId && !threadMessageId && (
+      {showPins && channelId && (
         <PinnedMessagesPanel
           channelId={channelId}
           usersById={usersById}
           onClose={() => setShowPins(false)}
+        />
+      )}
+      {showSettings && channel && (
+        <ChannelSettingsDialog
+          channel={channel}
+          canEdit={can(actor, "editChannel")}
+          onClose={() => setShowSettings(false)}
         />
       )}
     </div>

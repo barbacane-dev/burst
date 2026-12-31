@@ -19,7 +19,7 @@ key in `burst.toml` (see [Configuration Reference](./configuration.md)).
 | `BURST_SERVER_LISTEN` | `server.listen` | `0.0.0.0:3000` | Main server listen address |
 | `BURST_SERVER_ADMIN_LISTEN` | `server.admin_listen` | `0.0.0.0:3001` | Admin server listen address |
 | `BURST_SERVER_SHUTDOWN_TIMEOUT_SECS` | `server.shutdown_timeout_secs` | `30` | Graceful shutdown timeout |
-| `BURST_AUTH_MODE` | `auth.mode` | `oidc` | `oidc` or `trusted-headers` |
+| `BURST_AUTH_MODE` | `auth.mode` | `oidc` | `oidc` or `trusted-headers`; the all-in-one image sets `trusted-headers`, trusting its own gateway on the loopback |
 | `BURST_AUTH_TRUSTED_PROXIES` | `auth.trusted_proxies` | *none* | Comma-separated addresses or CIDR ranges; required in `trusted-headers` mode |
 | `BURST_AUTH_OIDC_ISSUER_URL` | `auth.oidc.issuer_url` | *none* | OIDC issuer; required in `oidc` mode when local accounts are disabled |
 | `BURST_AUTH_OIDC_AUDIENCE` | `auth.oidc.audience` | *none* | Required `aud` claim |

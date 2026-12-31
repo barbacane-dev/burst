@@ -31,6 +31,8 @@ pub struct ChannelWithUnreadRow {
     pub created_at: jiff_sqlx::Timestamp,
     pub updated_at: jiff_sqlx::Timestamp,
     pub unread_count: i64,
+    /// The member's notification preference for the channel.
+    pub notify: String,
 }
 
 #[derive(Debug, FromRow)]
@@ -113,7 +115,7 @@ pub async fn list_for_user(
                    AND m.deleted_at IS NULL \
                    AND m.user_id != $1 \
                    AND m.created_at > COALESCE(cm.last_read_at, '1970-01-01'::timestamptz) \
-                 ), 0) AS unread_count \
+                 ), 0) AS unread_count, cm.notify \
                  FROM channels c \
                  INNER JOIN channel_members cm ON cm.channel_id = c.id \
                  WHERE cm.user_id = $1 AND c.id > $2 \
@@ -136,7 +138,7 @@ pub async fn list_for_user(
                    AND m.deleted_at IS NULL \
                    AND m.user_id != $1 \
                    AND m.created_at > COALESCE(cm.last_read_at, '1970-01-01'::timestamptz) \
-                 ), 0) AS unread_count \
+                 ), 0) AS unread_count, cm.notify \
                  FROM channels c \
                  INNER JOIN channel_members cm ON cm.channel_id = c.id \
                  WHERE cm.user_id = $1 \
@@ -194,10 +196,12 @@ pub async fn update(
     upd: &UpdateChannel,
 ) -> Result<Option<ChannelRow>, sqlx::Error> {
     sqlx::query_as::<_, ChannelRow>(
+        // Absent leaves a field as it is; an empty topic or description
+        // clears it.
         "UPDATE channels SET \
          name = COALESCE($2, name), \
-         topic = COALESCE($3, topic), \
-         description = COALESCE($4, description), \
+         topic = CASE WHEN $3::text IS NULL THEN topic ELSE NULLIF($3, '') END, \
+         description = CASE WHEN $4::text IS NULL THEN description ELSE NULLIF($4, '') END, \
          updated_at = now() \
          WHERE id = $1 \
          RETURNING id, kind, name, slug, topic, description, created_by, \

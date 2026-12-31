@@ -5,6 +5,14 @@
 listen = "127.0.0.1:3000"
 admin_listen = "0.0.0.0:3001"
 
+# Burst listens only on the loopback, behind the image's gateway, which
+# verifies each token and passes the identity on in X-Auth-* headers. The
+# gateway removes a WebSocket's access_token once verified, so Burst must take
+# the identity from those headers: in oidc mode every WebSocket is refused.
+[auth]
+mode = "trusted-headers"
+trusted_proxies = ["127.0.0.1/32", "::1/128"]
+
 [database]
 url = "overridden-by-BURST_DATABASE_URL"
 max_connections = 20
