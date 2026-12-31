@@ -591,7 +591,8 @@ export function smoke() {
         r.headers["X-Frame-Options"] === "DENY" &&
         r.headers["X-Content-Type-Options"] === "nosniff" &&
         r.headers["Referrer-Policy"] === "strict-origin-when-cross-origin" &&
-        r.headers["Permissions-Policy"] === "camera=(), microphone=(), geolocation=()",
+        r.headers["Permissions-Policy"] === "camera=(), microphone=(), geolocation=()" &&
+        r.headers["Content-Security-Policy"] === "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https: wss: ws:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
     });
     const bobMe = http.get(`${GATEWAY}/api/users/me`, authHeaders(bobToken));
     bobId = bobMe.json().id;
@@ -640,6 +641,8 @@ export function smoke() {
       const picture = http.get(`${GATEWAY}${set.json().avatarUrl}&access_token=${bobToken}`);
       check(picture, {
         "Picture served → 200 PNG": (r) => r.status === 200 && r.headers["Content-Type"] === "image/png",
+        "The picture keeps Burst's own sandbox policy": (r) =>
+          r.headers["Content-Security-Policy"] === "default-src 'none'; sandbox",
       });
     }
     const svg = http.put(`${GATEWAY}/api/users/me/avatar`, '<svg xmlns="http://www.w3.org/2000/svg"/>', {

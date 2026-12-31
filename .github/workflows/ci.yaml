@@ -727,6 +727,8 @@ jobs:
           k6 run tests/http/smoke.js
 
       - name: The web client's files carry the security headers
+        env:
+          CSP: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https: wss: ws:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
         run: |
           if [ "$SCHEME" = https ]; then export CURL_CA_BUNDLE="$PWD/tls/tls.crt"; fi
           check() {
@@ -735,7 +737,8 @@ jobs:
               'x-frame-options: DENY' \
               'x-content-type-options: nosniff' \
               'referrer-policy: strict-origin-when-cross-origin' \
-              'permissions-policy: camera=(), microphone=(), geolocation=()'; do
+              'permissions-policy: camera=(), microphone=(), geolocation=()' \
+              "content-security-policy: $CSP"; do
               printf '%s\n' "$headers" | grep -qiFx "$expected" \
                 || { echo "::error::$1 is served without '$expected'"; printf '%s\n' "$headers"; exit 1; }
             done
@@ -885,6 +888,8 @@ jobs:
           done
 
       - name: The web client's files carry the security headers
+        env:
+          CSP: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https: wss: ws:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
         run: |
           check() {
             headers=$(curl -fsS -D - -o /dev/null "$GATEWAY_URL$1" | tr -d '\r')
@@ -892,7 +897,8 @@ jobs:
               'x-frame-options: DENY' \
               'x-content-type-options: nosniff' \
               'referrer-policy: strict-origin-when-cross-origin' \
-              'permissions-policy: camera=(), microphone=(), geolocation=()'; do
+              'permissions-policy: camera=(), microphone=(), geolocation=()' \
+              "content-security-policy: $CSP"; do
               printf '%s\n' "$headers" | grep -qiFx "$expected" \
                 || { echo "::error::$1 is served without '$expected'"; printf '%s\n' "$headers"; exit 1; }
             done
