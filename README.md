@@ -69,7 +69,7 @@ Burst is pre-1.0: a minor version can change the API or the configuration, and t
 With Docker Compose or Podman Compose:
 
 ```bash
-git clone --depth 1 --branch v0.6.0 https://github.com/barbacane-dev/burst  # x-release-please-version
+git clone --depth 1 --branch v0.6.1 https://github.com/barbacane-dev/burst  # x-release-please-version
 cd burst
 cp docker/.env.example docker/.env      # set POSTGRES_PASSWORD
 docker compose -f docker/docker-compose.all-in-one.yaml up -d
