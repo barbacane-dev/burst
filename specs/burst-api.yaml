@@ -381,6 +381,206 @@ paths:
         "500":
           $ref: "#/components/responses/InternalError"
 
+  /api/users/me/avatar:
+    put:
+      operationId: setMyAvatar
+      summary: Set my picture
+      description: >-
+        Sets the caller's picture from the image in the body, at most 1 MiB.
+        Burst keeps the centre of the image as a 256-pixel square PNG, without
+        the original's metadata, and serves it at the avatarUrl it returns.
+        A picture uploaded here stays when an identity provider has one of
+        its own. Bots answer 400.
+      tags:
+        - Users
+      security:
+        - BearerAuth: []
+      x-barbacane-dispatch:
+        name: http-upstream
+        config:
+          url: "env://BURST_UPSTREAM_URL"
+      requestBody:
+        required: true
+        description: The picture, as PNG, JPEG, GIF or WebP.
+        content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+                maxLength: 1048576
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+                maxLength: 1048576
+            image/gif:
+              schema:
+                type: string
+                format: binary
+                maxLength: 1048576
+            image/webp:
+              schema:
+                type: string
+                format: binary
+                maxLength: 1048576
+      responses:
+        "200":
+          description: The caller, with the address of their new picture
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/MalformedRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "413":
+          description: The picture is over 1 MiB
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      operationId: removeMyAvatar
+      summary: Remove my picture
+      description: >-
+        Removes the picture the caller uploaded. With an identity provider,
+        its picture comes back at the next sign-in.
+      tags:
+        - Users
+      security:
+        - BearerAuth: []
+      x-barbacane-dispatch:
+        name: http-upstream
+        config:
+          url: "env://BURST_UPSTREAM_URL"
+      responses:
+        "200":
+          description: The caller, without an uploaded picture
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/users/{userId}/avatar:
+    get:
+      operationId: getUserAvatar
+      summary: A user's picture
+      description: >-
+        The picture a user uploaded, for any signed-in user: the avatarUrl
+        their profile carries. An `<img>` cannot send a bearer header, so the
+        token may come as the `access_token` query parameter. 404 when the
+        user uploaded none.
+      tags:
+        - Users
+      security:
+        - BearerAuth: []
+      x-barbacane-dispatch:
+        name: http-upstream
+        config:
+          url: "env://BURST_UPSTREAM_URL"
+      x-barbacane-middlewares:
+        - name: oidc-auth
+          config:
+            issuer_url: "env://BURST_OIDC_ISSUER_URL"
+            issuer_override: "env://BURST_OIDC_ISSUER_OVERRIDE"
+            audience: "burst"
+            allow_query_token: true
+            groups_claim: "env://BURST_OIDC_GROUPS_CLAIM"
+        - name: rate-limit
+          config:
+            quota: 300
+            window: 60
+            partition_key: "context:auth.sub"
+      parameters:
+        - $ref: "#/components/parameters/UserId"
+        - name: v
+          in: query
+          required: false
+          description: The picture's version, which makes each picture's address its own.
+          schema:
+            type: string
+            pattern: "^[0-9a-f]{16}$"
+            maxLength: 16
+      responses:
+        "200":
+          description: The picture, a 256-pixel square PNG
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+                maxLength: 1048576
+        "400":
+          $ref: "#/components/responses/MalformedRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: The user uploaded no picture, or there is no such user
+          headers:
+            X-RateLimit-Limit:
+              $ref: "#/components/headers/X-RateLimit-Limit"
+            X-RateLimit-Remaining:
+              $ref: "#/components/headers/X-RateLimit-Remaining"
+            X-RateLimit-Reset:
+              $ref: "#/components/headers/X-RateLimit-Reset"
+            X-RateLimit-Policy:
+              $ref: "#/components/headers/X-RateLimit-Policy"
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetails"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
   /api/push/key:
     get:
       operationId: getPushKey

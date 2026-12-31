@@ -145,6 +145,9 @@ A refused sign-in answers `401` with `urn:burst:error:invalid-credentials`, what
 |--------|------|-------------|
 | `GET` | `/users/me` | Get your profile. |
 | `PATCH` | `/users/me` | Update your display name or email. |
+| `PUT` | `/users/me/avatar` | Set your picture from the image in the body (PNG, JPEG, GIF or WebP, at most 1 MiB); Burst keeps a 256-pixel square PNG. |
+| `DELETE` | `/users/me/avatar` | Remove the picture you uploaded. |
+| `GET` | `/users/{userId}/avatar` | A user's uploaded picture, the `avatarUrl` of their profile; the token may come as `access_token`. |
 | `GET` | `/users/me/push-subscriptions` | List your devices that receive push notifications. |
 | `POST` | `/users/me/push-subscriptions` | Subscribe this browser to your push notifications. |
 | `DELETE` | `/users/me/push-subscriptions/{subscriptionId}` | Remove one of your devices from push notifications. |

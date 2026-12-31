@@ -19,6 +19,7 @@ export function MessageBubble({
   channelId,
   threadId,
   usersById,
+  picturesById,
   onOpenThread,
   showThreadButton = true,
   isThreadOpen = false,
@@ -28,6 +29,8 @@ export function MessageBubble({
   channelId: string;
   threadId?: string;
   usersById: Map<string, string>;
+  /** The authors' pictures, by user ID. */
+  picturesById?: Map<string, string>;
   onOpenThread?: () => void;
   showThreadButton?: boolean;
   isThreadOpen?: boolean;
@@ -87,7 +90,7 @@ export function MessageBubble({
         isThreadOpen ? "bg-indigo-50/50 dark:bg-indigo-900/10" : ""
       }`}
     >
-      <Avatar name={displayName} size="sm" />
+      <Avatar name={displayName} src={picturesById?.get(message.userId)} size="sm" />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
           <span className="text-sm font-semibold text-gray-900 dark:text-gray-100">

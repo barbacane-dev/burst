@@ -573,6 +573,15 @@ pub async fn update_avatar(pool: &PgPool, id: Uuid, avatar_url: &str) -> Result<
     Ok(())
 }
 
+/// Removes the user's picture.
+pub async fn clear_avatar(pool: &PgPool, id: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query("UPDATE users SET avatar_url = NULL, updated_at = now() WHERE id = $1")
+        .bind(id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
 /// Sync profile fields from OIDC claims. Only updates non-null values.
 pub async fn sync_profile(
     pool: &PgPool,

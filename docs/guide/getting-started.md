@@ -8,6 +8,16 @@ Depending on how your instance is set up, you sign in with a Burst username and 
 
 **Local development:** Sign in with `alice` or `bob` using any password. The mock OIDC server accepts any credentials for these users. Alice has the admin role; Bob is a regular member.
 
+## Your Profile
+
+Open **Settings** to change your display name and your email address under **Profile**, then click **Save changes**.
+
+### Your Picture
+
+Click **Change picture** and choose an image: PNG, JPEG, GIF or WebP. Burst keeps the centre of the image as a square, so a photo of a face works as it is, and drops what the image says about itself, such as where a photo was taken. Your picture shows beside your name in the sidebar, on your messages and in member lists. Others see a new picture when their Burst next loads the list of people, at the latest when they reload it.
+
+**Remove picture** takes it away. When your instance signs you in through an identity provider that has a picture of you, that picture shows until you upload your own, and comes back if you remove yours.
+
 ## The Interface
 
 After signing in, you'll see:

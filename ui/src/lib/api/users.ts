@@ -30,6 +30,20 @@ export async function changeMyPassword(currentPassword: string, newPassword: str
   });
 }
 
+/** Sets the signed-in user's picture: PNG, JPEG, GIF or WebP, at most 1 MiB. */
+export async function setMyAvatar(picture: Blob): Promise<User> {
+  return apiFetch<User>("/users/me/avatar", {
+    method: "PUT",
+    body: picture,
+    headers: { "Content-Type": picture.type },
+  });
+}
+
+/** Removes the picture the signed-in user uploaded. */
+export async function removeMyAvatar(): Promise<User> {
+  return apiFetch<User>("/users/me/avatar", { method: "DELETE" });
+}
+
 export interface StatusInput {
   text?: string;
   emoji?: string;

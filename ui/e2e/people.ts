@@ -1,5 +1,7 @@
 /** The people of a run. The run's id comes from global setup. */
 
+import { test } from "@playwright/test";
+
 export const RUN_ENV = "E2E_RUN";
 export const PASSWORD = "e2e passphrase for burst";
 
@@ -36,10 +38,24 @@ export async function signInThroughApi(
     const login = await post("/api/auth/login", { data: { username, password } });
     if (login.status() === 429 && attempt < 8) {
       const wait = Number(login.headers()["retry-after"] ?? "10");
-      await new Promise((resolve) => setTimeout(resolve, Math.min(Math.max(wait, 1), 30) * 1000));
+      await waitOutLimit(Math.min(Math.max(wait, 1), 30) * 1000);
       continue;
     }
     if (login.status() !== 200) throw new Error(`${username} cannot sign in: ${login.status()} ${await login.text()}`);
     return (await login.json()) as { accessToken: string; expiresIn: number };
   }
+}
+
+/**
+ * Waits `ms` for the gateway's limit to pass, and adds the wait to the running
+ * test's time budget: a test that waits here has not become slow.
+ */
+export async function waitOutLimit(ms: number) {
+  try {
+    const info = test.info();
+    if (info.timeout > 0) info.setTimeout(info.timeout + ms);
+  } catch {
+    // Outside a test, in global setup: there is no budget to extend.
+  }
+  await new Promise((resolve) => setTimeout(resolve, ms));
 }

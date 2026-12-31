@@ -1,3 +1,4 @@
+pub mod avatars;
 pub mod cleanup;
 pub mod export;
 pub mod group_bindings;

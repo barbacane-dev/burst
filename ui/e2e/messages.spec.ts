@@ -41,11 +41,11 @@ test.describe("messages", () => {
     const thread = bob.getByRole("complementary", { name: "Thread" });
     await thread.getByPlaceholder("Reply in thread…").fill(reply);
     await thread.getByPlaceholder("Reply in thread…").press("Enter");
-    await expect(thread.getByText(reply)).toBeVisible();
+    await expect(thread.getByRole("listitem").getByText(reply)).toBeVisible();
 
     await message(page, root).hover();
     await message(page, root).getByTitle("Reply in thread").click();
-    await expect(page.getByRole("complementary", { name: "Thread" }).getByText(reply)).toBeVisible();
+    await expect(page.getByRole("complementary", { name: "Thread" }).getByRole("listitem").getByText(reply)).toBeVisible();
   });
 
   test("a member reacts to a message and takes the reaction back", async ({ page, people, apiAs, signIn }) => {

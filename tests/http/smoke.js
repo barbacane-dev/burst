@@ -625,6 +625,34 @@ export function smoke() {
     });
   });
 
+  // ── 12a. Profile Picture ──────────────────────────────────────────────
+  group("12a. Profile Picture", () => {
+    const set = http.put(`${GATEWAY}/api/users/me/avatar`, SMALL_PNG, {
+      headers: { Authorization: `Bearer ${bobToken}`, "Content-Type": "image/png" },
+    });
+    check(set, {
+      "Set picture → 200": (r) => r.status === 200,
+      "The picture has a Burst address": (r) =>
+        r.status === 200 && /^\/api\/users\/usr_[0-9a-f-]+\/avatar\?v=[0-9a-f]{16}$/.test(r.json().avatarUrl),
+    });
+    if (set.status === 200) {
+      // An <img> sends the token as access_token: the gateway admits it here.
+      const picture = http.get(`${GATEWAY}${set.json().avatarUrl}&access_token=${bobToken}`);
+      check(picture, {
+        "Picture served → 200 PNG": (r) => r.status === 200 && r.headers["Content-Type"] === "image/png",
+      });
+    }
+    const svg = http.put(`${GATEWAY}/api/users/me/avatar`, '<svg xmlns="http://www.w3.org/2000/svg"/>', {
+      headers: { Authorization: `Bearer ${bobToken}`, "Content-Type": "image/svg+xml" },
+    });
+    // The gateway refuses a type the operation does not declare.
+    check(svg, { "An SVG is refused at the gateway → 415": (r) => r.status === 415 });
+    const removed = http.del(`${GATEWAY}/api/users/me/avatar`, null, authHeaders(bobToken));
+    check(removed, {
+      "Remove picture → 200": (r) => r.status === 200 && r.json().avatarUrl == null,
+    });
+  });
+
   // ── 12b. Push Subscriptions ───────────────────────────────────────────
   group("12b. Push Subscriptions", () => {
     const key = http.get(`${GATEWAY}/api/push/key`, authHeaders(bobToken));
