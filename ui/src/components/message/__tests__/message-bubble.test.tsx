@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MessageBubble } from "../message-bubble";
 import type { Message } from "../../../lib/api/types";
@@ -10,6 +11,8 @@ vi.mock("../../../lib/api/channels", () => ({
   removeReaction: vi.fn().mockResolvedValue(undefined),
   pinMessage: vi.fn().mockResolvedValue(undefined),
 }));
+
+vi.mock("../../../lib/auth/use-auth", () => ({ useAuth: () => ({ user: { id: "usr_bob", role: "member" } }) }));
 
 function makeMessage(overrides: Partial<Message> = {}): Message {
   return {
@@ -53,6 +56,30 @@ afterEach(() => {
 });
 
 describe("MessageBubble", () => {
+  it("opens the author's profile card from their name and their picture", () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <MessageBubble
+            message={makeMessage()}
+            currentUserId="usr_bob"
+            channelId="ch_general"
+            usersById={new Map([["usr_alice", "Alice"]])}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Alice" }));
+    expect(screen.getByRole("dialog", { name: "Alice" })).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Profile of Alice" }));
+    expect(screen.getByRole("dialog", { name: "Alice" })).toBeTruthy();
+  });
+
   it("renders message content and display name", () => {
     renderBubble(makeMessage({ content: "Hey there!" }));
 

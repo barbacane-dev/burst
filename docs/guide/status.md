@@ -28,6 +28,7 @@ Click **Clear status** in the same section.
 
 - **Messages**: the emoji follows your name. Hover it to read the text. A status with text only shows 💬.
 - **Member list**: the emoji and text under your name.
+- **Profile card**: click someone's picture or name, on a message or in a channel's member list, to see their status with its end time, whether they have paused notifications and until when, and a **Message** button that opens a direct message with them. **Escape** or a click elsewhere closes it.
 
 ## API
 
