@@ -100,7 +100,7 @@ export function Sidebar() {
   }
 
   return (
-    <aside className="flex h-full w-64 flex-col border-r border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-900">
+    <aside className="flex h-full w-full flex-col border-r border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-900">
       <div className="flex h-14 items-center justify-between border-b border-gray-200 px-4 dark:border-gray-700">
         <div className="flex items-center">
           <MessageSquare className="mr-2 h-5 w-5 text-indigo-600" />

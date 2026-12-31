@@ -6,6 +6,8 @@ Browsers offer installation only for an instance served over HTTPS (see [HTTPS](
 
 On iPhone and iPad, the installed app is also how notifications reach you with Burst closed: see [Push Notifications](notifications.md#push-notifications).
 
+On a phone, the list of channels and direct messages is the home screen. A channel, Settings or the admin panel opens over it, with a back arrow at the top left to return to the list. A thread, the members or the pinned messages cover the channel until you close them.
+
 ## Desktop
 
 - **Chrome, Edge and other Chromium browsers:** click the install icon at the right of the address bar, or find the install entry in the browser menu.

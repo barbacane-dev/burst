@@ -35,6 +35,7 @@ import { Avatar } from "../components/ui/avatar";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
 import { PushSettings } from "../components/push-settings";
+import { BackToChannels } from "../components/layout/back-to-channels";
 import type {
   DoNotDisturb,
   DoNotDisturbSchedule,
@@ -51,8 +52,11 @@ export function SettingsPage() {
 
   return (
     <div className="flex-1 overflow-y-auto">
-      <div className="mx-auto max-w-2xl p-8 space-y-8">
-        <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Settings</h1>
+      <div className="mx-auto max-w-2xl space-y-8 p-4 md:p-8">
+        <div className="flex items-center">
+          <BackToChannels />
+          <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Settings</h1>
+        </div>
 
         <ProfileSection user={user} />
         {hasLocalSession() && <PasswordSection />}

@@ -63,6 +63,7 @@ import {
 } from "../lib/api/exports";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
+import { BackToChannels } from "../components/layout/back-to-channels";
 import type { PaginatedResponse } from "../lib/api/types";
 
 type Tab =
@@ -101,18 +102,19 @@ export function AdminPage() {
 
   return (
     <div className="flex-1 overflow-y-auto">
-      <div className="mx-auto max-w-4xl p-8">
+      <div className="mx-auto max-w-4xl p-4 md:p-8">
         <div className="mb-6 flex items-center gap-3">
+          <BackToChannels />
           <Shield className="h-6 w-6 text-indigo-600" />
           <h1 className="text-2xl font-bold text-gray-900 dark:text-gray-100">Administration</h1>
         </div>
 
-        <div className="mb-6 flex gap-1 border-b border-gray-200 dark:border-gray-700">
+        <div className="mb-6 flex gap-1 overflow-x-auto border-b border-gray-200 dark:border-gray-700">
           {tabs.map((t) => (
             <button
               key={t.key}
               onClick={() => setTab(t.key)}
-              className={`flex items-center gap-2 border-b-2 px-4 py-2 text-sm font-medium transition-colors ${
+              className={`flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2 text-sm font-medium transition-colors ${
                 tab === t.key
                   ? "border-indigo-600 text-indigo-600 dark:text-indigo-400"
                   : "border-transparent text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-300"
@@ -164,7 +166,7 @@ function UsersTab() {
           key={u.id}
           className="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900"
         >
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="flex items-center gap-2">
                 <p className="font-medium text-gray-900 dark:text-gray-100">{u.displayName}</p>
@@ -184,7 +186,7 @@ function UsersTab() {
                 {u.email ?? "No email"} &middot; {u.role} &middot; {new Date(u.createdAt).toLocaleDateString()}
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <select
                 value={u.role}
                 onChange={(e) =>
@@ -1039,7 +1041,7 @@ export function BotsTab() {
           key={bot.id}
           className="space-y-3 rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900"
         >
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
               <p className="font-medium text-gray-900 dark:text-gray-100">{bot.displayName}</p>
