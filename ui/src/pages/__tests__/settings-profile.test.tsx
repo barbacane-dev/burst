@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
 import { SettingsPage } from "../settings";
 import * as users from "../../lib/api/users";
 
@@ -24,9 +25,11 @@ describe("saving the profile", () => {
     vi.mocked(users.updateMe).mockResolvedValue(renamed as never);
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
-      <QueryClientProvider client={qc}>
-        <SettingsPage />
-      </QueryClientProvider>,
+      <MemoryRouter>
+        <QueryClientProvider client={qc}>
+          <SettingsPage />
+        </QueryClientProvider>
+      </MemoryRouter>,
     );
     fireEvent.change(screen.getByLabelText("Display name"), { target: { value: "Alice Liddell" } });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));

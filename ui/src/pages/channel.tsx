@@ -19,6 +19,7 @@ import { Spinner } from "../components/ui/spinner";
 import { MessageBubble } from "../components/message/message-bubble";
 import { MessageComposer } from "../components/message/message-composer";
 import { ThreadPanel } from "../components/channel/thread-panel";
+import { BackToChannels } from "../components/layout/back-to-channels";
 import { PinnedMessagesPanel } from "../components/channel/pinned-messages-panel";
 import { MembersPanel } from "../components/channel/members-panel";
 import { ChannelSettingsDialog } from "../components/channel/channel-settings";
@@ -133,21 +134,22 @@ export function ChannelPage() {
     <div className="flex flex-1 overflow-hidden">
       <div className="flex flex-1 flex-col min-w-0">
         <header className="flex h-14 items-center border-b border-gray-200 px-4 dark:border-gray-700">
+          <BackToChannels />
           {isDm
             ? <MessageCircle className="mr-2 h-5 w-5 text-gray-400" />
             : channel?.kind === "private"
               ? <Lock aria-label="Private" className="mr-2 h-5 w-5 text-gray-400" />
               : <Hash className="mr-2 h-5 w-5 text-gray-400" />
           }
-          <h2 className="text-base font-semibold text-gray-900 dark:text-gray-100">
+          <h2 className="min-w-0 truncate text-base font-semibold text-gray-900 dark:text-gray-100">
             {channelTitle()}
           </h2>
           {channel?.topic && (
-            <span className="ml-3 text-sm text-gray-500 dark:text-gray-400">
+            <span className="ml-3 hidden min-w-0 truncate text-sm text-gray-500 md:inline dark:text-gray-400">
               {channel.topic}
             </span>
           )}
-          <div className="ml-auto flex items-center gap-1">
+          <div className="ml-auto flex shrink-0 items-center gap-1">
             <button
               onClick={() => setShowSettings(true)}
               disabled={!channel}

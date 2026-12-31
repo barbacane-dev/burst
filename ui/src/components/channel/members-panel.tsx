@@ -100,7 +100,7 @@ export function MembersPanel({
   return (
     <aside
       aria-label="Channel members"
-      className="flex w-80 shrink-0 flex-col border-l border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900"
+      className="fixed inset-0 z-30 flex flex-col bg-white md:static md:z-auto md:w-80 md:shrink-0 md:border-l md:border-gray-200 dark:bg-gray-900 md:dark:border-gray-700"
     >
       <div className="flex h-14 items-center justify-between border-b border-gray-200 px-4 dark:border-gray-700">
         <div className="flex items-center gap-2">
