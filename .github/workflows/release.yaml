@@ -49,6 +49,8 @@ jobs:
           name: web-client
           path: ui/dist
           if-no-files-found: error
+          # Attached to the release by then; a week still allows a rerun.
+          retention-days: 7
 
   # ── Build release binaries ─────────────────────────────────────────────────
   # Linux and macOS are separate jobs so the images, which need only the Linux
@@ -111,6 +113,8 @@ jobs:
         with:
           name: ${{ matrix.artifact }}
           path: ${{ matrix.artifact }}
+          # Attached to the release by then; a week still allows a rerun.
+          retention-days: 7
 
   build-macos:
     needs: build-ui
@@ -153,11 +157,17 @@ jobs:
         with:
           name: burst-macos-arm64
           path: burst-macos-arm64
+          # Attached to the release by then; a week still allows a rerun.
+          retention-days: 7
 
   # ── Docker image (multi-arch) ──────────────────────────────────────────────
   docker:
     runs-on: ubuntu-latest
     needs: build-linux
+    # Each build record is an artifact kept 90 days, counted against the
+    # account's shared artifact storage.
+    env:
+      DOCKER_BUILD_RECORD_UPLOAD: false
 
     steps:
       - uses: actions/checkout@v7
