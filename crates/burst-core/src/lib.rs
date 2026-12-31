@@ -5,5 +5,6 @@ pub mod mentions;
 pub mod models;
 pub mod notify;
 pub mod permissions;
+pub mod snippet;
 pub mod status;
 pub mod time;

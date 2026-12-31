@@ -48,7 +48,9 @@ const FILE_NAME_RANK: f32 = 0.05;
 /// names of the files attached to them.
 ///
 /// Uses PostgreSQL `websearch_to_tsquery` for user-friendly query syntax
-/// (quoted phrases, `-exclude`) and `ts_headline` for highlighted snippets.
+/// (quoted phrases, `-exclude`) and `ts_headline` for snippets, its matches
+/// between `burst_core::snippet::MATCH_START` (U+E000, `chr(57344)`) and
+/// `MATCH_END` (U+E001), which are removed from the content first.
 /// File names match by case-insensitive substring: names like `Q3-report.pdf`
 /// do not tokenise into the words people search for. Access control is
 /// enforced by joining `channel_members`.
@@ -67,8 +69,9 @@ pub async fn search_messages(
         "WITH q AS (SELECT websearch_to_tsquery('english', $1) AS tsq) \
          SELECT * FROM ( \
            SELECT m.id, m.channel_id, m.user_id, m.thread_id, m.content, \
-             ts_headline('english', m.content, q.tsq, \
-               'StartSel=<mark>, StopSel=</mark>, MaxFragments=2, MaxWords=30') AS headline, \
+             ts_headline('english', translate(m.content, chr(57344) || chr(57345), ''), q.tsq, \
+               'StartSel=' || chr(57344) || ', StopSel=' || chr(57345) || \
+               ', MaxFragments=2, MaxWords=30') AS headline, \
              m.created_at, \
              f.file_name AS matched_file, \
              GREATEST(ts_rank(m.search_vec, q.tsq), \

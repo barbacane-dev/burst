@@ -121,7 +121,7 @@ async fn search_messages(
             user_id: burst_core::id::format_user_id(r.user_id),
             thread_id: r.thread_id.map(burst_core::id::format_message_id),
             content: r.content.clone(),
-            headline: r.headline.clone(),
+            headline: burst_core::snippet::snippet_html(&r.headline),
             created_at: rfc3339(r.created_at),
             matched_file: r.matched_file.clone(),
         })

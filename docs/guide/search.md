@@ -12,7 +12,7 @@ Type your query. Results appear after a short debounce (300ms). Each result show
 
 - The author's display name
 - The date
-- A snippet with matching terms **highlighted**
+- A snippet of the message with matching terms **highlighted**, as plain text: formatting such as bold, lists and code is left out, and lines are joined with ·
 - The file name, when the message was found through one of its attachments
 
 Search uses PostgreSQL full-text search, which understands word stems (e.g., searching "running" also matches "run").
