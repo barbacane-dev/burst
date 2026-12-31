@@ -10,7 +10,9 @@ helm lint . --strict -f ci/production-values.yaml
 
 # From the repository root, as CI runs them:
 yamllint --strict -c deploy/helm/.yamllint.yaml deploy/helm
-ct lint --config deploy/helm/ct.yaml             # also requires a version bump
+ct lint --config deploy/helm/ct.yaml
 ```
 
-Bump `version` in `Chart.yaml` with every change to the chart.
+Each release publishes the chart to `oci://ghcr.io/barbacane-dev/charts/burst`. Its
+`version` and `appVersion` are the release's, which release-please sets: a pull
+request does not change them.

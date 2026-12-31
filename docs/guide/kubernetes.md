@@ -1,6 +1,6 @@
 # Kubernetes
 
-The Helm chart in `deploy/helm/burst` runs Burst with its Barbacane gateway, routed by the Gateway API.
+The Helm chart runs Burst with its Barbacane gateway, routed by the Gateway API. Each release publishes it to `oci://ghcr.io/barbacane-dev/charts/burst` at the release's version; its source is [`deploy/helm/burst`](https://github.com/barbacane-dev/burst/tree/main/deploy/helm/burst).
 
 ## What It Deploys
 
@@ -34,10 +34,11 @@ The images are on `ghcr.io/barbacane-dev`. To pull them through a registry that 
 A single server with the bundled PostgreSQL and files on a volume, reached with a port-forward:
 
 ```bash
-helm install chat deploy/helm/burst \
+helm install chat oci://ghcr.io/barbacane-dev/charts/burst \
   --set oidc.issuerUrl=https://id.example.com/realms/burst \
   --set postgresql.enabled=true \
-  --set httpRoute.enabled=false
+  --set httpRoute.enabled=false \
+  --version 0.6.0  # x-release-please-version
 
 kubectl port-forward svc/chat-burst-web 8080:8080
 ```
@@ -70,11 +71,20 @@ serviceMonitor:
   enabled: true
 ```
 
+```bash
+helm install chat oci://ghcr.io/barbacane-dev/charts/burst -f values.yaml \
+  --version 0.6.0  # x-release-please-version
+```
+
 With more than one server replica the chart switches the event broker to PostgreSQL `LISTEN/NOTIFY`, so every replica sees every event. Local storage refuses more than one replica, since each pod would keep its own files.
 
 ## Values
 
-The chart refuses combinations that would install but not work: no OIDC issuer, no database, local storage with several replicas, S3 without an endpoint or credentials, a route with no Gateway to attach to, a message limit below the file limit. `uploads.*` sets the limits on a message's attachments, and the gateway's request limit is `uploads.maxMessageSize`. See `deploy/helm/burst/values.yaml` for every value, each with its default and what it does.
+The chart refuses combinations that would install but not work: no OIDC issuer, no database, local storage with several replicas, S3 without an endpoint or credentials, a route with no Gateway to attach to, a message limit below the file limit. `uploads.*` sets the limits on a message's attachments, and the gateway's request limit is `uploads.maxMessageSize`. `helm show values oci://ghcr.io/barbacane-dev/charts/burst` lists every value, each with its default and what it does.
+
+## Argo CD and Other GitOps Tools
+
+Argo CD renders the chart without reading the cluster, so a value the chart generates and keeps across upgrades changes on every render. With S3 storage, set `storageApiKey.existingSecret` to a Secret holding the storage gateway's key (key `apiKey`); a generated key would restart the server and the storage gateway at every sync. Local storage needs no key. The bundled PostgreSQL's generated password has the same limit, one more reason to use your own PostgreSQL.
 
 ## Rolling updates
 
