@@ -11,7 +11,7 @@ People sign in with Burst accounts, a username and a password, or with your orga
 ## 1. Get the Compose File
 
 ```bash
-git clone --depth 1 --branch v0.6.0 https://github.com/barbacane-dev/burst  # x-release-please-version
+git clone --depth 1 --branch v0.6.1 https://github.com/barbacane-dev/burst  # x-release-please-version
 cd burst
 cp docker/.env.example docker/.env
 ```

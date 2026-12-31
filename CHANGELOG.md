@@ -4,6 +4,13 @@ All notable changes to Burst are documented in this file. From 0.2.0 on, each
 release's section is written by release-please from the conventional commits
 it contains; earlier sections follow [Keep a Changelog](https://keepachangelog.com/).
 
+## [0.6.1](https://github.com/barbacane-dev/burst/compare/v0.6.0...v0.6.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **ui:** complete lists load in pages of 200, the most the API gives ([#147](https://github.com/barbacane-dev/burst/issues/147)) ([e065750](https://github.com/barbacane-dev/burst/commit/e0657500f7243f7ec6f97638d7b354717c47c2f6)), refs [#143](https://github.com/barbacane-dev/burst/issues/143)
+
 ## [0.6.0](https://github.com/barbacane-dev/burst/compare/v0.5.0...v0.6.0) (2026-12-31)
 
 
