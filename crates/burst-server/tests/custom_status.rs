@@ -180,8 +180,8 @@ fn is_status_of(user: Uuid) -> impl Fn(&Value) -> bool {
 }
 
 /// A socket for `user`, known to be subscribed. The user gets a channel of
-/// their own and posts there until their socket delivers it: a socket sends
-/// its own presence event before it subscribes, so that is no signal.
+/// their own and posts there until their socket delivers it: a delivered post
+/// shows the socket has its memberships and is listening.
 async fn subscribed_socket(
     app: &common::TestApp,
     pool: &sqlx::PgPool,

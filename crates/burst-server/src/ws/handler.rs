@@ -83,13 +83,6 @@ async fn handle_socket(
             }
         };
 
-    // ── Presence: mark online ─────────────────────────────────────────────────
-    let just_came_online = state.presence.connect(user_id).await;
-    if just_came_online {
-        let ev = presence_event(user_id, "online");
-        push_and_broadcast(&state.broker, &state.event_buffer, ev).await;
-    }
-
     // ── Gap-fill on reconnect ─────────────────────────────────────────────────
     if let Some(last_id) = last_event_id {
         gap_fill(
@@ -105,10 +98,28 @@ async fn handle_socket(
     // ── Subscribe to broadcast ────────────────────────────────────────────────
     let mut rx = state.broker.subscribe();
 
+    // ── Presence: mark online, for every node ─────────────────────────────────
+    // After subscribing: these are database writes, and an event published
+    // before the subscription would never reach this socket.
+    match db::ws_connections::connect(&state.db, activity.connection_id, user_id).await {
+        Ok(true) => crate::ws::presence::announce(&state, user_id, "online").await,
+        Ok(false) => {}
+        Err(e) => {
+            tracing::warn!(user_id = %user_id, error = %e, "cannot record a socket's connection")
+        }
+    }
+    crate::ws::presence::update_gauge(&state).await;
+
     // ── Credential checks: sign-out, deactivation, revocation ───────────────
     let period = std::time::Duration::from_secs(state.config.websocket.session_check_secs);
     let mut session_check = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
     session_check.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+
+    // ── Presence: keep this connection counted while it is open ──────────────
+    let refresh = std::time::Duration::from_secs(db::ws_connections::REFRESH_SECS);
+    let mut presence_refresh =
+        tokio::time::interval_at(tokio::time::Instant::now() + refresh, refresh);
+    presence_refresh.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
 
     // ── Main event loop ───────────────────────────────────────────────────────
     loop {
@@ -167,6 +178,11 @@ async fn handle_socket(
                     Err(_) => break,
                 }
             }
+            _ = presence_refresh.tick() => {
+                if let Err(e) = db::ws_connections::refresh(&state.db, activity.connection_id, user_id).await {
+                    tracing::warn!(user_id = %user_id, error = %e, "cannot refresh a socket's connection");
+                }
+            }
             _ = session_check.tick() => {
                 match crate::auth::still_holds(
                     &state,
@@ -207,12 +223,15 @@ async fn handle_socket(
     // ── Cleanup: mark offline ─────────────────────────────────────────────────
     crate::metrics::ws_connection_closed();
     activity.close(&state, user_id).await;
-    let just_went_offline = state.presence.disconnect(user_id).await;
-    if just_went_offline {
-        let ev = presence_event(user_id, "offline");
-        push_and_broadcast(&state.broker, &state.event_buffer, ev).await;
+    match db::ws_connections::disconnect(&state.db, activity.connection_id, user_id).await {
+        Ok(true) => crate::ws::presence::announce(&state, user_id, "offline").await,
+        Ok(false) => {}
+        // The row expires and the sweep announces the user offline.
+        Err(e) => {
+            tracing::warn!(user_id = %user_id, error = %e, "cannot remove a socket's connection")
+        }
     }
-    crate::metrics::set_active_users(state.presence.online_count().await as f64);
+    crate::ws::presence::update_gauge(&state).await;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -413,7 +432,7 @@ pub async fn push_and_broadcast(
     broker.publish(event);
 }
 
-fn presence_event(user_id: Uuid, status: &str) -> ServerEvent {
+pub(crate) fn presence_event(user_id: Uuid, status: &str) -> ServerEvent {
     ServerEvent::PresenceUpdate {
         event_id: burst_core::id::new_id().to_string(),
         user_id: format_user_id(user_id),

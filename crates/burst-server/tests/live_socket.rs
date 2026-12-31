@@ -61,8 +61,8 @@ async fn say(app: &common::TestApp, channel: Uuid, as_user: &str, text: &str) {
 }
 
 /// A channel both users are already in, and a message there that proves the
-/// socket is subscribed. A socket announces its own presence before it
-/// subscribes, so it never sees that; a message is the dependable signal.
+/// socket is subscribed: a delivered message shows the socket has its
+/// memberships and is listening.
 async fn ready(
     app: &common::TestApp,
     pool: &sqlx::PgPool,
