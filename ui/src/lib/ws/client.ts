@@ -9,6 +9,7 @@ const RECONNECT_MAX_MS = 30_000;
 class WsClient {
   private ws: WebSocket | null = null;
   private handlers = new Map<string, Set<EventHandler>>();
+  private openHandlers = new Set<() => void>();
   private reconnectDelay = RECONNECT_BASE_MS;
   private lastEventId: string | null = null;
   private stopped = false;
@@ -34,6 +35,7 @@ class WsClient {
 
     ws.onopen = () => {
       this.reconnectDelay = RECONNECT_BASE_MS;
+      this.openHandlers.forEach((h) => h());
     };
 
     ws.onmessage = (e: MessageEvent) => {
@@ -65,6 +67,12 @@ class WsClient {
     if (!this.handlers.has(type)) this.handlers.set(type, new Set());
     this.handlers.get(type)!.add(handler);
     return () => this.handlers.get(type)?.delete(handler);
+  }
+
+  /** Runs `handler` each time a socket opens, reconnections included. */
+  onOpen(handler: () => void): () => void {
+    this.openHandlers.add(handler);
+    return () => this.openHandlers.delete(handler);
   }
 
   send(data: object): void {

@@ -64,6 +64,7 @@ Barbacane handles authentication (OIDC/JWT), rate limiting, request validation a
 | Channel archival | Available |
 | Admin panel | Available |
 | Browser notifications | Available |
+| Installable app, with web push notifications | Available |
 | Dark mode | Available |
 | Prometheus metrics | Available |
 | OpenTelemetry tracing | Available |

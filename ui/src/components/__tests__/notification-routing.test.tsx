@@ -126,6 +126,38 @@ describe("browser notifications follow the server's routing", () => {
     );
   });
 
+  it("routes to the page a clicked push names, within this origin only", async () => {
+    const serviceWorker = Object.assign(new EventTarget(), { getRegistration: vi.fn(async () => undefined) });
+    Object.defineProperty(navigator, "serviceWorker", { configurable: true, value: serviceWorker });
+    try {
+      await renderLayout();
+      const message = (url: string) =>
+        serviceWorker.dispatchEvent(new MessageEvent("message", { data: { type: "navigate", url } }));
+      message("/channels/ch_1?thread=msg_root");
+      expect(navigateSpy).toHaveBeenCalledWith("/channels/ch_1?thread=msg_root");
+      message("//elsewhere.example/channels/ch_1");
+      message("https://elsewhere.example/");
+      expect(navigateSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      Reflect.deleteProperty(navigator, "serviceWorker");
+    }
+  });
+
+  it("reports activity over the socket, and again to each socket that opens", async () => {
+    const send = vi.spyOn(wsClient, "send").mockImplementation(() => {});
+    let opened: (() => void) | undefined;
+    vi.spyOn(wsClient, "onOpen").mockImplementation((handler) => {
+      opened = handler;
+      return () => {};
+    });
+    await renderLayout();
+    const reports = () => send.mock.calls.filter(([frame]) => (frame as { type: string }).type === "activity");
+    expect(reports()).toHaveLength(1);
+    expect(typeof (reports()[0][0] as { active: unknown }).active).toBe("boolean");
+    opened?.();
+    expect(reports()).toHaveLength(2);
+  });
+
   it("opens the message's channel when clicked", async () => {
     await renderLayout();
     fire("notification.created", notification({ channelId: "ch_deploys" }));

@@ -4,6 +4,8 @@ Burst's web client installs as an app from the browser: it opens in its own wind
 
 Browsers offer installation only for an instance served over HTTPS (see [HTTPS](https.md)), or from `localhost`.
 
+On iPhone and iPad, the installed app is also how notifications reach you with Burst closed: see [Push Notifications](notifications.md#push-notifications).
+
 ## Desktop
 
 - **Chrome, Edge and other Chromium browsers:** click the install icon at the right of the address bar, or find the install entry in the browser menu.

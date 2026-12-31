@@ -18,11 +18,10 @@ Every deployment has Barbacane in front of Burst, owning rate limits, body limit
 
 **Known gaps at v1.0:**
 - No LDAP auth. Teams with LDAP-only directories use an OIDC bridge (e.g., Keycloak in front of LDAP). LDAP is planned for M14.
-- No mobile push notifications. Browser notifications work only while a tab is open. Web push from an installable app is the first Milestone 14 item.
 - No link unfurling. Links are rendered as plain clickable text in v1.
 - Bots have no working credential: `oidc-auth` refuses the API keys Burst issues, and the gateway configures no other bot credential. Keys authenticate only against Burst run without the gateway, until the gateway items of Milestone 14's machine credentials ship.
 - Local accounts and an external IdP cannot both be active until the gateway supports two issuers on one route ([ADR-015](adr/015-local-accounts.md), [barbacane#497](https://github.com/barbacane-dev/barbacane/issues/497)).
-- No desktop client. The web app is the only client, so notifications stop when the tab is closed. A Tauri shell is in Milestone 14.
+- No desktop client. The web app, installable from the browser and notifying by web push, is the only client. A Tauri shell is in Milestone 14.
 - No importer. A team moving from Slack starts with an empty history until the Milestone 14 importer.
 
 **Pre-release gates (must complete before tagging v1.0):**
@@ -361,13 +360,13 @@ What a team needs to try Burst and then make it its primary messaging tool: a de
 The existing Vite build becomes an installable web app, served by each instance from its own origin (ADR-013, ADR-019).
 
 - [x] Web app manifest and icons, maskable included; installable from desktop browsers, Android, and the iOS 16.4+ home screen
-- [ ] Service worker with `push` and `notificationclick` handlers that open the channel or thread; navigations to `/api/*`, `/ws` and the OIDC callback go to the network
+- [x] Service worker with `push` and `notificationclick` handlers that open the channel or thread; navigations to `/api/*`, `/ws` and the OIDC callback go to the network
 - [x] Every serving path (nginx, and the Burst binary, which serves the client in the all-in-one image) serves `sw.js`, `manifest.webmanifest` and `env.js` with `Cache-Control: no-cache`; `env.js` is never precached
 - [x] A "new version available" prompt instead of a silent reload, so an update never discards a draft
 - [x] Web push (RFC 8030, RFC 8291, RFC 8292): VAPID key pair generated on first start; `push_subscriptions` table; subscribe and unsubscribe endpoints; subscriptions answered 404 or 410 are deleted (ADR-019)
 - [x] Delivery for direct messages, mentions, `@channel` and `@here`, honouring per-channel preferences and do-not-disturb, skipped while the user is active in a client (ADR-002, ADR-004)
 - [x] Instance setting to send notifications without message text, so content stays off the browser vendors' push services
-- [ ] Settings: push on or off per device; list and revoke devices (ADR-013)
+- [x] Settings: push on or off per device; list and revoke devices (ADR-013)
 - [x] Gateway tier: subscription endpoints declared in the spec
 
 ### Infrastructure as code

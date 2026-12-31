@@ -23,6 +23,7 @@ import { PinnedMessagesPanel } from "../components/channel/pinned-messages-panel
 import { MembersPanel } from "../components/channel/members-panel";
 import { useUsersById } from "../lib/hooks/use-users-by-id";
 import { useChannelWsSync } from "../lib/hooks/use-channel-ws-sync";
+import { useThreadParam } from "../lib/hooks/use-thread-param";
 import { resolveDmPartnerName } from "../lib/hooks/use-dm-label";
 import type { Channel, ChannelMember, Message, PaginatedResponse } from "../lib/api/types";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
@@ -107,6 +108,7 @@ export function ChannelPage() {
   const openThread = useCallback((messageId: string) => {
     setThreadMessageId(messageId);
   }, []);
+  useThreadParam(openThread);
 
   const closeThread = useCallback(() => {
     setThreadMessageId(null);

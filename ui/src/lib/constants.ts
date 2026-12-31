@@ -15,3 +15,5 @@ export const MESSAGE_FORM_ALLOWANCE = 64 * 1024;
 export const STORAGE_KEY_THEME = "burst-theme";
 export const STORAGE_KEY_DENSITY = "burst-density";
 export const STORAGE_KEY_ACCESS_TOKEN = "burst_access_token";
+/** The id of this browser's push subscription, as the server named it. */
+export const STORAGE_KEY_PUSH_SUBSCRIPTION = "burst_push_subscription";
