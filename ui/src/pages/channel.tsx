@@ -37,17 +37,18 @@ export function ChannelPage() {
   const [showPins, setShowPins] = useState(false);
   const [showMembers, setShowMembers] = useState(false);
 
-  const cachedChannels = queryClient.getQueryData<PaginatedResponse<Channel>>(["channels"]);
-  const cachedChannel = cachedChannels?.items.find((ch) => ch.id === channelId);
-
-  const { data: fetchedChannel } = useQuery<Channel>({
+  // Starts from the sidebar's copy, and follows changes such as archiving:
+  // they invalidate this query.
+  const { data: channel } = useQuery<Channel>({
     queryKey: ["channel", channelId],
     queryFn: () => getChannel(channelId!),
-    enabled: !!channelId && !cachedChannel,
+    enabled: !!channelId,
+    initialData: () =>
+      queryClient
+        .getQueryData<PaginatedResponse<Channel>>(["channels"])
+        ?.items.find((ch) => ch.id === channelId),
     staleTime: 30_000,
   });
-
-  const channel = cachedChannel ?? fetchedChannel;
   const isDm = channel?.kind === "dm" || channel?.kind === "group_dm";
 
   // ── User display-name lookup ───────────────────────────────────────────────

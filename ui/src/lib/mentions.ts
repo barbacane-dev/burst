@@ -1,10 +1,14 @@
 /**
  * Mentions in message text, matched by the same rule the server applies in
  * `burst_core::mentions::parse`: an `@` at the start or after a character that
- * is not a letter or digit, followed by letters, digits and underscores. Keep
- * the two in step, or a highlighted mention would notify no one, or the reverse.
+ * is not a letter or digit, followed by letters, digits, underscores and
+ * hyphens, the characters usernames have. Keep the two in step, or a
+ * highlighted mention would notify no one, or the reverse.
  */
-export const MENTION_PATTERN = /(?<![\p{L}\p{N}])@([\p{L}\p{N}_]+)/gu;
+export const MENTION_PATTERN = /(?<![\p{L}\p{N}])@([\p{L}\p{N}_-]+)/gu;
+
+/** The mention being typed just before the cursor, as `@` and its start. */
+export const TYPED_MENTION = /@([\p{L}\p{N}_-]*)$/u;
 
 /** The two mentions that address more than one person. */
 export const BROADCASTS = [

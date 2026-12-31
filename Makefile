@@ -226,7 +226,7 @@ ui/node_modules/.playwright-browsers: ui/node_modules
 	@cd ui && npx playwright install chromium
 	@touch ui/node_modules/.playwright-browsers
 
-e2e: ui/node_modules/.playwright-browsers ## Run Playwright E2E tests (requires: make all running in another terminal)
+e2e: ui/node_modules/.playwright-browsers ## Run the browser tests against a running install (E2E_BASE_URL, E2E_ADMIN_USERNAME, E2E_ADMIN_PASSWORD: ui/e2e/README.md)
 	cd ui && npx playwright test
 
 # ── Tooling ────────────────────────────────────────────────────────────────────

@@ -63,7 +63,7 @@ export function SettingsPage() {
 }
 
 function ProfileSection({ user }: { user: User }) {
-  const { logout } = useAuth();
+  const { logout, updateUser } = useAuth();
   const queryClient = useQueryClient();
   const [displayName, setDisplayName] = useState(user.displayName);
   const [email, setEmail] = useState(user.email ?? "");
@@ -75,7 +75,9 @@ function ProfileSection({ user }: { user: User }) {
         displayName: displayName !== user.displayName ? displayName : undefined,
         email: email !== (user.email ?? "") ? email || undefined : undefined,
       }),
-    onSuccess: () => {
+    onSuccess: (updated) => {
+      // The signed-in user shows in the sidebar and on every message they send.
+      updateUser(updated);
       queryClient.invalidateQueries({ queryKey: ["users"] });
       setSaved(true);
       setTimeout(() => setSaved(false), 2000);

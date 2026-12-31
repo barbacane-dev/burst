@@ -64,3 +64,14 @@ describe("mention autocomplete offers the broadcasts", () => {
     expect(screen.getByRole("option", { name: /Bob/ })).toBeTruthy();
   });
 });
+
+describe("mention autocomplete with hyphenated usernames", () => {
+  const jeanLuc = { id: "usr_jl", username: "jean-luc", displayName: "Jean-Luc", role: "member" } as User;
+
+  it("keeps suggesting past the hyphen, and replaces all that was typed", () => {
+    const box = renderComposer([jeanLuc]);
+    type(box, "ask @jean-l");
+    fireEvent.click(screen.getByRole("option", { name: /Jean-Luc/ }));
+    expect(box.value).toBe("ask @jean-luc ");
+  });
+});

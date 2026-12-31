@@ -11,6 +11,7 @@ import { sendMessage } from "../../lib/api/channels";
 import { MESSAGE_FORM_ALLOWANCE } from "../../lib/constants";
 import { useLimits } from "../../lib/hooks/use-limits";
 import { MentionAutocomplete } from "./mention-autocomplete";
+import { TYPED_MENTION } from "../../lib/mentions";
 import type { Message, PaginatedResponse, User } from "../../lib/api/types";
 
 export function MessageComposer({
@@ -118,7 +119,7 @@ export function MessageComposer({
     // Detect @mention trigger
     const cursor = e.target.selectionStart ?? val.length;
     const before = val.slice(0, cursor);
-    const match = before.match(/@(\w*)$/);
+    const match = before.match(TYPED_MENTION);
     setMentionQuery(match ? match[1] : null);
   }
 
@@ -126,7 +127,7 @@ export function MessageComposer({
     const cursor = textareaRef.current?.selectionStart ?? content.length;
     const before = content.slice(0, cursor);
     const after = content.slice(cursor);
-    const replaced = before.replace(/@\w*$/, `@${username} `);
+    const replaced = before.replace(TYPED_MENTION, `@${username} `);
     setContent(replaced + after);
     setMentionQuery(null);
     textareaRef.current?.focus();

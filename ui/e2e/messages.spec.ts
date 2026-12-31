@@ -1,0 +1,137 @@
+import {test, expect, channelWith, message, send, sidebarChannel, unique } from "./fixtures";
+
+test.describe("messages", () => {
+  test("a message reaches the other member's open channel at once", async ({ page, people, apiAs, windowOf, signIn }) => {
+    const room = await channelWith(apiAs, people.dave, [people.bob]);
+    await signIn(page, people.dave);
+    await page.goto(`/channels/${room.id}`);
+    const bob = await windowOf(people.bob);
+    await bob.goto(`/channels/${room.id}`);
+
+    const text = unique("hello");
+    await send(page, text);
+    await expect(message(page, text)).toBeVisible();
+    await expect(message(bob, text)).toBeVisible();
+    await expect(message(bob, text)).toContainText(people.dave.displayName);
+  });
+
+  test("the other member sees who is typing", async ({ page, people, apiAs, windowOf, signIn }) => {
+    const room = await channelWith(apiAs, people.dave, [people.bob]);
+    await signIn(page, people.dave);
+    await page.goto(`/channels/${room.id}`);
+    const bob = await windowOf(people.bob);
+    await bob.goto(`/channels/${room.id}`);
+
+    await page.getByLabel("Message input").pressSequentially("still typ", { delay: 50 });
+    await expect(bob.getByRole("status")).toContainText(`${people.dave.displayName} is typing`);
+  });
+
+  test("a member replies in a thread, and the author reads the reply", async ({ page, people, apiAs, windowOf, signIn }) => {
+    const room = await channelWith(apiAs, people.dave, [people.bob]);
+    const root = unique("question");
+    await signIn(page, people.dave);
+    await page.goto(`/channels/${room.id}`);
+    await send(page, root);
+
+    const bob = await windowOf(people.bob);
+    await bob.goto(`/channels/${room.id}`);
+    await message(bob, root).hover();
+    await message(bob, root).getByTitle("Reply in thread").click();
+    const reply = unique("answer");
+    const thread = bob.getByRole("complementary", { name: "Thread" });
+    await thread.getByPlaceholder("Reply in thread…").fill(reply);
+    await thread.getByPlaceholder("Reply in thread…").press("Enter");
+    await expect(thread.getByText(reply)).toBeVisible();
+
+    await message(page, root).hover();
+    await message(page, root).getByTitle("Reply in thread").click();
+    await expect(page.getByRole("complementary", { name: "Thread" }).getByText(reply)).toBeVisible();
+  });
+
+  test("a member reacts to a message and takes the reaction back", async ({ page, people, apiAs, signIn }) => {
+    const room = await channelWith(apiAs, people.dave, [people.bob]);
+    const text = unique("react to me");
+    await (await apiAs(people.dave)).post(`/channels/${room.id}/messages`, { content: text });
+
+    await signIn(page, people.bob);
+    await page.goto(`/channels/${room.id}`);
+    await message(page, text).hover();
+    await message(page, text).getByTitle("Add reaction").click();
+    await page.getByRole("button", { name: "👍", exact: true }).first().click();
+    const pill = message(page, text).getByRole("button", { name: /👍\s*1/ });
+    await expect(pill).toBeVisible();
+    await pill.click();
+    await expect(message(page, text).getByRole("button", { name: /👍\s*1/ })).toHaveCount(0);
+  });
+
+  test("a member pins a message, finds it in the pins, and unpins it", async ({ page, people, apiAs, signIn }) => {
+    const room = await channelWith(apiAs, people.dave, [people.bob]);
+    const text = unique("pin me");
+    await (await apiAs(people.dave)).post(`/channels/${room.id}/messages`, { content: text });
+
+    await signIn(page, people.bob);
+    await page.goto(`/channels/${room.id}`);
+    await message(page, text).hover();
+    await message(page, text).getByTitle("Pin message").click();
+    await page.getByLabel("Toggle pinned messages").click();
+    const pins = page.getByRole("complementary", { name: "Pinned messages" });
+    await expect(pins.getByText(text)).toBeVisible();
+    await pins.getByRole("button", { name: "Unpin" }).click();
+    await expect(pins.getByText(text)).toHaveCount(0);
+  });
+
+  test("a mention is completed from the list and shown as a mention", async ({ page, people, apiAs, signIn }) => {
+    const room = await channelWith(apiAs, people.dave, [people.bob]);
+    await signIn(page, people.dave);
+    await page.goto(`/channels/${room.id}`);
+    const composer = page.getByLabel("Message input");
+    await composer.pressSequentially(`ping @${people.bob.username.slice(0, -1)}`);
+    const suggestions = page.getByRole("listbox", { name: "Mention suggestions" });
+    await suggestions.getByRole("option", { name: new RegExp(people.bob.displayName) }).click();
+    await expect(composer).toHaveValue(new RegExp(`@${people.bob.username}`));
+    await page.getByLabel("Send message").click();
+    await expect(message(page, "ping").getByText(`@${people.bob.username}`)).toBeVisible();
+  });
+
+  test("a member sends a file, which the other member opens", async ({ page, people, apiAs, windowOf, signIn }) => {
+    const room = await channelWith(apiAs, people.dave, [people.bob]);
+    await signIn(page, people.dave);
+    await page.goto(`/channels/${room.id}`);
+    const name = `${unique("notes")}.txt`;
+    await page.locator('input[type="file"]').setInputFiles({ name, mimeType: "text/plain", buffer: Buffer.from("meeting notes\n") });
+    await page.getByLabel("Message input").fill("the notes");
+    await page.getByLabel("Send message").click();
+    await expect(message(page, "the notes").getByText(name)).toBeVisible();
+
+    const bob = await windowOf(people.bob);
+    await bob.goto(`/channels/${room.id}`);
+    const link = message(bob, "the notes").getByRole("link", { name: new RegExp(name) });
+    const href = await link.getAttribute("href");
+    const download = await bob.request.get(href!);
+    expect(download.status()).toBe(200);
+    expect(await download.text()).toBe("meeting notes\n");
+  });
+
+  test("markdown renders as formatting", async ({ page, people, apiAs, signIn }) => {
+    const room = await channelWith(apiAs, people.dave, []);
+    await signIn(page, people.dave);
+    await page.goto(`/channels/${room.id}`);
+    const tag = unique("md");
+    await send(page, `${tag} **bold** and \`code\``);
+    await expect(message(page, tag).locator("strong", { hasText: "bold" })).toBeVisible();
+    await expect(message(page, tag).locator("code", { hasText: "code" })).toBeVisible();
+  });
+
+  test("a message in another channel shows as unread in the sidebar", async ({ page, people, apiAs, signIn }) => {
+    const busy = await channelWith(apiAs, people.dave, [people.bob], "busy");
+    const quiet = await channelWith(apiAs, people.dave, [people.bob], "quiet");
+    await signIn(page, people.bob);
+    await page.goto(`/channels/${quiet.id}`);
+
+    await (await apiAs(people.dave)).post(`/channels/${busy.id}/messages`, { content: unique("news") });
+    const unread = page.getByRole("navigation").getByRole("button", { name: `${busy.name} 1`, exact: true });
+    await expect(unread).toBeVisible();
+    await sidebarChannel(page, busy.name).click();
+    await expect(unread).toHaveCount(0);
+  });
+});

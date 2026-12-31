@@ -1,0 +1,45 @@
+/** The people of a run. The run's id comes from global setup. */
+
+export const RUN_ENV = "E2E_RUN";
+export const PASSWORD = "e2e passphrase for burst";
+
+export interface Person {
+  username: string;
+  displayName: string;
+  password: string;
+}
+
+function person(name: string): Person {
+  const run = process.env[RUN_ENV];
+  if (!run) throw new Error(`${RUN_ENV} is unset: run the tests through Playwright's global setup`);
+  return {
+    username: `${name}-${run}`,
+    displayName: `${name[0].toUpperCase()}${name.slice(1)} ${run}`,
+    password: PASSWORD,
+  };
+}
+
+export function people() {
+  return { alice: person("alice"), bob: person("bob"), carol: person("carol"), dave: person("dave") };
+}
+
+/**
+ * Signs in through the API, waiting out the gateway's limit of 20 sign-ins a
+ * minute from one address when an earlier step used it up.
+ */
+export async function signInThroughApi(
+  post: (url: string, options: { data: unknown }) => Promise<{ status(): number; headers(): Record<string, string>; text(): Promise<string>; json(): Promise<unknown> }>,
+  username: string,
+  password: string,
+): Promise<{ accessToken: string; expiresIn: number }> {
+  for (let attempt = 0; ; attempt++) {
+    const login = await post("/api/auth/login", { data: { username, password } });
+    if (login.status() === 429 && attempt < 8) {
+      const wait = Number(login.headers()["retry-after"] ?? "10");
+      await new Promise((resolve) => setTimeout(resolve, Math.min(Math.max(wait, 1), 30) * 1000));
+      continue;
+    }
+    if (login.status() !== 200) throw new Error(`${username} cannot sign in: ${login.status()} ${await login.text()}`);
+    return (await login.json()) as { accessToken: string; expiresIn: number };
+  }
+}

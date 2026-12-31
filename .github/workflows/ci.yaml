@@ -52,6 +52,7 @@ jobs:
               - 'tests/http/**'
               - 'docker/**'
               - 'Dockerfile'
+              - 'ui/**'
               - '.github/workflows/ci.yaml'
             chart:
               - 'deploy/helm/**'
@@ -683,6 +684,40 @@ jobs:
         run: >-
           k6 run -e USERNAME=root -e PASSWORD="aio admin passphrase"
           tests/http/local-accounts.js
+
+      # The basic flows in a browser, through the image's gateway, as people use
+      # them: ui/e2e/README.md. Any API answer of 400 or more a test did not
+      # expect fails it, even when the page hides it.
+      - uses: actions/setup-node@v7
+        if: matrix.accounts == 'burst'
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - name: Install the browser tests
+        if: matrix.accounts == 'burst'
+        working-directory: ui
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Browser tests of the basic flows
+        if: matrix.accounts == 'burst'
+        working-directory: ui
+        env:
+          E2E_BASE_URL: ${{ env.GATEWAY_URL }}
+          E2E_ADMIN_USERNAME: root
+          E2E_ADMIN_PASSWORD: aio admin passphrase
+        run: npx playwright test
+
+      - name: Keep the browser tests' traces
+        if: failure() && matrix.accounts == 'burst'
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-test-traces
+          path: ui/test-results
+          retention-days: 3
 
       # k6 trusts the test certificate through SSL_CERT_FILE, as Go reads it.
       - name: Run smoke tests
