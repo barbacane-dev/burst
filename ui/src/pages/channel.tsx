@@ -117,8 +117,11 @@ export function ChannelPage() {
 
   const { typingUsers, sendTypingStart, sendTypingStop } = useTypingIndicator(channelId ?? "", user?.id);
 
+  // The right side holds one panel at a time: opening one closes the others.
   const openThread = useCallback((messageId: string) => {
     setThreadMessageId(messageId);
+    setShowMembers(false);
+    setShowPins(false);
   }, []);
   useThreadParam(openThread);
 
@@ -156,8 +159,9 @@ export function ChannelPage() {
             </button>
             <button
               onClick={() => {
-                setShowMembers((m) => !m);
+                setShowMembers(!showMembers);
                 setShowPins(false);
+                setThreadMessageId(null);
               }}
               className={`rounded p-1.5 ${showMembers ? "bg-indigo-100 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400" : "text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800"}`}
               title="Members"
@@ -167,8 +171,9 @@ export function ChannelPage() {
             </button>
             <button
               onClick={() => {
-                setShowPins((p) => !p);
+                setShowPins(!showPins);
                 setShowMembers(false);
+                setThreadMessageId(null);
               }}
               className={`rounded p-1.5 ${showPins ? "bg-indigo-100 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400" : "text-gray-400 hover:bg-gray-100 hover:text-gray-600 dark:hover:bg-gray-800"}`}
               title="Pinned messages"
@@ -245,7 +250,7 @@ export function ChannelPage() {
         />
       )}
 
-      {showMembers && channel && user && !threadMessageId && (
+      {showMembers && channel && user && (
         <MembersPanel
           channel={channel}
           currentUser={user}
@@ -254,7 +259,7 @@ export function ChannelPage() {
         />
       )}
 
-      {showPins && channelId && !threadMessageId && (
+      {showPins && channelId && (
         <PinnedMessagesPanel
           channelId={channelId}
           usersById={usersById}

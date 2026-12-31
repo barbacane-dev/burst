@@ -48,6 +48,34 @@ test.describe("messages", () => {
     await expect(page.getByRole("complementary", { name: "Thread" }).getByRole("listitem").getByText(reply)).toBeVisible();
   });
 
+  test("the members and pinned panels take the place of an open thread", async ({ page, people, apiAs, signIn }) => {
+    const room = await channelWith(apiAs, people.hal, [people.gil]);
+    const root = unique("side panels");
+    await (await apiAs(people.hal)).post(`/channels/${room.id}/messages`, { content: root });
+    await signIn(page, people.hal);
+    await page.goto(`/channels/${room.id}`);
+    const thread = page.getByRole("complementary", { name: "Thread" });
+    const members = page.getByRole("complementary", { name: "Channel members" });
+    const pins = page.getByRole("complementary", { name: "Pinned messages" });
+
+    await message(page, root).hover();
+    await message(page, root).getByTitle("Reply in thread").click();
+    await expect(thread).toBeVisible();
+
+    await page.getByLabel("Toggle members").click();
+    await expect(members).toBeVisible();
+    await expect(thread).toBeHidden();
+
+    await page.getByLabel("Toggle pinned messages").click();
+    await expect(pins).toBeVisible();
+    await expect(members).toBeHidden();
+
+    await message(page, root).hover();
+    await message(page, root).getByTitle("Reply in thread").click();
+    await expect(thread).toBeVisible();
+    await expect(pins).toBeHidden();
+  });
+
   test("a member reacts to a message and takes the reaction back", async ({ page, people, apiAs, signIn }) => {
     const room = await channelWith(apiAs, people.dave, [people.fay]);
     const text = unique("react to me");
