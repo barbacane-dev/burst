@@ -49,6 +49,18 @@ server {
         proxy_read_timeout 3600s;
     }
 
+    # The web app manifest, by the media type its specification names: nginx's
+    # MIME types do not list it.
+    location = /manifest.webmanifest {
+        types { application/manifest+json webmanifest; }
+        add_header Cache-Control "no-cache";
+        add_header X-Frame-Options "DENY" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+        try_files $uri =404;
+    }
+
     # SPA fallback — serve index.html for client-side routing.
     location / {
         add_header Cache-Control "no-cache";
