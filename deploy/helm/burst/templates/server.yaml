@@ -85,6 +85,10 @@ spec:
               value: trusted-headers
             - name: BURST_AUTH_TRUSTED_PROXIES
               value: {{ join "," .Values.server.trustedProxies | quote }}
+            {{- with .Values.oidc.requiredGroups }}
+            - name: BURST_AUTH_REQUIRED_GROUPS
+              value: {{ join "," . | quote }}
+            {{- end }}
             {{- if gt (int .Values.server.replicas) 1 }}
             - name: BURST_BROKER_BACKEND
               value: pg_notify

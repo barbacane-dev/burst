@@ -174,11 +174,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [startLocalSession],
   );
 
+  // A token the server refuses is not kept: a reload would try it again.
   const loginWithToken = useCallback(
     async (token: string) => {
       setAccessToken(token);
       wsClient.connect();
-      await fetchMe();
+      try {
+        await fetchMe();
+      } catch (err) {
+        wsClient.disconnect();
+        setAccessToken(null);
+        throw err;
+      }
     },
     [fetchMe],
   );

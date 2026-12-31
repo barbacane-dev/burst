@@ -6,6 +6,9 @@ export interface ProblemDetails {
   errors?: { code: string; message: string; location?: string }[];
 }
 
+/** The problem type of an identity holding none of the groups the instance requires. */
+export const NOT_IN_REQUIRED_GROUP = "urn:burst:error:not-in-required-group";
+
 export class ApiError extends Error {
   public problem: ProblemDetails;
   constructor(problem: ProblemDetails) {

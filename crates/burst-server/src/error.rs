@@ -20,6 +20,7 @@ impl IntoResponse for ApiError {
                 ProblemDetails::too_many_requests(detail.as_str())
             }
             ApiError::Forbidden => ProblemDetails::forbidden(),
+            ApiError::NotInRequiredGroup => ProblemDetails::not_in_required_group(),
             ApiError::WrongPassword => ProblemDetails {
                 detail: Some("The current password is wrong".into()),
                 ..ProblemDetails::forbidden()
@@ -77,6 +78,9 @@ pub enum ApiError {
     },
     #[error("forbidden")]
     Forbidden,
+    /// An identity provider's identity that holds none of `auth.required_groups`.
+    #[error("not in a required group")]
+    NotInRequiredGroup,
     /// A signed-in user's current password, given to change it, is wrong.
     /// `403`, not `401`: the access token is fine.
     #[error("wrong password")]

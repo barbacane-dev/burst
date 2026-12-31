@@ -91,6 +91,23 @@ impl ProblemDetails {
         }
     }
 
+    /// An identity the identity provider vouches for, refused because it holds
+    /// none of the groups the instance requires.
+    pub fn not_in_required_group() -> Self {
+        Self {
+            error_type: "urn:burst:error:not-in-required-group".into(),
+            title: "Not in a required group".into(),
+            status: 403,
+            detail: Some(
+                "Your account is not in a group allowed to use this instance. Ask your \
+                 administrator for access."
+                    .into(),
+            ),
+            instance: None,
+            errors: Vec::new(),
+        }
+    }
+
     pub fn not_found(resource: &str) -> Self {
         Self {
             error_type: "urn:burst:error:not-found".into(),

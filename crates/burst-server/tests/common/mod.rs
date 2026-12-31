@@ -57,6 +57,7 @@ impl TestApp {
             trusted_proxies: vec![TRUSTED_TEST_PEER.to_string()],
             oidc: None,
             local: Default::default(),
+            required_groups: Vec::new(),
         };
         Self::with_auth(pool, auth, None)
     }
@@ -76,6 +77,7 @@ impl TestApp {
             trusted_proxies: vec![TRUSTED_TEST_PEER.to_string()],
             oidc: Some(oidc),
             local: Default::default(),
+            required_groups: Vec::new(),
         };
         Self::with_auth(pool, auth, Some(verifier))
     }
@@ -88,6 +90,7 @@ impl TestApp {
             trusted_proxies: vec![TRUSTED_TEST_PEER.to_string()],
             oidc: None,
             local: Default::default(),
+            required_groups: Vec::new(),
         };
         Self::with_auth(pool, auth, None)
     }
@@ -106,6 +109,15 @@ impl TestApp {
         .await
         .expect("local accounts");
         self.state = self.state.with_local_auth(local);
+        self.router = app_router(self.state.clone());
+        self.admin = admin_router(self.state.clone());
+        self
+    }
+
+    /// Requires every identity from the identity provider to hold one of
+    /// `groups`.
+    pub fn with_required_groups(mut self, groups: &[&str]) -> Self {
+        self.state.config.auth.required_groups = groups.iter().map(|g| g.to_string()).collect();
         self.router = app_router(self.state.clone());
         self.admin = admin_router(self.state.clone());
         self

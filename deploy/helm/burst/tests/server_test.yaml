@@ -73,6 +73,28 @@ tests:
             name: BURST_AUTH_MODE
             value: trusted-headers
 
+  - it: requires one of the listed groups to use Burst
+    template: templates/server.yaml
+    documentIndex: 0
+    set:
+      oidc.requiredGroups: ["chat-users", "chat-admins"]
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: BURST_AUTH_REQUIRED_GROUPS
+            value: chat-users,chat-admins
+
+  - it: requires no group unless groups are listed
+    template: templates/server.yaml
+    documentIndex: 0
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: BURST_AUTH_REQUIRED_GROUPS
+          any: true
+
   - it: keeps files on a volume with a single replica, replaced rather than rolled
     template: templates/server.yaml
     documentIndex: 0

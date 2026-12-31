@@ -91,6 +91,10 @@ oidc:
   issuerOverride: ""
   # The token claim holding the user's roles.
   groupsClaim: roles
+  # Groups, as groupsClaim carries them, of which a user must hold one to use
+  # Burst. Empty, everyone the provider signs in may.
+  requiredGroups: []
+  #  - chat-users
   # What the SPA signs in with.
   clientId: burst
   # Defaults to https://<first hostname>/callback when a hostname is set.
