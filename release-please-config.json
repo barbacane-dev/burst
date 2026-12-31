@@ -88,6 +88,10 @@
         },
         {
           "type": "generic",
+          "path": "docs/guide/kubernetes.md"
+        },
+        {
+          "type": "generic",
           "path": "README.md"
         }
       ]
