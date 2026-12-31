@@ -625,6 +625,67 @@ export function smoke() {
     });
   });
 
+  // ── 12b. Push Subscriptions ───────────────────────────────────────────
+  group("12b. Push Subscriptions", () => {
+    const key = http.get(`${GATEWAY}/api/push/key`, authHeaders(bobToken));
+    check(key, {
+      "Get push key → 200": (r) => r.status === 200,
+      "Push key is an uncompressed P-256 point": (r) =>
+        r.status === 200 && /^B[A-Za-z0-9_-]{86}$/.test(r.json().publicKey),
+    });
+
+    // A subscription as a browser gives it, with the example key of RFC 8291.
+    // It is removed before any message could notify bob, so nothing is sent to
+    // its endpoint.
+    const subscription = {
+      endpoint: `https://fcm.googleapis.com/fcm/send/smoke-${Date.now()}`,
+      keys: {
+        p256dh:
+          "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+        auth: "BTBZMqHH6r4Tts7J_aSIgg",
+      },
+      device: "k6 smoke",
+      origin: "https://chat.example.com",
+    };
+    const subscriptions = `${GATEWAY}/api/users/me/push-subscriptions`;
+    const remove = (r) => {
+      if (r.status === 201) {
+        return http.del(`${subscriptions}/${r.json().id}`, null, authHeaders(bobToken));
+      }
+      return r;
+    };
+
+    const created = http.post(subscriptions, JSON.stringify(subscription), jsonAuthHeaders(bobToken));
+    check(created, {
+      "Subscribe to push → 201": (r) => r.status === 201,
+      "Subscription ID has prefix psub_": (r) => r.status === 201 && r.json().id.startsWith("psub_"),
+    });
+    const listed = http.get(subscriptions, authHeaders(bobToken));
+    check(listed, {
+      "List push subscriptions → 200, with it": (r) =>
+        r.status === 200 && r.json().items.some((item) => item.id === created.json().id),
+      "No endpoint in the list": (r) => r.status === 200 && !r.body.includes("fcm.googleapis.com"),
+    });
+    check(remove(created), { "Unsubscribe → 204": (r) => r.status === 204 });
+
+    // PushSubscription.toJSON() also gives expirationTime, which the client
+    // leaves out.
+    const extra = http.post(
+      subscriptions,
+      JSON.stringify({ ...subscription, expirationTime: null }),
+      jsonAuthHeaders(bobToken),
+    );
+    check(extra, { "A field the spec does not declare → 400": (r) => r.status === 400 });
+    remove(extra);
+    const badKey = http.post(
+      subscriptions,
+      JSON.stringify({ ...subscription, keys: { ...subscription.keys, p256dh: "not-a-key" } }),
+      jsonAuthHeaders(bobToken),
+    );
+    check(badKey, { "A key that is not base64url of 65 bytes → 400": (r) => r.status === 400 });
+    remove(badKey);
+  });
+
   // ── 13. Direct Messages ───────────────────────────────────────────────
   group("13. Direct Messages", () => {
     const dm = http.post(

@@ -51,6 +51,10 @@ key in `burst.toml` (see [Configuration Reference](./configuration.md)).
 | `BURST_WEBSOCKET_BROADCAST_CAPACITY` | `websocket.broadcast_capacity` | `1024` | Broadcast channel capacity |
 | `BURST_WEBSOCKET_EVENT_BUFFER_CAPACITY` | `websocket.event_buffer_capacity` | `500` | Per-connection event buffer |
 | `BURST_WEBSOCKET_SESSION_CHECK_SECS` | `websocket.session_check_secs` | `30` | How often an open WebSocket checks its credential still holds |
+| `BURST_PUSH_ENABLED` | `push.enabled` | `true` | Whether Burst offers push subscriptions and sends pushes |
+| `BURST_PUSH_MESSAGE_TEXT` | `push.message_text` | `true` | Whether a push carries the message text |
+| `BURST_PUSH_ENDPOINT_HOSTS` | `push.endpoint_hosts` | the browsers' push services | Comma-separated hosts Burst sends pushes to |
+| `BURST_PUSH_CONTACT` | `push.contact` | *none* | `mailto:` or `https:` contact for push services; empty means unset |
 | `BURST_TELEMETRY_OTLP_ENDPOINT` | `telemetry.otlp_endpoint` | *none* | OTLP gRPC endpoint |
 | `BURST_TELEMETRY_TRACE_SAMPLE_RATE` | `telemetry.trace_sample_rate` | `1.0` | Trace sampling rate |
 | `BURST_BROKER_BACKEND` | `broker.backend` | `in_process` | Broker: `in_process` or `pg_notify` |

@@ -71,6 +71,7 @@ async fn handle_socket(
 ) {
     let user_id = credential.user_id;
     crate::metrics::ws_connection_opened();
+    let mut activity = Activity::new();
 
     // ── Load channel memberships for filtering ────────────────────────────────
     let mut channel_ids: HashSet<Uuid> =
@@ -116,7 +117,7 @@ async fn handle_socket(
                 match msg {
                     Some(Ok(Message::Text(text))) => {
                         handle_client_message(
-                            &text, user_id, &state, &channel_ids,
+                            &text, user_id, &state, &channel_ids, &mut activity,
                         ).await;
                     }
                     Some(Ok(Message::Ping(data))) => {
@@ -205,6 +206,7 @@ async fn handle_socket(
 
     // ── Cleanup: mark offline ─────────────────────────────────────────────────
     crate::metrics::ws_connection_closed();
+    activity.close(&state, user_id).await;
     let just_went_offline = state.presence.disconnect(user_id).await;
     if just_went_offline {
         let ev = presence_event(user_id, "offline");
@@ -215,11 +217,73 @@ async fn handle_socket(
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
+/// What the socket's client last reported of its activity, and when Burst last
+/// recorded it.
+struct Activity {
+    connection_id: Uuid,
+    active: bool,
+    recorded_at: Option<tokio::time::Instant>,
+}
+
+impl Activity {
+    /// A client repeating that it is active is recorded at most this often; it
+    /// repeats every 30 seconds, and a record holds for 75.
+    const REFRESH: std::time::Duration = std::time::Duration::from_secs(20);
+    /// Any report is recorded at most this often, so a client toggling fast
+    /// cannot turn its socket into a stream of database writes.
+    const MIN_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
+
+    fn new() -> Self {
+        Self {
+            connection_id: burst_core::id::new_id(),
+            active: false,
+            recorded_at: None,
+        }
+    }
+
+    /// Clears the record of a closing socket, however recent the last one.
+    async fn close(&mut self, state: &AppState, user_id: Uuid) {
+        if self.active {
+            self.recorded_at = None;
+            self.report(state, user_id, false).await;
+        }
+    }
+
+    async fn report(&mut self, state: &AppState, user_id: Uuid, active: bool) {
+        let now = tokio::time::Instant::now();
+        let since = self.recorded_at.map(|at| now.duration_since(at));
+        let due = match (self.active, active) {
+            // Nothing recorded to clear.
+            (false, false) => false,
+            (true, true) => since.is_none_or(|since| since >= Self::REFRESH),
+            _ => since.is_none_or(|since| since >= Self::MIN_INTERVAL),
+        };
+        if !due {
+            return;
+        }
+        let result = if active {
+            db::client_activity::mark_active(&state.db, self.connection_id, user_id).await
+        } else {
+            db::client_activity::mark_inactive(&state.db, self.connection_id).await
+        };
+        match result {
+            Ok(()) => {
+                self.active = active;
+                self.recorded_at = Some(now);
+            }
+            Err(e) => {
+                tracing::warn!(user_id = %user_id, error = %e, "cannot record client activity")
+            }
+        }
+    }
+}
+
 async fn handle_client_message(
     text: &str,
     user_id: Uuid,
     state: &AppState,
     memberships: &HashSet<Uuid>,
+    activity: &mut Activity,
 ) {
     let event: ClientEvent = match serde_json::from_str(text) {
         Ok(e) => e,
@@ -228,6 +292,7 @@ async fn handle_client_message(
 
     match event {
         ClientEvent::Heartbeat => {} // keep-alive, no action needed
+        ClientEvent::Activity { active } => activity.report(state, user_id, active).await,
         ClientEvent::TypingStart { channel_id } => {
             let Some(ch_id) =
                 parse_prefixed_id(&channel_id, "ch_").or_else(|| Uuid::parse_str(&channel_id).ok())
