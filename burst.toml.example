@@ -20,6 +20,10 @@ trusted_proxies = ["127.0.0.1/32"]
 # Groups an identity from the identity provider must hold one of to use Burst
 # (BURST_AUTH_REQUIRED_GROUPS). Empty admits everyone the provider signs in.
 # required_groups = ["chat-users"]
+# Groups that give the admin and integrator roles (BURST_AUTH_ADMIN_GROUPS,
+# BURST_AUTH_INTEGRATOR_GROUPS).
+# admin_groups = ["admin"]
+# integrator_groups = ["integrator"]
 
 # Required in oidc mode; each key also has a BURST_AUTH_OIDC_* variable.
 # [auth.oidc]

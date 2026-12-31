@@ -95,6 +95,24 @@ tests:
             name: BURST_AUTH_REQUIRED_GROUPS
           any: true
 
+  - it: gives the admin and integrator roles to the groups named for them
+    template: templates/server.yaml
+    documentIndex: 0
+    set:
+      oidc.adminGroups: ["chat-admins", "ops"]
+      oidc.integratorGroups: ["chat-bots"]
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: BURST_AUTH_ADMIN_GROUPS
+            value: chat-admins,ops
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: BURST_AUTH_INTEGRATOR_GROUPS
+            value: chat-bots
+
   - it: keeps files on a volume with a single replica, replaced rather than rolled
     template: templates/server.yaml
     documentIndex: 0

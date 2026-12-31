@@ -56,8 +56,7 @@ impl TestApp {
             mode: burst_server::config::AuthMode::TrustedHeaders,
             trusted_proxies: vec![TRUSTED_TEST_PEER.to_string()],
             oidc: None,
-            local: Default::default(),
-            required_groups: Vec::new(),
+            ..Default::default()
         };
         Self::with_auth(pool, auth, None)
     }
@@ -76,8 +75,7 @@ impl TestApp {
             mode: burst_server::config::AuthMode::Oidc,
             trusted_proxies: vec![TRUSTED_TEST_PEER.to_string()],
             oidc: Some(oidc),
-            local: Default::default(),
-            required_groups: Vec::new(),
+            ..Default::default()
         };
         Self::with_auth(pool, auth, Some(verifier))
     }
@@ -89,8 +87,7 @@ impl TestApp {
             mode: burst_server::config::AuthMode::Oidc,
             trusted_proxies: vec![TRUSTED_TEST_PEER.to_string()],
             oidc: None,
-            local: Default::default(),
-            required_groups: Vec::new(),
+            ..Default::default()
         };
         Self::with_auth(pool, auth, None)
     }
@@ -118,6 +115,16 @@ impl TestApp {
     /// `groups`.
     pub fn with_required_groups(mut self, groups: &[&str]) -> Self {
         self.state.config.auth.required_groups = groups.iter().map(|g| g.to_string()).collect();
+        self.router = app_router(self.state.clone());
+        self.admin = admin_router(self.state.clone());
+        self
+    }
+
+    /// Sets the groups that give the admin and integrator roles.
+    pub fn with_role_groups(mut self, admin: &[&str], integrator: &[&str]) -> Self {
+        let list = |groups: &[&str]| groups.iter().map(|g| g.to_string()).collect();
+        self.state.config.auth.admin_groups = list(admin);
+        self.state.config.auth.integrator_groups = list(integrator);
         self.router = app_router(self.state.clone());
         self.admin = admin_router(self.state.clone());
         self

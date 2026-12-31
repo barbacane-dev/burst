@@ -2,7 +2,7 @@
  * Burst accounts through the gateway, with Burst as the gateway's issuer.
  *
  * The gateway's `oidc-auth` verifies the access tokens Burst signs, from
- * Burst's discovery document and JWKS, and its ACL reads their `groups` claim.
+ * Burst's discovery document and JWKS.
  *
  * Prerequisites:
  *   Burst in trusted-headers mode, with an admin created by `burst admin create`,
@@ -119,7 +119,7 @@ export default function () {
       "Me is the admin who signed in": (r) =>
         r.json("username") === USERNAME && r.json("role") === "admin",
     });
-    // The gateway's ACL lets only the admin group in, read from `groups`.
+    // Burst lets only an admin in.
     const users = http.get(`${GATEWAY}/api/admin/users`, bearer(session.accessToken));
     check(users, { "Admin route → 200": (r) => r.status === 200 });
 

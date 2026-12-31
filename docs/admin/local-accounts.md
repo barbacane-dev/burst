@@ -238,7 +238,7 @@ the gateway process:
 BURST_OIDC_ISSUER_URL=http://127.0.0.1:3000
 # The issuer of Burst's tokens: auth.local.issuer.
 BURST_OIDC_ISSUER_OVERRIDE=urn:burst
-# Burst's tokens carry the user's role in `groups`; the ACL reads it.
+# Burst's tokens carry the user's role in `groups`.
 BURST_OIDC_GROUPS_CLAIM=groups
 # Burst is an internal address, which the plugin SSRF guard blocks otherwise.
 BARBACANE_ALLOW_INTERNAL_EGRESS=true

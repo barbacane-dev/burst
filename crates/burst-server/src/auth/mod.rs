@@ -17,7 +17,7 @@ use serde_json::Value;
 
 use crate::AppState;
 use crate::api::trusted_peer;
-use crate::config::AuthMode;
+use crate::config::{AuthConfig, AuthMode};
 use crate::db;
 use crate::error::ApiError;
 
@@ -286,7 +286,7 @@ async fn provision_user(
     let pool = &state.db;
     let external_id = identity.external_id.as_str();
     let claims = identity.claims.as_ref();
-    let role = role_from_groups(identity.groups.as_deref());
+    let role = role_from_groups(&state.config.auth, identity.groups.as_deref());
 
     if let Some(user) = db::users::find_by_external_id(pool, external_id).await? {
         // An identity without claims (an API key) leaves the stored profile and
@@ -391,17 +391,18 @@ fn holds_a_required_group(required: &[String], groups: Option<&[String]>) -> boo
     required.is_empty() || groups.is_some_and(|groups| groups.iter().any(|g| required.contains(g)))
 }
 
-/// The role `groups` imply, or `None` when the identity says nothing about
+/// The role `groups` imply under `auth.admin_groups` and
+/// `auth.integrator_groups`, or `None` when the identity says nothing about
 /// groups. Absent groups are not "no groups": reading them as `member` would
 /// demote every user whose identity carries none, including one an admin has
 /// just promoted by hand.
-fn role_from_groups(groups: Option<&[String]>) -> Option<String> {
+fn role_from_groups(auth: &AuthConfig, groups: Option<&[String]>) -> Option<String> {
     let groups = groups?;
-    let has = |name: &str| groups.iter().any(|g| g == name);
+    let holds = |names: &[String]| groups.iter().any(|g| names.contains(g));
     Some(
-        if has("admin") {
+        if holds(&auth.admin_groups) {
             "admin"
-        } else if has("integrator") {
+        } else if holds(&auth.integrator_groups) {
             "integrator"
         } else {
             "member"
@@ -464,7 +465,7 @@ mod tests {
     }
 
     fn role(header: Option<&str>) -> Option<String> {
-        role_from_groups(groups(header).as_deref())
+        role_from_groups(&AuthConfig::default(), groups(header).as_deref())
     }
 
     #[test]
@@ -505,6 +506,21 @@ mod tests {
     /// The auth plugins omit the header for an identity with no groups, and a
     /// deployment may not map groups at all. Reading that as `member` would
     /// demote a user an admin has just promoted by hand.
+    #[test]
+    fn the_role_groups_name_the_groups_that_give_each_role() {
+        let auth = AuthConfig {
+            admin_groups: vec!["chat-admins".into(), "ops".into()],
+            integrator_groups: vec!["chat-bots".into()],
+            ..AuthConfig::default()
+        };
+        let role = |header: &str| role_from_groups(&auth, groups(Some(header)).as_deref());
+        assert_eq!(role("dev, ops").as_deref(), Some("admin"));
+        assert_eq!(role("chat-bots").as_deref(), Some("integrator"));
+        assert_eq!(role("chat-bots, chat-admins").as_deref(), Some("admin"));
+        // The role names themselves give nothing once other groups are named.
+        assert_eq!(role("admin, integrator").as_deref(), Some("member"));
+    }
+
     #[test]
     fn an_absent_groups_header_says_nothing_about_the_role() {
         assert_eq!(role(None), None);
@@ -562,7 +578,7 @@ mod tests {
         assert_eq!(identity.external_id, "user-123");
         assert_eq!(identity.groups, Some(vec!["integrator".to_string()]));
         assert_eq!(
-            role_from_groups(identity.groups.as_deref()).as_deref(),
+            role_from_groups(&AuthConfig::default(), identity.groups.as_deref()).as_deref(),
             Some("integrator")
         );
     }

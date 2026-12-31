@@ -1,6 +1,6 @@
 # ADR-006: Authentication & Authorization
 
-**Status:** Amended (2026-03-12); amended by [ADR-014](014-gateway-optional-deployment.md) and [ADR-015](015-local-accounts.md) (2026-09-15): Burst validates tokens itself in the standalone tier, accepts gateway identity headers only from configured trusted proxies, and provides local accounts. The JIT provisioning, role model and resource-level authorization sections remain in force. Amended by [ADR-018](018-all-in-one-default-install.md) (2026-12-23): Burst validates tokens itself only when run without the gateway, in development and on trusted networks; login throttling per client address is a gateway rate limit.
+**Status:** Amended (2026-03-12); amended by [ADR-014](014-gateway-optional-deployment.md) and [ADR-015](015-local-accounts.md) (2026-09-15): Burst validates tokens itself in the standalone tier, accepts gateway identity headers only from configured trusted proxies, and provides local accounts. The JIT provisioning, role model and resource-level authorization sections remain in force. Amended by [ADR-018](018-all-in-one-default-install.md) (2026-12-23): Burst validates tokens itself only when run without the gateway, in development and on trusted networks; login throttling per client address is a gateway rate limit. Amended by [ADR-020](020-roles-decided-by-burst.md) (2026-12-31): the gateway checks no roles; Burst decides them from configurable groups, and the spec lists each operation's roles in `x-burst-roles`.
 **Date:** 2026-03-06
 
 ## Context
