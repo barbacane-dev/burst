@@ -18,17 +18,26 @@ Handles all client-facing traffic — REST API calls and WebSocket connections.
 | `oidc-auth` | Validates JWT tokens from your identity provider |
 | `acl` | Enforces role-based access (admin, moderator, member, guest) |
 | `rate-limit` | Throttles requests per consumer |
-| `response-transformer` | Sets `Referrer-Policy` and `Permissions-Policy` on every response |
+| `response-transformer` | Sets `Referrer-Policy`, `Permissions-Policy` and `Content-Security-Policy` on every response that has none |
 | `request-size-limit` | Holds every request body to 1 MiB, except a message's |
 | `http-upstream` | Proxies REST requests to the Burst server |
 | `ws-upstream` | Proxies WebSocket connections to the Burst server |
 
 Every response to a request that matches an operation carries
 `X-Frame-Options: DENY` and `X-Content-Type-Options: nosniff`, which Barbacane
-sets, plus `Referrer-Policy: strict-origin-when-cross-origin` and
-`Permissions-Policy: camera=(), microphone=(), geolocation=()` from
-`response-transformer`, first in the global chain so that a `401` or a `429`
-carries them too. A request that matches no operation gets the first two.
+sets, plus `Referrer-Policy: strict-origin-when-cross-origin`,
+`Permissions-Policy: camera=(), microphone=(), geolocation=()` and a
+`Content-Security-Policy` from `response-transformer`, first in the global
+chain so that a `401` or a `429` carries them too. A request that matches no
+operation gets the first two.
+
+The Content-Security-Policy lets the web client run only its own scripts: no
+inline script or event handler, no plugin, no framing by another site. It
+allows connections and images over HTTPS, since the client fetches from the
+identity provider and shows the avatars it provides. Profile pictures and file
+previews keep the stricter policy Burst sets on them: `response-transformer`
+adds a header only where the response has none. In the installs for several
+nodes, nginx sets the same policy on the client's files.
 Neither Burst nor the gateway sends `Strict-Transport-Security`: set it where
 TLS terminates.
 

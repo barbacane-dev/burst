@@ -20,13 +20,18 @@ servers:
 
 x-barbacane-middlewares:
   # First in the chain, so its response step covers the answers of the
-  # middlewares after it (a 401, a 429) as well as Burst's.
+  # middlewares after it (a 401, a 429) as well as Burst's. `set` adds a header
+  # only where the response has none: Burst's stricter policy on pictures and
+  # file previews stays. The client loads only its own scripts; it fetches
+  # from the identity provider and shows its avatars, hence https: for
+  # connections and images.
   - name: response-transformer
     config:
       headers:
         set:
           Referrer-Policy: strict-origin-when-cross-origin
           Permissions-Policy: camera=(), microphone=(), geolocation=()
+          Content-Security-Policy: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob:; font-src 'self' data:; connect-src 'self' https: wss: ws:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
   # Every request body but a message's stays within 1 MiB.
   - name: request-size-limit
     config:

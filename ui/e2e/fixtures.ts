@@ -12,9 +12,9 @@ interface Expected {
 
 /**
  * Watches a page for the failures a person would not see: any API answer of
- * 400 or more that the test did not declare, and any uncaught error. A
- * client that sends a request the server refuses fails the test even when the
- * page hides it.
+ * 400 or more that the test did not declare, any uncaught error, and anything
+ * the Content-Security-Policy blocks. A client that sends a request the server
+ * refuses fails the test even when the page hides it.
  */
 function watch(page: Page, failures: string[], expected: Expected[]) {
   page.on("response", async (response) => {
@@ -28,6 +28,11 @@ function watch(page: Page, failures: string[], expected: Expected[]) {
     failures.push(`${method} ${url.pathname} answered ${response.status()}: ${body.slice(0, 200)}`);
   });
   page.on("pageerror", (error) => failures.push(`uncaught error: ${error.message}`));
+  page.on("console", (message) => {
+    if (message.type() === "error" && message.text().includes("Content Security Policy")) {
+      failures.push(`blocked by the Content-Security-Policy: ${message.text().slice(0, 300)}`);
+    }
+  });
 }
 
 /**
