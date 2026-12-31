@@ -1,121 +1,136 @@
-/// Unit tests for `PresenceState`.
-///
-/// These are pure in-memory tests — no database, no HTTP.
-/// They run as fast as regular `#[test]` cases even though they use `async`.
-use burst_server::ws::presence::PresenceState;
+//! Presence shared by every node through `ws_connections` (ADR-004).
+
+mod common;
+
+use burst_server::db::ws_connections;
+use burst_server::ws::ServerEvent;
+use sqlx::PgPool;
 use uuid::Uuid;
 
-fn uid() -> Uuid {
+fn id() -> Uuid {
     burst_core::id::new_id()
 }
 
-// ── connect ───────────────────────────────────────────────────────────────────
+async fn user(pool: &PgPool, name: &str) -> Uuid {
+    common::seed_user(pool, name).await.id
+}
 
-#[tokio::test]
-async fn first_connect_returns_true() {
-    let p = PresenceState::new();
+/// The row a stopped node leaves: past its expiry.
+async fn expired(pool: &PgPool, user_id: Uuid) {
+    sqlx::query(
+        "INSERT INTO ws_connections (connection_id, user_id, seen_until) \
+         VALUES ($1, $2, now() - interval '1 second')",
+    )
+    .bind(id())
+    .bind(user_id)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_first_connection_comes_online_and_a_second_on_another_node_does_not(pool: PgPool) {
+    let alice = user(&pool, "alice").await;
+    assert!(ws_connections::connect(&pool, id(), alice).await.unwrap());
+    assert!(!ws_connections::connect(&pool, id(), alice).await.unwrap());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn closing_one_of_two_connections_keeps_the_user_online(pool: PgPool) {
+    let alice = user(&pool, "alice").await;
+    let (here, there) = (id(), id());
+    ws_connections::connect(&pool, here, alice).await.unwrap();
+    ws_connections::connect(&pool, there, alice).await.unwrap();
+
     assert!(
-        p.connect(uid()).await,
-        "first connect must signal came-online"
+        !ws_connections::disconnect(&pool, here, alice)
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        ws_connections::online_among(&pool, &[alice]).await.unwrap(),
+        vec![alice]
+    );
+    assert!(
+        ws_connections::disconnect(&pool, there, alice)
+            .await
+            .unwrap()
+    );
+    assert!(
+        ws_connections::online_among(&pool, &[alice])
+            .await
+            .unwrap()
+            .is_empty()
     );
 }
 
-#[tokio::test]
-async fn second_connect_returns_false() {
-    let p = PresenceState::new();
-    let u = uid();
-    p.connect(u).await;
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_expired_connection_does_not_count(pool: PgPool) {
+    let alice = user(&pool, "alice").await;
+    expired(&pool, alice).await;
     assert!(
-        !p.connect(u).await,
-        "second connect must not signal came-online again"
+        ws_connections::online_among(&pool, &[alice])
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(ws_connections::online_count(&pool).await.unwrap(), 0);
+    assert!(
+        ws_connections::connect(&pool, id(), alice).await.unwrap(),
+        "only an expired row was left, so a new connection comes online"
     );
 }
 
-#[tokio::test]
-async fn multiple_users_are_independent() {
-    let p = PresenceState::new();
-    let (a, b) = (uid(), uid());
-    assert!(p.connect(a).await);
-    assert!(
-        p.connect(b).await,
-        "second *user* must also signal came-online"
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_refresh_keeps_a_connection_and_restores_one_swept_away(pool: PgPool) {
+    let alice = user(&pool, "alice").await;
+    let socket = id();
+    ws_connections::refresh(&pool, socket, alice).await.unwrap();
+    assert_eq!(
+        ws_connections::online_among(&pool, &[alice]).await.unwrap(),
+        vec![alice]
     );
 }
 
-// ── disconnect ────────────────────────────────────────────────────────────────
+#[sqlx::test(migrations = "../../migrations")]
+async fn online_count_counts_users_across_their_connections(pool: PgPool) {
+    let (alice, bob) = (user(&pool, "alice").await, user(&pool, "bob").await);
+    ws_connections::connect(&pool, id(), alice).await.unwrap();
+    ws_connections::connect(&pool, id(), alice).await.unwrap();
+    ws_connections::connect(&pool, id(), bob).await.unwrap();
+    assert_eq!(ws_connections::online_count(&pool).await.unwrap(), 2);
+}
 
-#[tokio::test]
-async fn last_disconnect_returns_true() {
-    let p = PresenceState::new();
-    let u = uid();
-    p.connect(u).await;
-    assert!(
-        p.disconnect(u).await,
-        "disconnecting the last session must signal went-offline"
+/// A node that stops leaves rows behind; another node's sweep removes them and
+/// announces the users left with no connection, so nobody stays online.
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_sweep_announces_offline_only_those_left_with_no_connection(pool: PgPool) {
+    let app = common::TestApp::new(pool.clone());
+    let (alice, bob) = (user(&pool, "alice").await, user(&pool, "bob").await);
+    expired(&pool, alice).await;
+    expired(&pool, bob).await;
+    ws_connections::connect(&pool, id(), bob).await.unwrap();
+
+    let mut rx = app.state.broker.subscribe();
+    let offline = burst_server::ws::presence::sweep(&app.state).await.unwrap();
+    assert_eq!(offline, 1);
+
+    let mut announced = Vec::new();
+    while let Ok(event) = rx.try_recv() {
+        if let ServerEvent::PresenceUpdate {
+            user_id, status, ..
+        } = event
+        {
+            announced.push((user_id, status));
+        }
+    }
+    assert_eq!(
+        announced,
+        vec![(format!("usr_{alice}"), "offline".to_string())]
     );
-}
-
-#[tokio::test]
-async fn non_last_disconnect_returns_false() {
-    let p = PresenceState::new();
-    let u = uid();
-    p.connect(u).await;
-    p.connect(u).await; // second tab
-    assert!(
-        !p.disconnect(u).await,
-        "disconnecting with one session still open must not signal went-offline"
-    );
-}
-
-#[tokio::test]
-async fn disconnect_unknown_user_returns_false() {
-    let p = PresenceState::new();
-    assert!(
-        !p.disconnect(uid()).await,
-        "disconnecting a user who never connected must return false"
-    );
-}
-
-// ── is_online ─────────────────────────────────────────────────────────────────
-
-#[tokio::test]
-async fn is_online_after_connect() {
-    let p = PresenceState::new();
-    let u = uid();
-    p.connect(u).await;
-    assert!(p.is_online(u).await);
-}
-
-#[tokio::test]
-async fn is_offline_before_any_connect() {
-    let p = PresenceState::new();
-    assert!(!p.is_online(uid()).await);
-}
-
-#[tokio::test]
-async fn is_offline_after_all_sessions_close() {
-    let p = PresenceState::new();
-    let u = uid();
-    p.connect(u).await;
-    p.connect(u).await;
-    p.disconnect(u).await;
-    p.disconnect(u).await;
-    assert!(
-        !p.is_online(u).await,
-        "user must be offline after all sessions disconnect"
-    );
-}
-
-/// Closing one tab must not put the user offline if they still have another open.
-#[tokio::test]
-async fn still_online_after_partial_disconnect() {
-    let p = PresenceState::new();
-    let u = uid();
-    p.connect(u).await;
-    p.connect(u).await;
-    p.disconnect(u).await;
-    assert!(
-        p.is_online(u).await,
-        "user must remain online with one session left"
-    );
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM ws_connections")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(left, 1, "only bob's live connection remains");
 }

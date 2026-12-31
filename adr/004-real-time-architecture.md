@@ -101,12 +101,10 @@ Ephemeral events (typing, presence) are broadcast but not persisted — they are
 
 ### Presence
 
-- Presence is tracked per-connection on each node.
-- Each node maintains a local presence map (user → status).
-- Presence changes are broadcast via the same broker (PG NOTIFY).
-- A user is "online" if they have at least one active connection across any node.
-- "Away" is set automatically after a configurable idle timeout (no client activity).
-- A grace period (default: 30s) after the last connection drops before marking a user "offline" — this prevents flicker during page refreshes or brief network drops.
+- Each open WebSocket connection has a row in the `ws_connections` table, refreshed every 30 seconds and deleted when the socket closes. A user is "online" while any of their rows is fresh, whichever node holds the connection.
+- A row that has not been refreshed for 90 seconds stops counting, so the connections of a node that stopped expire. Every node sweeps the expired rows every 30 seconds and announces offline the users left with none.
+- A user's first live connection announces them online, and their last one closing announces them offline, as a `presence.update` broadcast through the broker.
+- `@here` and the `burst_users_active` gauge read the same rows, so both cover the whole deployment.
 
 ## Consequences
 

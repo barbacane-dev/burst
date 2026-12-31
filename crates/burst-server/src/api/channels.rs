@@ -1401,9 +1401,7 @@ fn slugify(name: &str) -> String {
 /// as the message is sent, so a member offline at the time is mentioned by
 /// `@channel` and not by `@here`. The author is never added by a broadcast.
 ///
-/// Online means connected to this node. With the in-process broker that is
-/// every connection; behind `pg_notify` a member connected only to another
-/// node is not counted, since presence is not shared between nodes.
+/// Online means a live WebSocket connection on any node (`ws_connections`).
 pub(crate) async fn persist_mentions(
     state: &AppState,
     message: &db::messages::MessageRow,
@@ -1419,13 +1417,16 @@ pub(crate) async fn persist_mentions(
     };
 
     if parsed.is_broadcast() {
-        for member in db::channels::list_members(&state.db, message.channel_id).await? {
-            if member.user_id == message.user_id {
-                continue;
-            }
-            if parsed.channel || state.presence.is_online(member.user_id).await {
-                ids.insert(member.user_id);
-            }
+        let others: Vec<Uuid> = db::channels::list_members(&state.db, message.channel_id)
+            .await?
+            .into_iter()
+            .map(|member| member.user_id)
+            .filter(|user_id| *user_id != message.user_id)
+            .collect();
+        if parsed.channel {
+            ids.extend(others);
+        } else {
+            ids.extend(db::ws_connections::online_among(&state.db, &others).await?);
         }
     }
 

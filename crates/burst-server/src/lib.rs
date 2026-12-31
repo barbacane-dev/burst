@@ -17,7 +17,7 @@ use axum::Router;
 use sqlx::PgPool;
 
 use tokio_util::sync::CancellationToken;
-use ws::{Broker, EventBuffer, InProcessBroker, presence::PresenceState};
+use ws::{Broker, EventBuffer, InProcessBroker};
 
 #[derive(Clone)]
 pub struct AppState {
@@ -25,7 +25,6 @@ pub struct AppState {
     pub config: config::AppConfig,
     pub broker: Broker,
     pub event_buffer: Arc<EventBuffer>,
-    pub presence: Arc<PresenceState>,
     pub storage: storage::Storage,
     pub metrics_handle: metrics::MetricsHandle,
     /// Triggered during graceful shutdown so WS handlers can send Close frames.
@@ -68,7 +67,6 @@ impl AppState {
             db,
             broker: InProcessBroker::new(ws_config.broadcast_capacity),
             event_buffer: EventBuffer::new(ws_config.event_buffer_capacity),
-            presence: PresenceState::new(),
             storage,
             metrics_handle,
             shutdown,
@@ -93,7 +91,6 @@ impl AppState {
             db,
             broker,
             event_buffer: EventBuffer::new(ws_config.event_buffer_capacity),
-            presence: PresenceState::new(),
             storage,
             metrics_handle,
             shutdown,

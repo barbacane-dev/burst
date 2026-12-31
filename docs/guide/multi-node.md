@@ -42,6 +42,8 @@ Shared across all nodes:
 - An **S3 provider** (RustFS, MinIO, or AWS S3).
 - A **public Barbacane gateway** (or one per node — see below).
 
+Who is online is shared too: each open WebSocket connection is a row in PostgreSQL, so `@here` reaches members connected to any node and `burst_users_active` counts the whole deployment. When a node stops without closing its connections, its users show offline within two minutes.
+
 ## PG LISTEN/NOTIFY Broker
 
 In a single-node deployment, events (new messages, typing indicators, reactions)

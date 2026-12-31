@@ -47,8 +47,12 @@ async fn setup(pool: &sqlx::PgPool) -> Room {
 }
 
 impl Room {
+    /// A socket of `user`'s open, on this node or any other: they share the
+    /// connections table.
     async fn online(&self, user: Uuid) {
-        self.app.state.presence.connect(user).await;
+        db::ws_connections::connect(&self.pool, burst_core::id::new_id(), user)
+            .await
+            .unwrap();
     }
 
     async fn prefer(&self, user: Uuid, preference: &str) {
@@ -185,6 +189,39 @@ async fn here_reaches_an_online_member_who_only_wants_mentions_and_not_an_offlin
         "{notified:?}"
     );
     assert_eq!(reason_for(&notified, room.carol), None, "{notified:?}");
+}
+
+/// Each node has its own app state and broker; presence is in the database
+/// they share.
+#[sqlx::test(migrations = "../../migrations")]
+async fn here_reaches_a_member_connected_to_another_node(pool: sqlx::PgPool) {
+    let room = setup(&pool).await;
+    let other_node = common::TestApp::new(pool.clone());
+    db::ws_connections::connect(&other_node.state.db, burst_core::id::new_id(), room.carol)
+        .await
+        .unwrap();
+
+    let (mentioned, _) = room.send("@here anyone free?").await;
+    assert_eq!(mentioned, HashSet::from([room.carol]));
+}
+
+/// A node that stopped leaves its connections behind; they stop counting
+/// once they expire.
+#[sqlx::test(migrations = "../../migrations")]
+async fn here_skips_a_member_whose_only_connection_expired(pool: sqlx::PgPool) {
+    let room = setup(&pool).await;
+    sqlx::query(
+        "INSERT INTO ws_connections (connection_id, user_id, seen_until) \
+         VALUES ($1, $2, now() - interval '1 second')",
+    )
+    .bind(burst_core::id::new_id())
+    .bind(room.bob)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (mentioned, _) = room.send("@here anyone free?").await;
+    assert!(mentioned.is_empty(), "{mentioned:?}");
 }
 
 #[sqlx::test(migrations = "../../migrations")]

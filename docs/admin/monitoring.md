@@ -25,7 +25,7 @@ The admin port is separate from the main application port and should not be expo
 | `burst_ws_messages_sent_total` | counter | Total WebSocket messages sent to clients. |
 | `burst_ws_messages_received_total` | counter | Total WebSocket messages received from clients. |
 | `burst_messages_created_total` | counter | Total chat messages created. |
-| `burst_users_active` | gauge | Number of users with an active WebSocket connection. |
+| `burst_users_active` | gauge | Number of users with a WebSocket connection open on any node: the whole deployment, the same value on every node. |
 
 ### Grafana Scrape Configuration
 

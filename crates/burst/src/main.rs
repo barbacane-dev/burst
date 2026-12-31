@@ -227,6 +227,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         shutdown_token.clone(),
     );
 
+    // Background task: removes the connections of a node that stopped, so its
+    // users do not stay online (ADR-004)
+    let _presence_handle =
+        burst_server::ws::presence::spawn_sweeper(state.clone(), shutdown_token.clone());
+
     // Background task: outgoing webhook delivery
     let _webhook_handle = tokio::spawn(burst_server::services::webhooks::outgoing_webhook_worker(
         state.clone(),

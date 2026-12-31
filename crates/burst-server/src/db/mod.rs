@@ -18,3 +18,4 @@ pub mod signing_keys;
 pub mod users;
 pub mod vapid_keys;
 pub mod webhooks;
+pub mod ws_connections;

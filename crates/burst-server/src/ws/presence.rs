@@ -1,50 +1,61 @@
-use std::collections::HashMap;
-use std::sync::Arc;
-use tokio::sync::RwLock;
+//! Who is online, shared by every node through the `ws_connections` table
+//! (ADR-004): each open socket keeps a row there, and a sweep removes the rows
+//! of a node that stopped without closing its sockets.
+
+use std::time::Duration;
+
+use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-/// Tracks active WebSocket connection counts per user.
-/// When a user's count goes from 0→1 they are online; from 1→0 they are offline.
-pub struct PresenceState {
-    connections: Arc<RwLock<HashMap<Uuid, u32>>>,
+use crate::AppState;
+use crate::db::ws_connections;
+use crate::ws::handler::{presence_event, push_and_broadcast};
+
+/// Tells every node's clients that `user_id` is now `status`, `online` or
+/// `offline`.
+pub async fn announce(state: &AppState, user_id: Uuid, status: &str) {
+    push_and_broadcast(
+        &state.broker,
+        &state.event_buffer,
+        presence_event(user_id, status),
+    )
+    .await;
 }
 
-impl PresenceState {
-    pub fn new() -> Arc<Self> {
-        Arc::new(Self {
-            connections: Arc::new(RwLock::new(HashMap::new())),
-        })
+/// Sets the active-users gauge to the deployment's count, not this node's.
+pub async fn update_gauge(state: &AppState) {
+    match ws_connections::online_count(&state.db).await {
+        Ok(count) => crate::metrics::set_active_users(count as f64),
+        Err(e) => tracing::warn!(error = %e, "cannot count the users online"),
     }
+}
 
-    /// Increment connection count. Returns true if this is the first connection (just came online).
-    pub async fn connect(&self, user_id: Uuid) -> bool {
-        let mut map = self.connections.write().await;
-        let count = map.entry(user_id).or_insert(0);
-        *count += 1;
-        *count == 1
+/// Removes the expired connections and announces the users they leave
+/// offline. Returns how many went offline.
+pub async fn sweep(state: &AppState) -> Result<usize, sqlx::Error> {
+    let offline = ws_connections::sweep(&state.db).await?;
+    for user_id in &offline {
+        announce(state, *user_id, "offline").await;
     }
+    update_gauge(state).await;
+    Ok(offline.len())
+}
 
-    /// Decrement connection count. Returns true if this was the last connection (just went offline).
-    pub async fn disconnect(&self, user_id: Uuid) -> bool {
-        let mut map = self.connections.write().await;
-        if let Some(count) = map.get_mut(&user_id) {
-            if *count > 0 {
-                *count -= 1;
+/// Runs [`sweep`] every [`ws_connections::REFRESH_SECS`] until shutdown. Every
+/// node runs one; the delete hands each expired row to a single node.
+pub fn spawn_sweeper(state: AppState, shutdown: CancellationToken) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let period = Duration::from_secs(ws_connections::REFRESH_SECS);
+        loop {
+            tokio::select! {
+                () = tokio::time::sleep(period) => {}
+                () = shutdown.cancelled() => return,
             }
-            if *count == 0 {
-                map.remove(&user_id);
-                return true;
+            match sweep(&state).await {
+                Ok(0) => {}
+                Ok(offline) => tracing::info!(offline, "removed the connections of a stopped node"),
+                Err(e) => tracing::warn!(error = %e, "presence sweep failed"),
             }
         }
-        false
-    }
-
-    pub async fn is_online(&self, user_id: Uuid) -> bool {
-        self.connections.read().await.contains_key(&user_id)
-    }
-
-    /// Returns the number of distinct online users.
-    pub async fn online_count(&self) -> usize {
-        self.connections.read().await.len()
-    }
+    })
 }
