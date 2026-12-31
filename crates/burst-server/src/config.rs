@@ -112,7 +112,7 @@ impl std::str::FromStr for AuthMode {
     }
 }
 
-#[derive(Debug, Clone, Default, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct AuthConfig {
     #[serde(default)]
     pub mode: AuthMode,
@@ -134,6 +134,34 @@ pub struct AuthConfig {
     /// keys are not checked.
     #[serde(default)]
     pub required_groups: Vec<String>,
+    /// Groups that make an identity from the identity provider an admin.
+    #[serde(default = "default_admin_groups")]
+    pub admin_groups: Vec<String>,
+    /// Groups that make such an identity an integrator, unless it is an admin.
+    #[serde(default = "default_integrator_groups")]
+    pub integrator_groups: Vec<String>,
+}
+
+impl Default for AuthConfig {
+    fn default() -> Self {
+        Self {
+            mode: AuthMode::default(),
+            trusted_proxies: Vec::new(),
+            oidc: None,
+            local: LocalAccountsConfig::default(),
+            required_groups: Vec::new(),
+            admin_groups: default_admin_groups(),
+            integrator_groups: default_integrator_groups(),
+        }
+    }
+}
+
+fn default_admin_groups() -> Vec<String> {
+    vec!["admin".into()]
+}
+
+fn default_integrator_groups() -> Vec<String> {
+    vec!["integrator".into()]
 }
 
 /// Sign-in with a Burst username and password (ADR-015).
@@ -762,6 +790,12 @@ fn apply_overrides(
     if let Some(v) = var("BURST_AUTH_REQUIRED_GROUPS") {
         config.auth.required_groups = comma_list(&v);
     }
+    if let Some(v) = var("BURST_AUTH_ADMIN_GROUPS") {
+        config.auth.admin_groups = comma_list(&v);
+    }
+    if let Some(v) = var("BURST_AUTH_INTEGRATOR_GROUPS") {
+        config.auth.integrator_groups = comma_list(&v);
+    }
     if let Some(v) = var("BURST_AUTH_MODE") {
         config.auth.mode = v
             .parse()
@@ -1026,8 +1060,7 @@ mod tests {
                 mode: AuthMode::TrustedHeaders,
                 trusted_proxies: vec!["127.0.0.1/32".into()],
                 oidc: None,
-                local: Default::default(),
-                required_groups: Vec::new(),
+                ..AuthConfig::default()
             },
             web: WebConfig::default(),
             push: PushConfig::default(),
@@ -1480,6 +1513,20 @@ mod tests {
             vec!["chat-users", "chat-admins"]
         );
         assert!(with(&[]).auth.required_groups.is_empty());
+    }
+
+    #[test]
+    fn the_role_groups_default_to_the_role_names_and_come_from_the_environment() {
+        let config = with(&[]);
+        assert_eq!(config.auth.admin_groups, vec!["admin"]);
+        assert_eq!(config.auth.integrator_groups, vec!["integrator"]);
+
+        let config = with(&[
+            ("BURST_AUTH_ADMIN_GROUPS", "chat-admins, ops"),
+            ("BURST_AUTH_INTEGRATOR_GROUPS", "chat-bots"),
+        ]);
+        assert_eq!(config.auth.admin_groups, vec!["chat-admins", "ops"]);
+        assert_eq!(config.auth.integrator_groups, vec!["chat-bots"]);
     }
 
     #[test]

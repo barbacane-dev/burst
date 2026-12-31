@@ -1,6 +1,6 @@
 # ADR-014: Gateway-Optional Deployment
 
-**Status:** Accepted, superseded in part by [ADR-018](018-all-in-one-default-install.md) (2026-12-23): the standalone tier is withdrawn. The authentication mode, the trusted-proxies requirement and Burst's OIDC validation remain.
+**Status:** Accepted, superseded in part by [ADR-018](018-all-in-one-default-install.md) (2026-12-23): the standalone tier is withdrawn. The authentication mode, the trusted-proxies requirement and Burst's OIDC validation remain. Amended by [ADR-020](020-roles-decided-by-burst.md) (2026-12-31): the gateway ACL blocks are removed; the backend extractors are the only role check, and a test over the spec's `x-burst-roles` covers them.
 **Date:** 2026-09-15
 
 ## Context

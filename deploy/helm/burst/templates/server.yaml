@@ -89,6 +89,10 @@ spec:
             - name: BURST_AUTH_REQUIRED_GROUPS
               value: {{ join "," . | quote }}
             {{- end }}
+            - name: BURST_AUTH_ADMIN_GROUPS
+              value: {{ join "," .Values.oidc.adminGroups | quote }}
+            - name: BURST_AUTH_INTEGRATOR_GROUPS
+              value: {{ join "," .Values.oidc.integratorGroups | quote }}
             {{- if gt (int .Values.server.replicas) 1 }}
             - name: BURST_BROKER_BACKEND
               value: pg_notify

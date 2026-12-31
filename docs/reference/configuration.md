@@ -61,6 +61,8 @@ How Burst establishes the caller's identity ([ADR-014](../../adr/014-gateway-opt
 |-----|------|---------|-------------|
 | `mode` | string | `"oidc"` | `"oidc"`: Burst verifies bearer tokens itself. `"trusted-headers"`: a gateway authenticates and forwards the identity in `X-Auth-*` headers |
 | `trusted_proxies` | array | `[]` | Addresses or CIDR ranges whose `X-Auth-*` headers are believed. Required in `trusted-headers` mode; Burst refuses to start without it |
+| `admin_groups` | array | `["admin"]` | Groups that give an identity from the identity provider the `admin` role ([Role Mapping](../admin/oidc.md#role-mapping)) |
+| `integrator_groups` | array | `["integrator"]` | Groups that give such an identity the `integrator` role, unless it is an admin |
 | `required_groups` | array | `[]` | Groups an identity from the identity provider must hold one of, by exact name, to use Burst; others are refused with `403` before any account is created ([Required Groups](../admin/oidc.md#required-groups)). Empty admits everyone the provider signs in. Burst accounts and API keys are not checked |
 
 In `oidc` mode the `X-Auth-*` headers are ignored. Requests carry the token in

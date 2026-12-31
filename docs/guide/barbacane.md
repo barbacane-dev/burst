@@ -2,8 +2,8 @@
 
 Burst uses [Barbacane](https://github.com/barbacane-dev/barbacane) as its API gateway.
 Barbacane is a spec-driven gateway: your OpenAPI spec **is** the gateway configuration.
-There is no separate routing file — dispatch targets, authentication, rate limiting,
-and ACL rules all live inside `specs/burst-api.yaml`.
+There is no separate routing file — dispatch targets, authentication and rate limiting
+all live inside `specs/burst-api.yaml`.
 
 ## Two Gateway Instances
 
@@ -16,7 +16,6 @@ Handles all client-facing traffic — REST API calls and WebSocket connections.
 | Plugin | Purpose |
 |--------|---------|
 | `oidc-auth` | Validates JWT tokens from your identity provider |
-| `acl` | Enforces role-based access (admin, moderator, member, guest) |
 | `rate-limit` | Throttles requests per consumer |
 | `response-transformer` | Sets `Referrer-Policy`, `Permissions-Policy` and `Content-Security-Policy` on every response that has none |
 | `request-size-limit` | Holds every request body to 1 MiB, except a message's |
@@ -247,18 +246,19 @@ operation admits reach the upstream. Two consequences for these specs:
 Headers a plugin's own configuration names, such as the `rate-limit` partition
 key, are admitted automatically and need no declaration.
 
-## Roles and ACL
+## Roles
 
 Barbacane maps JWT claims to consumer groups using the `groups_claim` option in
 the `oidc-auth` plugin. Burst configures this via the `BURST_OIDC_GROUPS_CLAIM`
-environment variable (defaults to `roles`), so the named claim in your JWT
-becomes the list of groups for ACL evaluation.
+environment variable (defaults to `roles`), and the gateway forwards the groups
+to Burst in `X-Auth-Consumer-Groups`.
 
-Admin routes are protected at **two** layers:
-
-1. **Gateway ACL** — `allow: [admin]` in `x-barbacane-middlewares`.
-2. **Backend extractor** — the `AdminUser` extractor in Burst rejects requests
-   that somehow bypass the gateway.
+The gateway checks no roles ([ADR-020](../../adr/020-roles-decided-by-burst.md)).
+Burst gives the role from the groups `auth.admin_groups` and
+`auth.integrator_groups` name, keeps a role set in the admin panel, and refuses
+other callers with its `AdminUser` and `IntegrationUser` extractors. Each
+role-gated operation lists its roles in `x-burst-roles` in the spec, and a test
+checks that Burst answers any other caller 403.
 
 ## Troubleshooting
 

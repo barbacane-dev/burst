@@ -5,6 +5,8 @@ info:
   description: >-
     Burst team messaging API. This spec is the single source of truth for both
     the API contract and the Barbacane gateway configuration (ADR-005, ADR-006).
+    `x-burst-roles` on an operation lists the roles that may call it; Burst
+    answers any other caller 403 (ADR-020).
   contact:
     name: Barbacane
     url: https://github.com/barbacane-dev/burst
@@ -3394,11 +3396,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       parameters:
         - name: cursor
           in: query
@@ -3463,11 +3462,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       requestBody:
         required: true
         description: The new account.
@@ -3535,11 +3531,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       parameters:
         - $ref: "#/components/parameters/UserId"
       responses:
@@ -3586,11 +3579,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       parameters:
         - $ref: "#/components/parameters/UserId"
       requestBody:
@@ -3658,11 +3648,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       parameters:
         - $ref: "#/components/parameters/UserId"
       requestBody:
@@ -3726,11 +3713,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       responses:
         "200":
           description: The invitations still usable
@@ -3780,11 +3764,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       requestBody:
         required: true
         description: The role the account gets, and whom the invitation is for.
@@ -3841,11 +3822,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       parameters:
         - $ref: "#/components/parameters/InvitationId"
       responses:
@@ -3889,11 +3867,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       parameters:
         - name: cursor
           in: query
@@ -3947,11 +3922,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       requestBody:
         required: true
         description: The channel to create.
@@ -4019,11 +3991,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       parameters:
         - $ref: "#/components/parameters/ChannelId"
       responses:
@@ -4074,11 +4043,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       parameters:
         - $ref: "#/components/parameters/ChannelId"
       requestBody:
@@ -4157,11 +4123,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       parameters:
         - $ref: "#/components/parameters/ChannelId"
       responses:
@@ -4207,11 +4170,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       parameters:
         - $ref: "#/components/parameters/ChannelId"
       responses:
@@ -4259,11 +4219,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       parameters:
         - $ref: "#/components/parameters/ChannelId"
       requestBody:
@@ -4334,11 +4291,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       parameters:
         - $ref: "#/components/parameters/ChannelId"
         - $ref: "#/components/parameters/BindingId"
@@ -4387,11 +4341,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       parameters:
         - $ref: "#/components/parameters/ChannelId"
         - $ref: "#/components/parameters/BindingId"
@@ -4447,11 +4398,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       parameters:
         - $ref: "#/components/parameters/ChannelId"
         - $ref: "#/components/parameters/BindingId"
@@ -4498,11 +4446,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       parameters:
         - $ref: "#/components/parameters/ChannelId"
       responses:
@@ -4550,11 +4495,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       parameters:
         - $ref: "#/components/parameters/ChannelId"
       requestBody:
@@ -4625,11 +4567,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       parameters:
         - $ref: "#/components/parameters/ChannelId"
         - $ref: "#/components/parameters/UserId"
@@ -4678,11 +4617,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       parameters:
         - $ref: "#/components/parameters/ChannelId"
         - $ref: "#/components/parameters/UserId"
@@ -4753,11 +4689,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       parameters:
         - $ref: "#/components/parameters/ChannelId"
         - $ref: "#/components/parameters/UserId"
@@ -4819,11 +4752,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       parameters:
         - $ref: "#/components/parameters/BotId"
       responses:
@@ -4872,11 +4802,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       parameters:
         - $ref: "#/components/parameters/BotId"
       requestBody:
@@ -4932,11 +4859,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       parameters:
         - $ref: "#/components/parameters/BotId"
         - $ref: "#/components/parameters/KeyId"
@@ -4984,11 +4908,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       parameters:
         - $ref: "#/components/parameters/BotId"
         - $ref: "#/components/parameters/KeyId"
@@ -5032,11 +4953,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       parameters:
         - name: cursor
           in: query
@@ -5096,11 +5014,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       responses:
         "200":
           description: Exports
@@ -5143,11 +5058,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       requestBody:
         required: false
         description: What to export.
@@ -5217,11 +5129,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       parameters:
         - $ref: "#/components/parameters/ExportId"
       responses:
@@ -5265,11 +5174,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       parameters:
         - $ref: "#/components/parameters/ExportId"
       responses:
@@ -5329,11 +5235,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       parameters:
         - $ref: "#/components/parameters/ExportId"
       responses:
@@ -5401,11 +5304,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       responses:
         "200":
           description: Every custom emoji, for administration
@@ -5468,11 +5368,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       requestBody:
         required: true
         description: The shortcode and the image file.
@@ -5567,11 +5464,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       parameters:
         - $ref: "#/components/parameters/EmojiId"
       responses:
@@ -5618,11 +5512,8 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
+      x-burst-roles:
+        - admin
       parameters:
         - $ref: "#/components/parameters/EmojiId"
       responses:
@@ -5668,12 +5559,9 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
-              - integrator
+      x-burst-roles:
+        - admin
+        - integrator
       parameters:
         - $ref: "#/components/parameters/ChannelId"
         - name: cursor
@@ -5728,12 +5616,9 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
-              - integrator
+      x-burst-roles:
+        - admin
+        - integrator
       parameters:
         - $ref: "#/components/parameters/ChannelId"
       requestBody:
@@ -5786,12 +5671,9 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
-              - integrator
+      x-burst-roles:
+        - admin
+        - integrator
       parameters:
         - $ref: "#/components/parameters/ChannelId"
         - $ref: "#/components/parameters/WebhookId"
@@ -5838,12 +5720,9 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
-              - integrator
+      x-burst-roles:
+        - admin
+        - integrator
       parameters:
         - $ref: "#/components/parameters/ChannelId"
         - $ref: "#/components/parameters/WebhookId"
@@ -5897,12 +5776,9 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
-              - integrator
+      x-burst-roles:
+        - admin
+        - integrator
       parameters:
         - $ref: "#/components/parameters/ChannelId"
         - $ref: "#/components/parameters/WebhookId"
@@ -5944,12 +5820,9 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
-              - integrator
+      x-burst-roles:
+        - admin
+        - integrator
       parameters:
         - $ref: "#/components/parameters/ChannelId"
         - $ref: "#/components/parameters/WebhookId"
@@ -6065,12 +5938,9 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
-              - integrator
+      x-burst-roles:
+        - admin
+        - integrator
       parameters:
         - name: cursor
           in: query
@@ -6125,12 +5995,9 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
-              - integrator
+      x-burst-roles:
+        - admin
+        - integrator
       responses:
         "200":
           description: List of bot users
@@ -6172,12 +6039,9 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
-              - integrator
+      x-burst-roles:
+        - admin
+        - integrator
       requestBody:
         required: true
         description: The bot's username and display name.
@@ -6244,12 +6108,9 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
-              - integrator
+      x-burst-roles:
+        - admin
+        - integrator
       parameters:
         - $ref: "#/components/parameters/BotId"
       responses:
@@ -6295,12 +6156,9 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
-              - integrator
+      x-burst-roles:
+        - admin
+        - integrator
       parameters:
         - $ref: "#/components/parameters/BotId"
       requestBody:
@@ -6353,12 +6211,9 @@ paths:
         name: http-upstream
         config:
           url: "env://BURST_UPSTREAM_URL"
-      x-barbacane-middlewares:
-        - name: acl
-          config:
-            allow:
-              - admin
-              - integrator
+      x-burst-roles:
+        - admin
+        - integrator
       parameters:
         - $ref: "#/components/parameters/BotId"
       responses:

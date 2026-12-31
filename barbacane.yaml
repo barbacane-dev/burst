@@ -15,10 +15,6 @@ plugins:
     url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.1/oidc-auth.wasm
     sha256: 31582017d3c1a5c0b353dc6e491d5632b463411ad04cf034afec71c67afbdfeb
     plugin_toml_sha256: ca88532d79b45eb4487c4f1a4118c505834ec6a579904d3a1780c860dc7f5f0e
-  acl:
-    url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.1/acl.wasm
-    sha256: 6097dc1247bf48675f61fdd48d3e63638969591b4c37eb33c7272c1158a5ff24
-    plugin_toml_sha256: 087f2c426dae23a275a91230a9e69a4a6f81a2b9b2bde7bab1181826f00abbf9
   rate-limit:
     url: https://github.com/barbacane-dev/barbacane/releases/download/v1.0.1/rate-limit.wasm
     sha256: e487c02e27d6d22b988c0e02a9be5d6a7b9b6d01f8c34aa0882451059541e4cb

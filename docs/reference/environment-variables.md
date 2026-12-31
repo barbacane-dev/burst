@@ -21,6 +21,8 @@ key in `burst.toml` (see [Configuration Reference](./configuration.md)).
 | `BURST_SERVER_SHUTDOWN_TIMEOUT_SECS` | `server.shutdown_timeout_secs` | `30` | Graceful shutdown timeout |
 | `BURST_AUTH_MODE` | `auth.mode` | `oidc` | `oidc` or `trusted-headers`; the all-in-one image sets `trusted-headers`, trusting its own gateway on the loopback |
 | `BURST_AUTH_TRUSTED_PROXIES` | `auth.trusted_proxies` | *none* | Comma-separated addresses or CIDR ranges; required in `trusted-headers` mode |
+| `BURST_AUTH_ADMIN_GROUPS` | `auth.admin_groups` | `admin` | Comma-separated groups that give the `admin` role |
+| `BURST_AUTH_INTEGRATOR_GROUPS` | `auth.integrator_groups` | `integrator` | Comma-separated groups that give the `integrator` role |
 | `BURST_AUTH_REQUIRED_GROUPS` | `auth.required_groups` | *none* | Comma-separated groups an identity from the identity provider must hold one of to use Burst |
 | `BURST_AUTH_OIDC_ISSUER_URL` | `auth.oidc.issuer_url` | *none* | OIDC issuer; required in `oidc` mode when local accounts are disabled |
 | `BURST_AUTH_OIDC_AUDIENCE` | `auth.oidc.audience` | *none* | Required `aud` claim |

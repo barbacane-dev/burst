@@ -95,6 +95,11 @@ oidc:
   # Burst. Empty, everyone the provider signs in may.
   requiredGroups: []
   #  - chat-users
+  # Groups that make a user an admin, and an integrator (bots and webhooks).
+  adminGroups:
+    - admin
+  integratorGroups:
+    - integrator
   # What the SPA signs in with.
   clientId: burst
   # Defaults to https://<first hostname>/callback when a hostname is set.

@@ -90,7 +90,17 @@ x-barbacane-middlewares:
 
 ## Role Mapping
 
-The groups claim (`BURST_AUTH_OIDC_GROUPS_CLAIM` standalone, `BURST_OIDC_GROUPS_CLAIM` behind the gateway) names the JWT claim that contains user groups. A group named `admin` gives the `admin` role, `integrator` the `integrator` role, and anything else `member`. A token without the claim leaves the stored role as it is, so a role set in the admin panel stands.
+The groups claim (`BURST_AUTH_OIDC_GROUPS_CLAIM` standalone, `BURST_OIDC_GROUPS_CLAIM` behind the gateway) names the JWT claim that contains user groups. A group listed in `auth.admin_groups` gives the `admin` role, one in `auth.integrator_groups` the `integrator` role, and anything else `member`. By default the lists are `["admin"]` and `["integrator"]`. A token without the claim leaves the stored role as it is, so a role set in the admin panel stands.
+
+To give the roles to groups your provider already has, name them, in `burst.toml`, as `BURST_AUTH_ADMIN_GROUPS` and `BURST_AUTH_INTEGRATOR_GROUPS` (comma-separated), or as `oidc.adminGroups` and `oidc.integratorGroups` in the Helm chart:
+
+```toml
+[auth]
+admin_groups = ["chat-admins"]
+integrator_groups = ["chat-bots"]
+```
+
+Burst alone decides the role, in both tiers: the gateway forwards the groups and checks no role ([ADR-020](../../adr/020-roles-decided-by-burst.md)).
 
 The claim name varies by identity provider:
 
@@ -156,7 +166,7 @@ Start the mock server as part of the standard `docker compose up` development se
 | `401 Unauthorized` on all requests | The issuer URL is wrong, or the token's `aud` or `iss` does not match. Run with `RUST_LOG=burst_server=debug` to log why each token is refused. |
 | `500` with "cannot verify tokens" in the log | Standalone: Burst cannot reach the identity provider and holds no keys yet. |
 | User created with wrong role | The groups claim is missing or `BURST_OIDC_GROUPS_CLAIM` does not match the claim name in your JWT. |
-| `403 Forbidden` on admin endpoints | The user's JWT does not include the `admin` role. |
+| `403 Forbidden` on admin endpoints | The user is not an admin in Burst: their token holds none of `auth.admin_groups`, or holds groups and none of them gives the role. The user's role is on their profile in the admin panel. |
 | `403` with `urn:burst:error:not-in-required-group`, "No access to this instance" in the web client | The user holds none of `auth.required_groups` in the groups claim, or the claim is not configured. The server logs `identity refused: it holds none of the required groups` with the user's `sub`. |
 | Issuer mismatch error | The token's `iss` claim does not match the expected issuer. Use `BURST_AUTH_OIDC_ISSUER_OVERRIDE` (standalone) or `BURST_OIDC_ISSUER_OVERRIDE` (gateway) if the internal and external URLs differ. |
 
