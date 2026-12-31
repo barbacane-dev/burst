@@ -12,6 +12,7 @@ import { ReactionPill } from "./reaction-pill";
 import type { Message, PaginatedResponse } from "../../lib/api/types";
 import { UserStatusEmoji } from "../ui/user-status";
 import { DndIndicator } from "../ui/dnd-indicator";
+import { UserCardTrigger } from "../user-card";
 
 export function MessageBubble({
   message,
@@ -134,12 +135,18 @@ export function MessageBubble({
         isThreadOpen ? "bg-indigo-50/50 dark:bg-indigo-900/10" : ""
       }`}
     >
-      <Avatar name={displayName} src={picturesById?.get(message.userId)} size="sm" />
+      <UserCardTrigger userId={message.userId} name={displayName} label={`Profile of ${displayName}`} className="shrink-0">
+        <Avatar name={displayName} src={picturesById?.get(message.userId)} size="sm" />
+      </UserCardTrigger>
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
-          <span className="text-sm font-semibold text-gray-900 dark:text-gray-100">
+          <UserCardTrigger
+            userId={message.userId}
+            name={displayName}
+            className="text-sm font-semibold text-gray-900 hover:underline dark:text-gray-100"
+          >
             {displayName}
-          </span>
+          </UserCardTrigger>
           <UserStatusEmoji userId={message.userId} />
           <DndIndicator userId={message.userId} />
           <time className="text-xs text-gray-400 dark:text-gray-500">

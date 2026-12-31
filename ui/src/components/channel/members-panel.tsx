@@ -18,6 +18,7 @@ import { Spinner } from "../ui/spinner";
 import { can, canRemove, canSetRole, type Actor, type ChannelRole } from "../../lib/permissions";
 import type { Channel, ChannelMember, User } from "../../lib/api/types";
 import { UserStatusLine } from "../ui/user-status";
+import { UserCardTrigger } from "../user-card";
 
 const ROLE_LABEL: Record<ChannelRole, string | null> = {
   owner: "Owner",
@@ -187,13 +188,15 @@ export function MembersPanel({
             const bound = !!m.bindingId;
             return (
               <li key={m.userId} className="group flex items-center gap-2 rounded px-2 py-1">
-                <Avatar name={name} src={u?.avatarUrl} size="sm" />
+                <UserCardTrigger userId={m.userId} name={name} label={`Profile of ${name}`} className="shrink-0">
+                  <Avatar name={name} src={u?.avatarUrl} size="sm" />
+                </UserCardTrigger>
                 <span className="min-w-0 flex-1 text-sm text-gray-900 dark:text-gray-100">
                   <span className="flex items-center gap-1">
-                    <span className="truncate">
+                    <UserCardTrigger userId={m.userId} name={name} className="min-w-0 truncate text-left hover:underline">
                       {name}
                       {isMe && <span className="text-gray-400"> (you)</span>}
-                    </span>
+                    </UserCardTrigger>
                     <DndIndicator userId={m.userId} user={u} />
                   </span>
 
