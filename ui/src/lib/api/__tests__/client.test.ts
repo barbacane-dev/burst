@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { apiFetchAll, apiFetchFormData, ApiError, setAccessToken } from "../client";
+import { apiFetch, apiFetchAll, apiFetchFormData, ApiError, setAccessToken } from "../client";
+import { joinChannel } from "../channels";
 
 describe("apiFetchFormData", () => {
   beforeEach(() => {
@@ -132,5 +133,35 @@ describe("apiFetchAll", () => {
 
     expect(await apiFetchAll("/things")).toEqual({ items: [1, 2] });
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("apiFetch content type", () => {
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 204 })));
+    setAccessToken(null);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const contentType = () => {
+    const [, init] = vi.mocked(fetch).mock.calls[0];
+    return (init?.headers as Record<string, string>)["Content-Type"];
+  };
+
+  it("declares JSON for a request with a body", async () => {
+    await apiFetch("/users/me", { method: "PATCH", body: JSON.stringify({ displayName: "A" }) });
+    expect(contentType()).toBe("application/json");
+  });
+
+  it("declares nothing for a request without one, such as joining a channel", async () => {
+    await joinChannel("ch_1");
+    const [url, init] = vi.mocked(fetch).mock.calls[0];
+    expect(url).toBe("/api/channels/ch_1/members");
+    expect(init?.method).toBe("POST");
+    expect(init?.body).toBeUndefined();
+    expect(contentType()).toBeUndefined();
   });
 });

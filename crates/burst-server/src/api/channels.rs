@@ -431,17 +431,23 @@ async fn join_channel(
     auth: AuthUser,
     State(state): State<AppState>,
     Path(channel_id): Path<String>,
-    // Absent, `null` or without `userId`: the caller joins. Clients have sent
-    // both of the first two, so both keep meaning that.
-    body: Option<Json<Option<AddMemberRequest>>>,
+    // Empty, `null` or without `userId`: the caller joins. An empty body means
+    // that whatever its `Content-Type`, as the web client sends it.
+    body: Bytes,
 ) -> Result<axum::http::StatusCode, ApiError> {
     let id = parse_channel_id(&channel_id)?;
+    let request: Option<AddMemberRequest> = if body.iter().all(u8::is_ascii_whitespace) {
+        None
+    } else {
+        serde_json::from_slice(&body)
+            .map_err(|e| ApiError::BadRequest(format!("the request body is not valid JSON: {e}")))?
+    };
 
     let channel = db::channels::find_by_id(&state.db, id)
         .await?
         .ok_or_else(|| ApiError::NotFound("Channel".into()))?;
 
-    let target = match body.and_then(|Json(b)| b).and_then(|b| b.user_id) {
+    let target = match request.and_then(|b| b.user_id) {
         Some(raw) => Some(parse_user_id(&raw)?),
         None => None,
     }
